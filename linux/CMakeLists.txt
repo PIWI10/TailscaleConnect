@@ -260,6 +260,7 @@ if(BUILD_TESTING)
   add_executable(test_vdisp_lifecycle
     tests/test_vdisp_lifecycle.c
     src/capture/tr_capture_displays.c
+    src/capture/tsconnect_sorties.c
     src/util/tr_hypr.c
     src/tr_json.c
     src/tr_proc.c
@@ -270,6 +271,7 @@ if(BUILD_TESTING)
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
   )
   target_compile_definitions(test_vdisp_lifecycle PRIVATE _GNU_SOURCE)
+  target_link_libraries(test_vdisp_lifecycle PRIVATE PkgConfig::WAYLAND_CLIENT)   # TailscaleConnect : tsconnect_sorties.c
   target_compile_options(test_vdisp_lifecycle PRIVATE
     -Wall -Wextra -Werror
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>

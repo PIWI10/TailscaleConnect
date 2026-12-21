@@ -31,7 +31,10 @@ int tr_capture_list_displays(tr_display_t *out, int max_out) {
     size_t json_len = 0;
     if (run_hyprctl(argv, &json, &json_len) != 0 || !json) {
         free(json);
-        /* TailscaleConnect : hors Hyprland (sway, river…), liste lue dans les annonces Wayland. */
+        /* TailscaleConnect : hors Hyprland (sway, river…), liste lue dans les annonces Wayland.
+         * Sous Hyprland, un hyprctl en échec reste un échec, comme dans TailRemote. */
+        const char *sig = getenv("HYPRLAND_INSTANCE_SIGNATURE");
+        if (sig && sig[0]) return -1;
         return tsconnect_lister_sorties_wayland(out, max_out);
     }
 
