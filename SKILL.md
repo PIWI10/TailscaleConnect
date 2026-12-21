@@ -19,6 +19,7 @@ devices and a glass bar widget. The viewer is any browser on a device of the sam
 - Start / stop: `tailscaleconnect up`, `systemctl --user start|stop tailscaleconnect`, or the widget switch.
 - `tailscaleconnect garde` (state), `accepter <device>`, `refuser <device>`, `couper` (close everything).
 - `tailscaleconnect lien` prints the connection link (`--qr`: also a QR code in the terminal, `--json`: link and QR matrix). It only works for allowed devices on the same tailnet.
+- `tailscaleconnect appareils [--json]` lists the other online computers of the tailnet and whether TailscaleConnect runs there (TCP probe of port 7443 only, never an HTTP request to the other guard).
 - The viewer opens `https://<pc>.<tailnet>.ts.net:7443`; the PC must accept the request.
 
 ## Rules for agents

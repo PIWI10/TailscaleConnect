@@ -112,6 +112,7 @@ set(TR_LINUX_SOURCES
   src/host/tsconnect_texte.c
   src/host/tsconnect_texte_table.c
   src/host/tsconnect_lien.c
+  src/host/tsconnect_appareils.c
   src/host/tr_host_status.c
   src/host/tr_host_media.c
   src/host/tr_host_offer.c
@@ -440,6 +441,27 @@ if(BUILD_TESTING)
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
   add_test(NAME test_tsconnect_lien COMMAND test_tsconnect_lien)
+
+  add_executable(test_tsconnect_appareils
+    tests/test_tsconnect_appareils.c
+    src/host/tsconnect_appareils.c
+    src/tr_tailscale.c
+    src/tr_json.c
+    src/tr_proc.c
+    src/util/tr_proc_spawn.c
+  )
+  target_include_directories(test_tsconnect_appareils PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/host"
+    "${TR_SHARED_DIR}"
+  )
+  target_compile_definitions(test_tsconnect_appareils PRIVATE _GNU_SOURCE)
+  target_compile_options(test_tsconnect_appareils PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  add_test(NAME test_tsconnect_appareils COMMAND test_tsconnect_appareils)
 
   add_executable(test_tailscale
     tests/test_tailscale.c

@@ -22,6 +22,9 @@ Item {
   property int qrSize: 0
   property string qrModules: ""
   property string linkReason: ""
+  // Autres ordinateurs du tailnet et ceux où TailscaleConnect tourne (`tailscaleconnect appareils --json` :
+  // simple essai TCP sur le port 7443, qui n'atteint pas la garde de l'autre PC).
+  property var computers: []
   readonly property bool busy: actionProcess.running
 
   readonly property var pending: {
@@ -87,6 +90,33 @@ Item {
     linkProcess.running = true
   }
 
+  function parseComputers(text) {
+    var data
+    try { data = JSON.parse(String(text || "")) } catch (e) { data = null }
+    var list = data && Array.isArray(data.appareils) ? data.appareils.slice(0, 64) : []
+    var out = []
+    for (var i = 0; i < list.length; i++) {
+      var a = list[i] || {}
+      var ip = String(a.ip || ""), url = String(a.url || "")
+      if (!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) continue
+      out.push({
+        nom: clean(a.nom), os: clean(a.os, 16), ip: ip, actif: a.actif === true,
+        url: /^https:\/\/[A-Za-z0-9.-]{1,253}:7443$/.test(url) ? url : ""
+      })
+    }
+    computers = out
+  }
+
+  function refreshComputers() {
+    if (computersProcess.running) return
+    computersProcess.running = true
+  }
+
+  // Ouvre la page d'un autre PC dans le navigateur ; l'URL a déjà été vérifiée par parseComputers.
+  function connectTo(url) {
+    if (/^https:\/\/[A-Za-z0-9.-]{1,253}:7443$/.test(String(url))) Quickshell.execDetached(["xdg-open", String(url)])
+  }
+
   function copyLink() { if (linkUrl !== "") Quickshell.execDetached(["wl-copy", "--", linkUrl]) }
 
   function run(args) {
@@ -122,7 +152,15 @@ Item {
     onExited: function(exitCode) { if (exitCode !== 127) root.parseLink(linkOut.text) }
   }
 
-  onWatchingChanged: if (watching) refreshLink()
+  Process {
+    id: computersProcess
+    running: false
+    command: ["tailscaleconnect", "appareils", "--json"]
+    stdout: StdioCollector { id: computersOut; waitForEnd: true }
+    onExited: function(exitCode) { if (exitCode === 0) root.parseComputers(computersOut.text) }
+  }
+
+  onWatchingChanged: if (watching) { refreshLink(); refreshComputers() }
   onDemoUrlChanged: refreshLink()
 
   Process {

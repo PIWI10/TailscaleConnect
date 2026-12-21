@@ -92,7 +92,7 @@ here.**
 | **Hardware HEVC up to 120fps** | **Yes** (TailRemote's engine; 60 fps at 2560×1600 measured here, 120 fps not tested) | **Yes** | No (office FPS) | Partial | **Yes** | **Yes** |
 | **Virtual display + Match screen** | Hyprland headless displays (TailRemote's, Hyprland only) | **Yes** (native / 1-click VDD) | Limited / paid | Manual setup | Paid (Warp) | Manual setup |
 | **Remote unlock (Lock / UAC)** | No (TailRemote's helper exists on macOS and Windows only) | **Yes** (native helper) | **Yes** | **Yes** | Limited | **Yes** |
-| **Agent-ready CLI + `SKILL.md`** | **Yes** (TailRemote's, plus `garde` / `accepter` / `refuser` / `couper` / `lien`) | **Yes** | No | No | No | No |
+| **Agent-ready CLI + `SKILL.md`** | **Yes** (TailRemote's, plus `garde` / `accepter` / `refuser` / `couper` / `lien` / `appareils`) | **Yes** | No | No | No | No |
 | **Ad-hoc support for non-tech users** | No (the viewer must be on your tailnet and on the allow-list) | No (needs Tailscale or LAN/VPN) | **Yes** | **Yes** | Account | No (LAN / VPN) |
 | **Linux host** | **Yes** (Omarchy / Hyprland; sway checked) | **Yes** (Omarchy · Arch / Hyprland) | **Yes** | **Yes** | Client only | **Yes** |
 | **HDR / 4:4:4 / Gamepad streaming** | No | No (4:2:0 SDR desktop focus) | No | No | **Yes** (4:4:4 paid) | **Yes** |
@@ -117,7 +117,9 @@ The popups are shown in the header above. In the bar, during a session:
 - **Share row** (when the tailnet is up and no session is running): the connection link
   `https://<pc>.<tailnet>.ts.net:7443`, a **Copy** button and a **QR code** button. Scan the QR code from your phone
   instead of typing the address.
-- **Machines**: online first; click to copy the address, buttons to send a file (Taildrop) or copy.
+- **Machines**: online first; click to copy the address, buttons to send a file (Taildrop) or copy. A computer of
+  your tailnet where TailscaleConnect is running gets a **Connect ↗** button that opens it in the browser, like
+  "My Devices" in TailRemote's panel (see below).
 - **⚙ button**: Omarchy's original Tailscale panel, kept as is for exit nodes, Mullvad and accounts.
 
 The widget texts are in French, like the command-line tool.
@@ -136,6 +138,23 @@ tailscaleconnect lien          # the link
 tailscaleconnect lien --qr     # the link and a QR code drawn in the terminal
 omarchy-shell omarchy.tailscale share   # open the popup on the QR code (bind it to a key if you like)
 ```
+
+### Your other computers
+
+<p><img src="docs/tailscaleconnect/widget-appareils.png" width="320" alt="Machines list with a Connect button on a computer running TailscaleConnect (demo data)"></p>
+
+Install TailscaleConnect on each of your computers and every widget becomes a small hub: the computers where it is
+running get **Connect ↗**. To find them, the widget only tries a TCP connection to port 7443 of each online computer
+(Linux, Windows, macOS; phones are skipped). Nothing reaches the other PC's web server, so the probe never triggers an
+access request or a journal line over there; TailRemote's own probe (`GET /api/device`) would. The other PC still
+decides: this PC must be on its allow-list, and it asks for approval as usual.
+
+```bash
+tailscaleconnect appareils          # your other computers, and where TailscaleConnect is running
+```
+
+On a phone or tablet, open the link once and use the browser's **Add to Home screen**: the viewer installs as an app
+(TailscaleConnect, "TSConnect" under the icon) that opens straight onto that PC. Not tried on a real phone yet.
 
 ## Install
 
@@ -176,6 +195,7 @@ tailscaleconnect accepter <device>        # accept a pending request without the
 tailscaleconnect refuser <device>         # refuse it (no new request for 2 min)
 tailscaleconnect couper                   # close everything now (also Super+Ctrl+Alt+Esc)
 tailscaleconnect lien [--qr]              # connection link for your devices (and its QR code)
+tailscaleconnect appareils                # your other computers, and where TailscaleConnect runs
 systemctl --user stop tailscaleconnect    # stop
 ```
 
@@ -229,6 +249,7 @@ changes can be merged every week with `scripts/tailscaleconnect-amont.sh` (merge
 | `linux/src/host/tsconnect_garde.c/.h` | the guard: settings, `tailscale whois`, approvals, view-only, session watch, red border, journal, local `/api/tailscaleconnect/*` routes, sub-commands |
 | `linux/src/host/tsconnect_texte*.c` | phone keyboard text, typed by a second Wayland virtual keyboard with a generated XKB keymap |
 | `linux/src/host/tsconnect_bordure.c` | Hyprland border colour conversion (tested alone, hex only) |
+| `linux/src/host/tsconnect_appareils.c/.h` | `appareils` sub-command: online computers of the tailnet, TCP probe of port 7443 (never reaches the other guard) |
 | `linux/src/host/tsconnect_lien.c/.h` | `lien` sub-command: connection link and QR matrix (TailRemote's MiniQr) for the widget and the terminal |
 | `web/tsconnect-eveil.js` | keeps the phone screen on during a session |
 | `omarchy/piwi.tailscaleconnect/` | the glass bar widget (Omarchy's Tailscale widget, MIT, plus `GlassPopup.qml` and friends) |
@@ -238,7 +259,7 @@ changes can be merged every week with `scripts/tailscaleconnect-amont.sh` (merge
 Hooks in TailRemote's code: `tr_host_http.c` (LAN mode refused up front, guard before API routing),
 `tr_host_media.c` (view-only, text input), `tr_host.c` (guard start/stop, update check behind `verifier_maj`),
 `main.c` (sub-commands including `lien`, web folder next to the binary), `tr_capture_hypr.c` (frame pacing), `tr_encoder.c`
-(`TSCONNECT_ENCODEUR=nvenc|vaapi`), `tr_tailscale_proxy_peer.c` (test build only), `web/i18n.js`, `web/index.html`,
+(`TSCONNECT_ENCODEUR=nvenc|vaapi`), `tr_tailscale_proxy_peer.c` (test build only), `web/i18n.js`, `web/index.html`, `web/viewer.webmanifest` (app name),
 `linux/CMakeLists.txt`.
 
 What TailRemote already checked is kept: Tailscale Funnel requests refused, relay accepted only when owned by root
@@ -328,7 +349,7 @@ this fork**. Details, method and raw data:
 
 ```bash
 cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build linux/build
-ctest --test-dir linux/build                     # 20 tests (17 from TailRemote + border + text + link)
+ctest --test-dir linux/build                     # 21 tests (17 from TailRemote + border + text + link + devices)
 linux/tests/tailscaleconnect/banc_garde.sh       # 28 checks of the guard, no browser, nothing on screen
 linux/tests/tailscaleconnect/compare_encodeurs.sh nvenc 15   # performance bench
 ```

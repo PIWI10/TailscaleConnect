@@ -55,7 +55,7 @@ vérification ici.**
 | **HEVC matériel jusqu'à 120 i/s** | **Oui** (moteur de TailRemote ; 60 i/s en 2560×1600 mesurées ici, 120 non testé) | **Yes** | No (office FPS) | Partial | **Yes** | **Yes** |
 | **Écran virtuel + Match screen** | écrans sans affichage de Hyprland (ceux de TailRemote, Hyprland seulement) | **Yes** (native / 1-click VDD) | Limited / paid | Manual setup | Paid (Warp) | Manual setup |
 | **Déverrouillage à distance (Lock / UAC)** | Non (l'assistant de TailRemote n'existe que sur macOS et Windows) | **Yes** (native helper) | **Yes** | **Yes** | Limited | **Yes** |
-| **CLI pour agents + `SKILL.md`** | **Oui** (celle de TailRemote, plus `garde` / `accepter` / `refuser` / `couper` / `lien`) | **Yes** | No | No | No | No |
+| **CLI pour agents + `SKILL.md`** | **Oui** (celle de TailRemote, plus `garde` / `accepter` / `refuser` / `couper` / `lien` / `appareils`) | **Yes** | No | No | No | No |
 | **Dépannage ponctuel d'un proche** | Non (le visiteur doit être sur ton tailnet et sur la liste) | No (needs Tailscale or LAN/VPN) | **Yes** | **Yes** | Account | No (LAN / VPN) |
 | **Hôte Linux** | **Oui** (Omarchy / Hyprland ; sway vérifié) | **Yes** (Omarchy · Arch / Hyprland) | **Yes** | **Yes** | Client only | **Yes** |
 | **HDR / 4:4:4 / manette** | Non | No (4:2:0 SDR desktop focus) | No | No | **Yes** (4:4:4 paid) | **Yes** |
@@ -84,7 +84,9 @@ Dans la barre, pendant une session :
   gros bouton **Tout couper**.
 - **Ligne Partager** (tailnet actif, hors session) : le lien de connexion `https://<pc>.<tailnet>.ts.net:7443`, un
   bouton **Copier** et un bouton **QR code**. On scanne le QR code avec le téléphone au lieu de taper l'adresse.
-- **Machines** : en ligne d'abord ; clic = copier l'adresse, boutons envoyer un fichier (Taildrop) et copier.
+- **Machines** : en ligne d'abord ; clic = copier l'adresse, boutons envoyer un fichier (Taildrop) et copier. Un
+  ordinateur du tailnet où TailscaleConnect tourne a un bouton **Connecter ↗** qui l'ouvre dans le navigateur, comme
+  « My Devices » dans le panneau de TailRemote (voir plus bas).
 - **Bouton ⚙** : le panneau Tailscale d'origine d'Omarchy, gardé tel quel (nœud de sortie, Mullvad, comptes).
 
 ### Partager le lien
@@ -100,6 +102,24 @@ tailscaleconnect lien          # le lien
 tailscaleconnect lien --qr     # le lien et un QR code dessiné dans le terminal
 omarchy-shell omarchy.tailscale share   # ouvrir le popup sur le QR code (à mettre sur une touche si tu veux)
 ```
+
+### Tes autres ordinateurs
+
+<p><img src="docs/tailscaleconnect/widget-appareils.png" width="320" alt="Liste des machines avec un bouton Connecter sur un ordinateur où TailscaleConnect tourne (données de démo)"></p>
+
+Installe TailscaleConnect sur chacun de tes ordinateurs et chaque widget devient un petit poste de pilotage : ceux où il
+tourne ont **Connecter ↗**. Pour les trouver, le widget essaie seulement une connexion TCP sur le port 7443 de chaque
+ordinateur en ligne (Linux, Windows, macOS ; pas les téléphones). Rien n'atteint le serveur web de l'autre PC : l'essai
+ne déclenche ni demande d'accès ni ligne de journal là-bas, contrairement à la sonde de TailRemote (`GET /api/device`).
+C'est toujours l'autre PC qui décide : ce PC doit être sur sa liste, et il demande l'accord comme d'habitude.
+
+```bash
+tailscaleconnect appareils          # tes autres ordinateurs, et ceux où TailscaleConnect tourne
+```
+
+Sur un téléphone ou une tablette, ouvre le lien une fois puis **Ajouter à l'écran d'accueil** dans le navigateur : la
+page s'installe comme une appli (TailscaleConnect, « TSConnect » sous l'icône) qui ouvre directement ce PC. Pas encore
+essayé sur un vrai téléphone.
 
 ## Installation
 
@@ -140,6 +160,7 @@ tailscaleconnect accepter <appareil>      # accepter une demande sans passer par
 tailscaleconnect refuser <appareil>       # la refuser (pas de nouvelle demande pendant 2 min)
 tailscaleconnect couper                   # tout fermer tout de suite (aussi Super+Ctrl+Alt+Échap)
 tailscaleconnect lien [--qr]              # lien de connexion pour tes appareils (et son QR code)
+tailscaleconnect appareils                # tes autres ordinateurs, et ceux où TailscaleConnect tourne
 systemctl --user stop tailscaleconnect    # arrêter
 ```
 
@@ -225,7 +246,7 @@ TailRemote, surtout sur des hôtes macOS et Windows, et pas refaits sur cette co
 
 ```bash
 cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build linux/build
-ctest --test-dir linux/build                     # 20 tests (17 de TailRemote + bordure + texte + lien)
+ctest --test-dir linux/build                     # 21 tests (17 de TailRemote + bordure + texte + lien + appareils)
 linux/tests/tailscaleconnect/banc_garde.sh       # 28 vérifications de la garde, sans navigateur ni écran
 linux/tests/tailscaleconnect/compare_encodeurs.sh nvenc 15   # banc de performance
 ```

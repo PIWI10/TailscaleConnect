@@ -41,6 +41,7 @@ PopupWindow {
   }
   readonly property bool demo: String(demoFile.text() || "").trim() === "1"
   readonly property var demoMachines: [
+    { DisplayName: "bureau", OS: "windows", Online: true, TailscaleIPs: ["100.64.0.5"] },
     { DisplayName: "nas", OS: "linux", Online: true, TailscaleIPs: ["100.64.0.2"] },
     { DisplayName: "pixel-demo", OS: "android", Online: true, TailscaleIPs: ["100.64.0.3"] },
     { DisplayName: "macbook", OS: "macOS", Online: false, TailscaleIPs: ["100.64.0.4"] }
@@ -68,6 +69,22 @@ PopupWindow {
   }
 
   property string copiedKey: ""
+  // « Mes appareils » (comme le panneau de TailRemote) : ordinateurs où TailscaleConnect tourne → Connecter.
+  readonly property var demoComputers: [
+    { nom: "bureau", os: "windows", ip: "100.64.0.5", url: "https://bureau.exemple.ts.net:7443", actif: true },
+    { nom: "nas", os: "linux", ip: "100.64.0.2", url: "", actif: false }
+  ]
+  readonly property var computerList: demo ? demoComputers : (tailscaleconnect ? tailscaleconnect.computers : [])
+  function connectUrlFor(ip) {
+    for (var i = 0; i < computerList.length; i++)
+      if (computerList[i].ip === ip && computerList[i].actif && computerList[i].url !== "") return computerList[i].url
+    return ""
+  }
+  readonly property int connectableCount: {
+    var n = 0
+    for (var i = 0; i < computerList.length; i++) if (computerList[i].actif && computerList[i].url !== "") n++
+    return n
+  }
   property bool showQr: false
   readonly property string linkUrl: tailscaleconnect ? tailscaleconnect.linkUrl : ""
   // Pendant une session, la carte laisse la place à « Tout couper » : le partage revient après.
@@ -116,7 +133,7 @@ PopupWindow {
     }
     if (open) {
       if (tailscale) tailscale.refresh(false, true)
-      if (tailscaleconnect) { tailscaleconnect.refresh(); tailscaleconnect.refreshLink() }
+      if (tailscaleconnect) { tailscaleconnect.refresh(); tailscaleconnect.refreshLink(); tailscaleconnect.refreshComputers() }
     } else {
       showQr = false
     }
@@ -299,7 +316,7 @@ PopupWindow {
               spinning: !!root.tailscale && root.tailscale.refreshing && root.open
               onClicked: {
                 if (root.tailscale) root.tailscale.refresh(false, true)
-                if (root.tailscaleconnect) root.tailscaleconnect.refresh()
+                if (root.tailscaleconnect) { root.tailscaleconnect.refresh(); root.tailscaleconnect.refreshComputers() }
               }
             }
             GlassButton {
@@ -676,6 +693,7 @@ PopupWindow {
         SectionTitle {
           visible: root.machines.length > 0
           text: "MACHINES  ·  " + root.onlineCount + " EN LIGNE SUR " + root.machines.length
+                + (root.connectableCount > 0 ? "  ·  " + root.connectableCount + " PILOTABLE" : "")
         }
 
         Flickable {
@@ -702,6 +720,7 @@ PopupWindow {
                 readonly property bool online: modelData.Online === true
                 readonly property string ip: root.ipOf(modelData)
                 readonly property string key: "m" + index + ":" + ip
+                readonly property string connectUrl: online ? root.connectUrlFor(ip) : ""
                 width: machineColumn.width
                 height: 44
                 radius: 15
@@ -760,6 +779,17 @@ PopupWindow {
                   anchors.rightMargin: 8
                   anchors.verticalCenter: parent.verticalCenter
                   spacing: 4
+                  GlassButton {
+                    visible: tile.connectUrl !== ""
+                    h: 28; fontSize: 12; iconSize: 14
+                    solid: true
+                    icon: Icons.openNew
+                    label: "Connecter"
+                    onClicked: {
+                      if (root.tailscaleconnect) root.tailscaleconnect.connectTo(tile.connectUrl)
+                      root.close()
+                    }
+                  }
                   GlassButton {
                     visible: !!root.tailscale && root.tailscale.canSendFiles(tile.modelData)
                     h: 28; iconSize: 14
