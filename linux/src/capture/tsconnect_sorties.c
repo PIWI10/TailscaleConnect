@@ -104,9 +104,12 @@ int tsconnect_lister_sorties_wayland(tr_display_t *out, int max_out) {
     for (int i = 0; i < e.n && n < max_out; ++i) {
         sortie_t *s = &e.sorties[i];
         if (s->affichage.id[0] && s->mode_courant && s->affichage.width > 0 && s->affichage.height > 0) {
-            if (!s->affichage.name[0]) snprintf(s->affichage.name, sizeof(s->affichage.name), "%s", s->affichage.id);
-            s->affichage.headless = strncmp(s->affichage.id, "HEADLESS", 8) == 0;
-            out[n++] = s->affichage;
+            /* Copie locale : écrire name depuis id dans la même structure déclenche -Wrestrict
+             * (faux positif de GCC en Debug + sanitizers, mais -Werror en fait une erreur). */
+            tr_display_t a = s->affichage;
+            if (!a.name[0]) snprintf(a.name, sizeof(a.name), "%s", s->affichage.id);
+            a.headless = strncmp(a.id, "HEADLESS", 8) == 0;
+            out[n++] = a;
         }
         if (s->sortie) wl_output_release(s->sortie);
     }
