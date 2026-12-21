@@ -51,7 +51,7 @@ jobs:
           useradd -m builder
           chown -R builder "$GITHUB_WORKSPACE"
           cd linux/packaging/tailscaleconnect
-          sudo -u builder env TSC_SRC_DIR="$GITHUB_WORKSPACE" TSC_VERSION="${{ steps.v.outputs.version }}" \
+          sudo -u builder env PKGEXT=.pkg.tar.zst TSC_SRC_DIR="$GITHUB_WORKSPACE" TSC_VERSION="${{ steps.v.outputs.version }}" \
             makepkg -f --nodeps --noconfirm
           ls -la *.pkg.tar.zst
 
