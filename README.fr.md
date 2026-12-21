@@ -56,7 +56,15 @@ Dans la barre, pendant une session :
 
 ## Installation
 
-Prérequis : Omarchy (Hyprland), `cmake`, `ninja`, `wayland-protocols`, PipeWire, Tailscale, `jq`.
+**Depuis une version publiée** (Arch x86_64 ou aarch64, vérifiée avec `SHA256SUMS.txt`) :
+
+```bash
+sudo pacman -U tailscaleconnect-*-x86_64.pkg.tar.zst   # depuis https://github.com/PIWI10/TailscaleConnect/releases
+tailscaleconnect-widget                                  # widget dans la barre + raccourci de coupure, pour ton utilisateur
+omarchy restart shell
+```
+
+**Depuis les sources** — prérequis : Omarchy (Hyprland), `cmake`, `ninja`, `wayland-protocols`, PipeWire, Tailscale, `jq`.
 
 ```bash
 git clone https://github.com/PIWI10/TailscaleConnect

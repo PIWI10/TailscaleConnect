@@ -6,7 +6,7 @@ below bring the same guard (allow-list, approval on the PC, view-only, journal, 
 
 | # | Target | State | Done when |
 |---|---|---|---|
-| 1 | **Linux packages** (Arch x86_64 + aarch64, tarball) | in progress | a `v*` tag builds and publishes the packages and `SHA256SUMS.txt` from CI, and the x86_64 package installs and passes `banc_garde.sh` on a clean Arch container |
+| 1 | **Linux packages** (Arch x86_64 + aarch64, tarball) | **done** (v0.1.0) | a `v*` tag builds and publishes the packages and `SHA256SUMS.txt` from CI, and the x86_64 package installs and passes `banc_garde.sh` on a clean Arch container |
 | 2 | **Demo video** | planned | a ~45 s video (widget + browser view on an Android emulator), demo data only, every frame reviewed; GIF/WebP in the README, MP4 on the release |
 | 3 | **Other wlroots compositors** (sway, river…) | planned | the host captures, injects input and runs the guard under headless sway with no `hyprctl`: every Hyprland-only feature (display list, border, drop target) has a fallback; `banc_garde.sh` passes there |
 | 4 | **GNOME and KDE** | planned | capture and input through the desktop portals (ScreenCast + RemoteDesktop, with the portal's own consent dialog) and the guard on top; tested in a nested session |

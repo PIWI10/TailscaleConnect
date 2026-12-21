@@ -89,7 +89,15 @@ The widget texts are in French, like the command-line tool.
 
 ## Install
 
-Requirements: Omarchy (Hyprland), `cmake`, `ninja`, `wayland-protocols`, PipeWire, Tailscale, `jq`.
+**From a release** (Arch x86_64 or aarch64, checked with `SHA256SUMS.txt`):
+
+```bash
+sudo pacman -U tailscaleconnect-*-x86_64.pkg.tar.zst   # from https://github.com/PIWI10/TailscaleConnect/releases
+tailscaleconnect-widget                                  # widget in the bar + cut-off shortcut, for your user
+omarchy restart shell
+```
+
+**From source** — requirements: Omarchy (Hyprland), `cmake`, `ninja`, `wayland-protocols`, PipeWire, Tailscale, `jq`.
 
 ```bash
 git clone https://github.com/PIWI10/TailscaleConnect
