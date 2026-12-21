@@ -4,6 +4,14 @@ Bureau à distance pour Omarchy par Tailscale, où rien n'entre sans ton accord.
 
 > 🇬🇧 [Read in English](README.md)
 
+## Démo
+
+![Démo de TailscaleConnect : le widget de la barre sur le PC et le navigateur du téléphone côte à côte](docs/tailscaleconnect/demo.webp)
+
+Le téléphone (Chrome sur un Android virtuel, par le tailnet) ouvre la page du PC ; le PC demande l'accord ; une fois
+accepté, le bureau s'affiche sur le téléphone et la barre passe au rouge ; **Tout couper** met fin à la session.
+Données de démo uniquement. [MP4 en pleine qualité](https://github.com/PIWI10/TailscaleConnect/releases/download/v0.1.0/tailscaleconnect-demo.mp4).
+
 ## Pourquoi
 
 TailscaleConnect est une copie renforcée de [TailRemote](https://github.com/LewisOrton/tailremote) de Lewis Orton

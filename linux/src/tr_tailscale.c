@@ -208,6 +208,15 @@ TR_TS_TESTABLE int tr_tailscale_query_with_bin(const char *ts_bin, tr_ts_status_
         snprintf(out->dns, sizeof(out->dns), "%s",
                  tr_jv_str(tr_jv_get(self, "DNSName"), ""));
         strip_trailing_dot(out->dns);
+#ifdef TSCONNECT_BANC_ESSAI
+        /* TailscaleConnect, banc d'essai seulement (vidéo de démo) : TSCONNECT_BANC_SELF="nom|nom.dns". */
+        const char *banc_self = getenv("TSCONNECT_BANC_SELF");
+        if (banc_self && banc_self[0] && strchr(banc_self, '|')) {
+            const char *barre = strchr(banc_self, '|');
+            snprintf(out->hostname, sizeof(out->hostname), "%.*s", (int)(barre - banc_self), banc_self);
+            snprintf(out->dns, sizeof(out->dns), "%s", barre + 1);
+        }
+#endif
         extract_ips(tr_jv_get(self, "TailscaleIPs"),
                     out->ipv4, sizeof(out->ipv4),
                     out->ipv6, sizeof(out->ipv6));
@@ -222,6 +231,9 @@ TR_TS_TESTABLE int tr_tailscale_query_with_bin(const char *ts_bin, tr_ts_status_
     }
 
     const tr_jv_t *peers = tr_jv_get(root, "Peer");
+#ifdef TSCONNECT_BANC_ESSAI
+    if (getenv("TSCONNECT_BANC_SELF")) peers = NULL;   /* démo : aucune vraie machine voisine */
+#endif
     if (tr_jv_is_obj(peers)) {
         for (size_t i = 0; i < peers->u.obj.count && out->peer_count < TR_TS_MAX_PEERS; ++i) {
             const tr_jv_t *p = peers->u.obj.pairs[i].val;

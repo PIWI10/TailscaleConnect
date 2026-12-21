@@ -41,6 +41,14 @@
 
 > 🇫🇷 [Lire en français](README.fr.md)
 
+## Demo
+
+![TailscaleConnect demo: the bar widget on the PC and the phone's browser side by side](docs/tailscaleconnect/demo.webp)
+
+The phone (Chrome on an Android emulator, over the tailnet) opens the PC's page; the PC asks for approval; once
+accepted the desktop streams to the phone and the bar turns red; **Cut everything** ends it. Demo data only.
+[Full-quality MP4](https://github.com/PIWI10/TailscaleConnect/releases/download/v0.1.0/tailscaleconnect-demo.mp4).
+
 ## Why
 
 TailscaleConnect is a hardened fork of [TailRemote](https://github.com/LewisOrton/tailremote) by Lewis Orton
