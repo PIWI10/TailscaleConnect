@@ -12,3 +12,6 @@ tailrtc/.deps/
 linux/build/
 linux/build-banc/
 .impeccable/
+linux/packaging/tailscaleconnect/src/
+linux/packaging/tailscaleconnect/pkg/
+linux/packaging/tailscaleconnect/*.pkg.tar.zst

@@ -38,26 +38,8 @@ NoNewPrivileges=yes
 EOF
 systemctl --user daemon-reload
 
-# Widget de barre Omarchy (Tailscale + TailscaleConnect en verre), si Omarchy est là.
-PLUGINS="$HOME/.config/omarchy/plugins"
-SHELLJSON="$HOME/.config/omarchy/shell.json"
-if [ -d "$PLUGINS" ]; then
-    rm -rf "$PLUGINS/piwi.tailscaleconnect"
-    cp -a "$RACINE/omarchy/piwi.tailscaleconnect" "$PLUGINS/piwi.tailscaleconnect"
-    if [ -f "$SHELLJSON" ] && command -v jq >/dev/null; then
-        if jq -e '[.. | objects | select(.id? == "piwi.tailscaleconnect")] | length > 0' "$SHELLJSON" >/dev/null; then
-            :   # déjà dans la barre
-        elif jq -e '[.. | objects | select(.id? == "omarchy.tailscale" or .id? == "piwi.tailscale")] | length > 0' "$SHELLJSON" >/dev/null; then
-            cp "$SHELLJSON" "$SHELLJSON.avant-tailscaleconnect"
-            jq '(.. | objects | select(.id? == "omarchy.tailscale" or .id? == "piwi.tailscale") | .id) |= "piwi.tailscaleconnect"' \
-                "$SHELLJSON" > "$SHELLJSON.nouveau" && mv "$SHELLJSON.nouveau" "$SHELLJSON"
-            echo "Barre : le widget Tailscale est remplacé par TailscaleConnect (sauvegarde : shell.json.avant-tailscaleconnect)."
-        else
-            omarchy bar put piwi.tailscaleconnect --section right >/dev/null 2>&1 || true
-        fi
-    fi
-    echo "Widget installé : $PLUGINS/piwi.tailscaleconnect (omarchy restart shell pour le charger)"
-fi
+# Widget de barre Omarchy et raccourci de coupure (voir widget-install.sh).
+"$RACINE/linux/packaging/tailscaleconnect/widget-install.sh" "$RACINE/omarchy/piwi.tailscaleconnect" "$HOME/.local/bin/tailscaleconnect"
 
 echo "TailscaleConnect installé : $DEST"
 echo "  lancer  : tailscaleconnect up            (ou systemctl --user start tailscaleconnect)"

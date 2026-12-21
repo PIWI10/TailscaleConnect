@@ -64,6 +64,7 @@ static void resolve_default_web_dir(char *out, size_t cap) {
     const char *candidates[] = {
         "web",
         "../web",
+        "/usr/share/tailscaleconnect/web",   /* TailscaleConnect : paquet Arch */
         "/usr/share/tailremote/web",
         "/usr/local/share/tailremote/web",
     };

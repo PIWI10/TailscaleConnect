@@ -1,0 +1,59 @@
+# TailscaleConnect — paquet Arch construit depuis le dépôt (CI : .github/workflows/tailscaleconnect-release.yml).
+#   cd linux/packaging/tailscaleconnect && TSC_VERSION=0.1.0 makepkg -f
+pkgname=tailscaleconnect
+pkgver=${TSC_VERSION:-0.0.0}
+pkgrel=1
+pkgdesc="Remote desktop for Omarchy over Tailscale, with a device allow-list and Accept/Refuse on the PC (hardened TailRemote)"
+arch=('x86_64' 'aarch64')
+url="https://github.com/PIWI10/TailscaleConnect"
+license=('AGPL-3.0-only' 'MIT')
+depends=('wayland' 'libpipewire' 'wl-clipboard' 'curl' 'openssl' 'tailscale' 'libnotify')
+makedepends=('cmake' 'ninja' 'gcc' 'pkgconf' 'wayland-protocols' 'python')
+optdepends=(
+    'hyprland: capture, input and the red session border'
+    'jq: tailscaleconnect-widget swaps the Omarchy bar widget'
+)
+options=('!debug')
+
+_racine() { echo "${TSC_SRC_DIR:-${startdir}/../../..}"; }
+
+build() {
+    local root
+    root=$(_racine)
+    CFLAGS="${CFLAGS//-fexceptions/}"
+    CFLAGS="${CFLAGS//-fno-omit-frame-pointer/}"
+    export CFLAGS
+    cmake -S "${root}/linux" -B "${srcdir}/build" -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release -DTAILREMOTE_VERSION="${pkgver}"
+    cmake --build "${srcdir}/build"
+}
+
+check() {
+    ctest --test-dir "${srcdir}/build" --output-on-failure
+}
+
+package() {
+    local root
+    root=$(_racine)
+    install -Dm755 "${srcdir}/build/tailscaleconnect" "${pkgdir}/usr/bin/tailscaleconnect"
+    install -Dm755 "${root}/linux/packaging/tailscaleconnect/widget-install.sh" "${pkgdir}/usr/bin/tailscaleconnect-widget"
+    install -dm755 "${pkgdir}/usr/share/tailscaleconnect/omarchy"
+    cp -a "${root}/web" "${pkgdir}/usr/share/tailscaleconnect/web"
+    cp -a "${root}/omarchy/piwi.tailscaleconnect" "${pkgdir}/usr/share/tailscaleconnect/omarchy/piwi.tailscaleconnect"
+    install -Dm644 /dev/stdin "${pkgdir}/usr/lib/systemd/user/tailscaleconnect.service" <<'EOF'
+[Unit]
+Description=TailscaleConnect (remote desktop over Tailscale, started on demand)
+After=graphical-session.target pipewire.service wireplumber.service
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/tailscaleconnect up
+Restart=no
+TimeoutStopSec=10
+NoNewPrivileges=yes
+EOF
+    install -Dm644 "${root}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+    install -Dm644 "${root}/THIRD_PARTY_LICENSES.md" "${pkgdir}/usr/share/licenses/${pkgname}/THIRD_PARTY_LICENSES.md"
+    install -Dm644 "${root}/omarchy/piwi.tailscaleconnect/README.omarchy.md" "${pkgdir}/usr/share/licenses/${pkgname}/OMARCHY-WIDGET.md"
+}

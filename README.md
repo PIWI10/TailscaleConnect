@@ -64,7 +64,7 @@ enough to compromise the PC. TailscaleConnect closes that door, and puts the who
 | Calls to tailremote.com | update check + translations | **none** (translations served by the host, update check off) |
 | Phone keyboard | ignored by the Linux host (only special keys) | **typed as-is** (accents, €, emoji), whatever the PC's layout |
 | Phone screen during a session | goes to sleep | **stays on** (Screen Wake Lock) until the session ends |
-| Frame rate on a 300 Hz screen | ~82 fps sent for 60 requested | **as requested** (paced on capture start) |
+| Frame rate on a 300 Hz screen | up to ~82 fps sent for 60 requested | **paced on capture start** (58–62 fps measured) |
 | Start | service enabled at login | **on demand** (service installed, not enabled) |
 
 ## The bar widget
@@ -101,7 +101,8 @@ omarchy restart shell
 The script builds, runs the tests, then installs into `~/.local/opt/tailscaleconnect` (binary + web page), creates the
 `~/.local/bin/tailscaleconnect` command and the `tailscaleconnect.service` user unit **without enabling it**. It copies
 the widget to `~/.config/omarchy/plugins/piwi.tailscaleconnect` and swaps it in for the Tailscale widget in the bar
-(backup of `shell.json` first). Nothing runs as root.
+(backup of `shell.json` first), and adds the **Super+Ctrl+Alt+Esc** cut-off binding to
+`~/.config/hypr/bindings.lua` if it is not there yet (backup first). Nothing runs as root.
 
 Once, on the Tailscale side: turn on **HTTPS Certificates** in the
 [admin console](https://login.tailscale.com/admin/dns), so that `tailscale serve` can publish
@@ -190,7 +191,7 @@ ROG Strix G16, 2560×1600 screen at 300 Hz driven by the RTX 5080 (NVENC), headl
 
 | Case | Frames/s | Host CPU | Hyprland CPU |
 |---|---|---|---|
-| TailRemote, still screen | ~82 (60 requested) | 14 % of a core | ~35 % |
+| TailRemote, still screen | up to ~82 (60 requested) | 14 % of a core | ~35 % |
 | TailscaleConnect, still screen | 58–62 | 12–17 % | ~35 % |
 | Intel VA-API instead of NVENC | 66 | 63 % | ~38 % |
 
@@ -208,10 +209,14 @@ linux/tests/tailscaleconnect/compare_encodeurs.sh nvenc 15   # performance bench
 ```
 
 Also checked for real: a session from an Android phone over the actual tailnet (approval from the notification,
-HEVC 2560×1600 at 60 fps, sound), a NAS on the same tailnet identified and refused, phone keyboard text,
-cut-off in the middle of a session, view-only (the real cursor never moves), red border set and restored exactly.
+HEVC 2560×1600 at 60 fps, sound), a NAS on the same tailnet identified and refused, cut-off in the middle of a session,
+view-only (the real cursor never moves), red border set and restored exactly. Phone keyboard text was checked on the PC
+(typed into a terminal), not yet from a phone.
 
 ## Known limits
+
+TailscaleConnect runs on Omarchy (Hyprland), x86_64, for now. Packages, other Linux desktops, Windows and macOS hosts are
+planned in [`ROADMAP.md`](ROADMAP.md), each with its own "done" criteria.
 
 - When answering with `tailscaleconnect accepter`, the notification stays until it times out.
 - If TailscaleConnect is killed (SIGKILL) during a session, the border stays red: `hyprctl reload` restores it.

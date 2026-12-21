@@ -1,1 +1,4 @@
 README.md merge=ours
+SECURITY.md merge=ours
+SKILL.md merge=ours
+.github/ISSUE_TEMPLATE/** merge=ours

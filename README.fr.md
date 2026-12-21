@@ -28,7 +28,7 @@ dans la barre Omarchy.
 | Appels vers tailremote.com | mises à jour + traductions | **aucun** (traductions servies par l'hôte, mises à jour coupées) |
 | Clavier du téléphone | ignoré par l'hôte Linux (seules les touches spéciales) | **texte tapé tel quel** (accents, €, emoji), quelle que soit la disposition du PC |
 | Écran du téléphone en session | se met en veille | **reste allumé** (Screen Wake Lock) jusqu'à la fin de la session |
-| Cadence sur un écran à 300 Hz | ~82 images/s pour 60 demandées | **cadence respectée** (calée sur le départ des captures) |
+| Cadence sur un écran à 300 Hz | jusqu'à ~82 images/s pour 60 demandées | **calée sur le départ des captures** (58 à 62 images/s mesurées) |
 | Lancement | service activé à la connexion | **à la demande** (service installé, pas activé) |
 
 ## Le widget de la barre
@@ -68,7 +68,8 @@ omarchy restart shell
 Le script compile, lance les tests, installe dans `~/.local/opt/tailscaleconnect` (binaire + page web), crée la
 commande `~/.local/bin/tailscaleconnect` et l'unité `tailscaleconnect.service` **sans l'activer**. Il copie le widget
 dans `~/.config/omarchy/plugins/piwi.tailscaleconnect` et le met à la place du widget Tailscale dans la barre (après
-une sauvegarde de `shell.json`). Rien en root.
+une sauvegarde de `shell.json`), et ajoute le raccourci de coupure **Super+Ctrl+Alt+Échap** dans
+`~/.config/hypr/bindings.lua` s'il n'y est pas déjà (après une sauvegarde). Rien en root.
 
 Une fois, côté Tailscale : activer **HTTPS Certificates** dans la
 [console d'administration](https://login.tailscale.com/admin/dns), pour que `tailscale serve` puisse publier
@@ -135,7 +136,7 @@ ROG Strix G16, écran 2560×1600 à 300 Hz rendu par la RTX 5080 (NVENC), Chromi
 
 | Cas | Images/s | CPU de l'hôte | CPU de Hyprland |
 |---|---|---|---|
-| TailRemote, écran immobile | ~82 (60 demandées) | 14 % d'un cœur | ~35 % |
+| TailRemote, écran immobile | jusqu'à ~82 (60 demandées) | 14 % d'un cœur | ~35 % |
 | TailscaleConnect, écran immobile | 58–62 | 12–17 % | ~35 % |
 | VA-API Intel au lieu de NVENC | 66 | 63 % | ~38 % |
 
@@ -152,10 +153,14 @@ linux/tests/tailscaleconnect/compare_encodeurs.sh nvenc 15   # banc de performan
 ```
 
 Vérifié aussi en réel : session depuis un téléphone Android sur le vrai tailnet (accord par la notification, HEVC
-2560×1600 à 60 images/s, son), NAS du même tailnet identifié et refusé, clavier du téléphone, coupure en pleine session,
-lecture seule (le vrai curseur ne bouge jamais), bordure rouge posée puis remise à l'identique.
+2560×1600 à 60 images/s, son), NAS du même tailnet identifié et refusé, coupure en pleine session, lecture seule (le vrai
+curseur ne bouge jamais), bordure rouge posée puis remise à l'identique. Le texte du clavier du téléphone a été vérifié
+sur le PC (tapé dans un terminal), pas encore depuis un téléphone.
 
 ## Limites connues
+
+TailscaleConnect tourne pour l'instant sur Omarchy (Hyprland), x86_64. Paquets, autres bureaux Linux, hôtes Windows et
+macOS sont prévus dans [`ROADMAP.md`](ROADMAP.md), chacun avec son critère « terminé ».
 
 - Si on répond avec `tailscaleconnect accepter`, la notification reste affichée jusqu'à son expiration.
 - Si TailscaleConnect est tué (SIGKILL) pendant une session, la bordure reste rouge : `hyprctl reload` la remet.

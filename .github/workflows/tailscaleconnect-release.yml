@@ -1,0 +1,108 @@
+name: TailscaleConnect release
+
+# A `v*` tag builds the Arch packages (x86_64 + aarch64) and tarballs, installs each package in a clean Arch
+# container, runs the guard bench against the x86_64 build, then publishes everything with SHA256SUMS.txt.
+# workflow_dispatch builds and tests without publishing.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  arch:
+    name: Arch package (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+            image: archlinux:base-devel
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+            image: menci/archlinuxarm:base-devel
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.image }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Version
+        id: v
+        run: |
+          case "$GITHUB_REF" in
+            refs/tags/v*) echo "version=${GITHUB_REF#refs/tags/v}" >> "$GITHUB_OUTPUT" ;;
+            *) echo "version=0.0.0.$GITHUB_RUN_NUMBER" >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: Build dependencies
+        run: |
+          pacman -Syu --noconfirm --needed cmake ninja pkgconf wayland wayland-protocols libpipewire \
+            curl openssl python git jq sudo libnotify wl-clipboard iproute2 zstd
+
+      - name: Build the package (makepkg as an unprivileged user)
+        run: |
+          useradd -m builder
+          chown -R builder "$GITHUB_WORKSPACE"
+          cd linux/packaging/tailscaleconnect
+          sudo -u builder env TSC_SRC_DIR="$GITHUB_WORKSPACE" TSC_VERSION="${{ steps.v.outputs.version }}" \
+            makepkg -f --nodeps --noconfirm
+          ls -la *.pkg.tar.zst
+
+      - name: Install the package in this clean container and smoke-test it
+        run: |
+          pacman -Udd --noconfirm linux/packaging/tailscaleconnect/*.pkg.tar.zst
+          tailscaleconnect --version
+          test "$(tailscaleconnect garde --json)" = '{"actif":false}'
+          test -f /usr/share/tailscaleconnect/web/index.html
+          test -f /usr/share/tailscaleconnect/omarchy/piwi.tailscaleconnect/manifest.json
+          test -x /usr/bin/tailscaleconnect-widget
+
+      - name: Guard bench (28 checks)
+        if: matrix.arch == 'x86_64'
+        run: |
+          install -m 0755 linux/tests/tailscaleconnect/faux_tailscale.sh /usr/bin/tailscale
+          linux/tests/tailscaleconnect/banc_garde.sh
+
+      - name: Tarball
+        run: |
+          v="${{ steps.v.outputs.version }}"
+          mkdir -p dist/root
+          tar -C dist/root -xf linux/packaging/tailscaleconnect/*.pkg.tar.zst usr
+          tar -C dist/root -czf "dist/tailscaleconnect-${v}-linux-${{ matrix.arch }}.tar.gz" usr
+          cp linux/packaging/tailscaleconnect/*.pkg.tar.zst dist/
+          ls -la dist
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: tailscaleconnect-${{ matrix.arch }}
+          path: |
+            dist/*.pkg.tar.zst
+            dist/*.tar.gz
+
+  publish:
+    name: Publish release
+    needs: arch
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "TailscaleConnect ${GITHUB_REF_NAME#v}" \
+            --notes "Arch packages (x86_64, aarch64) and tarballs for Omarchy. Install: \`sudo pacman -U tailscaleconnect-*-x86_64.pkg.tar.zst\`, then \`tailscaleconnect-widget\` and \`omarchy restart shell\`. Verify with SHA256SUMS.txt." \
+            ./*
