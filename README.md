@@ -231,8 +231,9 @@ view-only (the real cursor never moves), red border set and restored exactly. Ph
 
 ## Known limits
 
-TailscaleConnect runs on Omarchy (Hyprland), x86_64, for now. Packages, other Linux desktops, Windows and macOS hosts are
-planned in [`ROADMAP.md`](ROADMAP.md), each with its own "done" criteria.
+TailscaleConnect runs on Omarchy (Hyprland) and on other wlroots compositors such as sway (checked under headless sway:
+display list, 30 fps stream, keyboard text, the 28-check guard bench). Outside Hyprland there is no red window border
+(notifications only) and no virtual displays. GNOME, KDE, Windows and macOS hosts are planned in [`ROADMAP.md`](ROADMAP.md).
 
 - When answering with `tailscaleconnect accepter`, the notification stays until it times out.
 - If TailscaleConnect is killed (SIGKILL) during a session, the border stays red: `hyprctl reload` restores it.

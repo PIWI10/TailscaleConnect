@@ -175,8 +175,10 @@ sur le PC (tapé dans un terminal), pas encore depuis un téléphone.
 
 ## Limites connues
 
-TailscaleConnect tourne pour l'instant sur Omarchy (Hyprland), x86_64. Paquets, autres bureaux Linux, hôtes Windows et
-macOS sont prévus dans [`ROADMAP.md`](ROADMAP.md), chacun avec son critère « terminé ».
+TailscaleConnect tourne sur Omarchy (Hyprland) et sur les autres compositeurs wlroots comme sway (vérifié sous sway sans
+affichage : liste des écrans, flux à 30 images/s, texte du clavier, les 28 vérifications de la garde). Hors Hyprland, pas
+de bordure rouge (notifications seulement) ni d'écrans virtuels. GNOME, KDE, Windows et macOS sont prévus dans
+[`ROADMAP.md`](ROADMAP.md).
 
 - Si on répond avec `tailscaleconnect accepter`, la notification reste affichée jusqu'à son expiration.
 - Si TailscaleConnect est tué (SIGKILL) pendant une session, la bordure reste rouge : `hyprctl reload` la remet.
