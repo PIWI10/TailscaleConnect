@@ -37,7 +37,7 @@ dans la barre Omarchy.
 | Clavier du téléphone | ignoré par l'hôte Linux (seules les touches spéciales) | **texte tapé tel quel** (accents, €, emoji), quelle que soit la disposition du PC |
 | Écran du téléphone en session | se met en veille | **reste allumé** (Screen Wake Lock) jusqu'à la fin de la session |
 | Cadence sur un écran à 300 Hz | jusqu'à ~82 images/s pour 60 demandées | **calée sur le départ des captures** (58 à 62 images/s mesurées) |
-| Lancement | service activé à la connexion | **à la demande** (service installé, pas activé) |
+| Lancement | service activé à la connexion | **à la demande** par défaut ; interrupteur **Lancer au démarrage** dans le widget (éteint tant que tu ne l'allumes pas) |
 | Partager le lien | adresse `tailscale serve` dans le panneau natif | **lien + QR code dans le widget de la barre**, `tailscaleconnect lien --qr` dans un terminal |
 
 ## Comparaison
@@ -84,6 +84,8 @@ Dans la barre, pendant une session :
   gros bouton **Tout couper**.
 - **Ligne Partager** (tailnet actif, hors session) : le lien de connexion `https://<pc>.<tailnet>.ts.net:7443`, un
   bouton **Copier** et un bouton **QR code**. On scanne le QR code avec le téléphone au lieu de taper l'adresse.
+- Interrupteur **Lancer au démarrage**, éteint par défaut : active ou désactive le service utilisateur. L'accord sur le
+  PC reste demandé dans tous les cas.
 - **Machines** : en ligne d'abord ; clic = copier l'adresse, boutons envoyer un fichier (Taildrop) et copier. Un
   ordinateur du tailnet où TailscaleConnect tourne a un bouton **Connecter ↗** qui l'ouvre dans le navigateur, comme
   « My Devices » dans le panneau de TailRemote (voir plus bas).
@@ -162,6 +164,7 @@ tailscaleconnect couper                   # tout fermer tout de suite (aussi Sup
 tailscaleconnect lien [--qr]              # lien de connexion pour tes appareils (et son QR code)
 tailscaleconnect appareils                # tes autres ordinateurs, et ceux où TailscaleConnect tourne
 systemctl --user stop tailscaleconnect    # arrêter
+systemctl --user enable tailscaleconnect  # lancer à l'ouverture de session (comme l'interrupteur ; disable pour annuler)
 ```
 
 Depuis le téléphone (ou une autre machine du tailnet) : ouvrir `https://<pc>.<tailnet>.ts.net:7443`. La page attend la

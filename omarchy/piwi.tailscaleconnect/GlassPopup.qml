@@ -677,6 +677,32 @@ PopupWindow {
               elide: Text.ElideNone
             }
 
+            // Lancer au démarrage (désactivé par défaut) ; masqué pendant une session.
+            Item {
+              visible: !!root.tailscaleconnect && root.tailscaleconnect.installed && !root.lcSession
+              width: lcColumn.width
+              height: 24
+              Label {
+                anchors.left: parent.left
+                anchors.right: autostartSwitch.left
+                anchors.rightMargin: 10
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Lancer au démarrage"
+                font.pixelSize: 12
+                color: Qt.rgba(1, 1, 1, 0.75)
+              }
+              GlassSwitch {
+                id: autostartSwitch
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                width: 38
+                height: 22
+                checked: !!root.tailscaleconnect && root.tailscaleconnect.autostart
+                enabled: !!root.tailscaleconnect && !root.tailscaleconnect.busy
+                onToggled: root.tailscaleconnect.setAutostart(!root.tailscaleconnect.autostart)
+              }
+            }
+
             Label {
               visible: !!root.tailscaleconnect && root.tailscaleconnect.lastError !== ""
               width: lcColumn.width

@@ -74,7 +74,7 @@ enough to compromise the PC. TailscaleConnect closes that door, and puts the who
 | Phone keyboard | ignored by the Linux host (only special keys) | **typed as-is** (accents, €, emoji), whatever the PC's layout |
 | Phone screen during a session | goes to sleep | **stays on** (Screen Wake Lock) until the session ends |
 | Frame rate on a 300 Hz screen | up to ~82 fps sent for 60 requested | **paced on capture start** (58–62 fps measured) |
-| Start | service enabled at login | **on demand** (service installed, not enabled) |
+| Start | service enabled at login | **on demand** by default; **Start at login** switch in the widget (off until you turn it on) |
 | Sharing the link | `tailscale serve` URL in the native panel | **link + QR code in the bar widget**, `tailscaleconnect lien --qr` in a terminal |
 
 ## How it compares
@@ -117,6 +117,8 @@ The popups are shown in the header above. In the bar, during a session:
 - **Share row** (when the tailnet is up and no session is running): the connection link
   `https://<pc>.<tailnet>.ts.net:7443`, a **Copy** button and a **QR code** button. Scan the QR code from your phone
   instead of typing the address.
+- **Start at login** switch (« Lancer au démarrage »), off by default: enables or disables the user service. The
+  approval prompt on the PC stays required either way.
 - **Machines**: online first; click to copy the address, buttons to send a file (Taildrop) or copy. A computer of
   your tailnet where TailscaleConnect is running gets a **Connect ↗** button that opens it in the browser, like
   "My Devices" in TailRemote's panel (see below).
@@ -197,6 +199,7 @@ tailscaleconnect couper                   # close everything now (also Super+Ctr
 tailscaleconnect lien [--qr]              # connection link for your devices (and its QR code)
 tailscaleconnect appareils                # your other computers, and where TailscaleConnect runs
 systemctl --user stop tailscaleconnect    # stop
+systemctl --user enable tailscaleconnect  # start at login (same as the widget switch; disable to undo)
 ```
 
 From the phone (or another machine on the tailnet), open `https://<pc>.<tailnet>.ts.net:7443`. The page waits for

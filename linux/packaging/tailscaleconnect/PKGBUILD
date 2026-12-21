@@ -42,16 +42,20 @@ package() {
     cp -a "${root}/omarchy/piwi.tailscaleconnect" "${pkgdir}/usr/share/tailscaleconnect/omarchy/piwi.tailscaleconnect"
     install -Dm644 /dev/stdin "${pkgdir}/usr/lib/systemd/user/tailscaleconnect.service" <<'EOF'
 [Unit]
-Description=TailscaleConnect (remote desktop over Tailscale, started on demand)
+Description=TailscaleConnect (remote desktop over Tailscale)
 After=graphical-session.target pipewire.service wireplumber.service
 PartOf=graphical-session.target
 
 [Service]
 Type=simple
 ExecStart=/usr/bin/tailscaleconnect up
-Restart=no
+Restart=on-failure
+RestartSec=5
 TimeoutStopSec=10
 NoNewPrivileges=yes
+
+[Install]
+WantedBy=graphical-session.target
 EOF
     install -Dm644 "${root}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
     install -Dm644 "${root}/THIRD_PARTY_LICENSES.md" "${pkgdir}/usr/share/licenses/${pkgname}/THIRD_PARTY_LICENSES.md"

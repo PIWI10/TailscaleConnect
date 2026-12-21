@@ -5,7 +5,8 @@
 #
 # Compile en Release, copie le binaire et la page dans ~/.local/opt/tailscaleconnect, crée la commande
 # ~/.local/bin/tailscaleconnect et le service utilisateur tailscaleconnect.service SANS l'activer : TailscaleConnect ne
-# tourne que quand on le lance (`tailscaleconnect up` ou `systemctl --user start tailscaleconnect`).
+# tourne que quand on le lance (`tailscaleconnect up` ou `systemctl --user start tailscaleconnect`), sauf si on allume
+# « Lancer au démarrage » dans le widget. Une réinstallation garde ce choix.
 set -euo pipefail
 
 RACINE=$(cd "$(dirname "$0")/../../.." && pwd)
@@ -25,16 +26,20 @@ ln -sfn "$DEST/tailscaleconnect" "$HOME/.local/bin/tailscaleconnect"
 
 cat > "$UNITE" <<EOF
 [Unit]
-Description=TailscaleConnect (bureau à distance par Tailscale, lancé à la demande)
+Description=TailscaleConnect (bureau à distance par Tailscale)
 After=graphical-session.target pipewire.service wireplumber.service
 PartOf=graphical-session.target
 
 [Service]
 Type=simple
 ExecStart=$DEST/tailscaleconnect up
-Restart=no
+Restart=on-failure
+RestartSec=5
 TimeoutStopSec=10
 NoNewPrivileges=yes
+
+[Install]
+WantedBy=graphical-session.target
 EOF
 systemctl --user daemon-reload
 

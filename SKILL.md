@@ -24,6 +24,6 @@ devices and a glass bar widget. The viewer is any browser on a device of the sam
 
 ## Rules for agents
 
-- Never enable the service at login, never turn off `accord_sur_le_pc`, never set `reseau_local` to `true`, and never
+- Never enable the service at login unless the owner asks for it, never turn off `accord_sur_le_pc`, never set `reseau_local` to `true`, and never
   add a device to the allow-list unless the user explicitly asks.
 - Never accept an access request on the user's behalf.

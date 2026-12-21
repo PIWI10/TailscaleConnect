@@ -15,6 +15,7 @@ Item {
   property var devices: []              // appareils autorisés : { nom, controle }
   property var seen: []                 // appareils vus : { nom, ip, etat, connecte, autorise, reste_s }
   property string lastError: ""
+  property bool autostart: false        // service activé : lancé à l'ouverture de session
   // Lien de connexion et son QR code (`tailscaleconnect lien --json`), lus à l'ouverture du panneau.
   // demoUrl non vide : le QR encode ce lien fictif (captures du README).
   property string demoUrl: ""
@@ -128,6 +129,8 @@ Item {
 
   function start() { run(["systemctl", "--user", "start", "tailscaleconnect"]) }
   function stop() { run(["systemctl", "--user", "stop", "tailscaleconnect"]) }
+  function setAutostart(on) { run(["systemctl", "--user", on ? "enable" : "disable", "tailscaleconnect"]) }
+  function refreshAutostart() { if (!autostartProcess.running) autostartProcess.running = true }
   function cutAll() { run(["tailscaleconnect", "couper"]) }
   function accept(name) { if (/^[A-Za-z0-9._-]{1,63}$/.test(name)) run(["tailscaleconnect", "accepter", name]) }
   function refuse(name) { if (/^[A-Za-z0-9._-]{1,63}$/.test(name)) run(["tailscaleconnect", "refuser", name]) }
@@ -160,7 +163,15 @@ Item {
     onExited: function(exitCode) { if (exitCode === 0) root.parseComputers(computersOut.text) }
   }
 
-  onWatchingChanged: if (watching) { refreshLink(); refreshComputers() }
+  Process {
+    id: autostartProcess
+    running: false
+    command: ["systemctl", "--user", "is-enabled", "tailscaleconnect"]
+    stdout: StdioCollector { id: autostartOut; waitForEnd: true }
+    onExited: function(exitCode) { root.autostart = String(autostartOut.text || "").trim() === "enabled" }
+  }
+
+  onWatchingChanged: if (watching) { refreshLink(); refreshComputers(); refreshAutostart() }
   onDemoUrlChanged: refreshLink()
 
   Process {
@@ -172,6 +183,7 @@ Item {
       if (exitCode !== 0) root.lastError = String(actionErr.text || "").trim().slice(0, 160)
       // Laisser au service le temps de démarrer ou de s'arrêter avant de relire l'état.
       refreshSoon.restart()
+      root.refreshAutostart()
     }
   }
 
