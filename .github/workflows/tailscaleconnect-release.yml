@@ -41,6 +41,8 @@ jobs:
 
       - name: Build dependencies
         run: |
+          # pacman's download sandbox (Landlock) is refused inside the arm64 container: turn it off there.
+          grep -q '^DisableSandbox' /etc/pacman.conf || sed -i '/^\[options\]/a DisableSandbox' /etc/pacman.conf
           pacman -Syu --noconfirm --needed cmake ninja pkgconf wayland wayland-protocols libpipewire \
             curl openssl python git jq sudo libnotify wl-clipboard iproute2 zstd
 
