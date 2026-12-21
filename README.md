@@ -35,9 +35,9 @@
 </p>
 
 <p align="center">
-  <img src="docs/vitrine/hero.png" width="100%" alt="The glass widget: ready, with its link and QR code, and during a session (demo data in every screenshot).">
+  <img src="docs/vitrine/hero.png" width="100%" alt="The glass widget: ready, with its link and your other computers, and during a session (demo data in every screenshot).">
 </p>
-<p align="center"><sub>The glass widget: ready, with its link and QR code, and during a session (demo data in every screenshot).</sub></p>
+<p align="center"><sub>The glass widget: ready, with its link and your other computers, and during a session (demo data in every screenshot).</sub></p>
 <!-- vitrine:fin -->
 
 > 🇫🇷 [Lire en français](README.fr.md)
