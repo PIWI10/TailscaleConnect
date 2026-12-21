@@ -34,6 +34,7 @@ grep -q "tsconnect_garde_requete" linux/src/host/tr_host_http.c || { echo "Point
 grep -q "tsconnect_garde_lecture_seule" linux/src/host/tr_host_media.c || { echo "Point d'accroche perdu : tr_host_media.c" >&2; exit 3; }
 grep -q "tsconnect_garde_demarrer" linux/src/host/tr_host.c || { echo "Point d'accroche perdu : tr_host.c" >&2; exit 3; }
 grep -q "tsconnect_cli" linux/src/main.c || { echo "Point d'accroche perdu : main.c" >&2; exit 3; }
+grep -q "tsconnect_lien_cli" linux/src/main.c || { echo "Point d'accroche perdu : main.c (lien)" >&2; exit 3; }
 grep -q "tsconnect_depart_us" linux/src/capture/tr_capture_hypr.c || { echo "Point d'accroche perdu : tr_capture_hypr.c (cadence)" >&2; exit 3; }
 grep -q "TSCONNECT_ENCODEUR" linux/src/encoder/tr_encoder.c || { echo "Point d'accroche perdu : tr_encoder.c" >&2; exit 3; }
 grep -q "tsconnect_saisir_texte" linux/src/host/tr_host_media.c || { echo "Point d'accroche perdu : saisie de texte" >&2; exit 3; }

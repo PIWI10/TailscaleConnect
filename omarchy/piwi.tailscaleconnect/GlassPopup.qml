@@ -68,6 +68,16 @@ PopupWindow {
   }
 
   property string copiedKey: ""
+  property bool showQr: false
+  readonly property string linkUrl: tailscaleconnect ? tailscaleconnect.linkUrl : ""
+  // Pendant une session, la carte laisse la place à « Tout couper » : le partage revient après.
+  readonly property bool linkReady: tsOn && linkUrl !== "" && !!tailscaleconnect && tailscaleconnect.installed && !lcSession
+  Binding {
+    when: !!root.tailscaleconnect
+    target: root.tailscaleconnect
+    property: "demoUrl"
+    value: root.demo ? "https://atelier.exemple.ts.net:7443" : ""
+  }
   Timer { id: copiedTimer; interval: 1400; onTriggered: root.copiedKey = "" }
 
   function close() { if (owner && "close" in owner) owner.close(); else root.open = false }
@@ -106,7 +116,9 @@ PopupWindow {
     }
     if (open) {
       if (tailscale) tailscale.refresh(false, true)
-      if (tailscaleconnect) tailscaleconnect.refresh()
+      if (tailscaleconnect) { tailscaleconnect.refresh(); tailscaleconnect.refreshLink() }
+    } else {
+      showQr = false
     }
   }
 
@@ -522,6 +534,130 @@ PopupWindow {
               label: "Tout couper   ·   Super+Ctrl+Alt+Échap"
               enabled: !!root.tailscaleconnect && !root.tailscaleconnect.busy
               onClicked: root.tailscaleconnect.cutAll()
+            }
+
+            // Partager : lien de connexion + QR code, pour tous les appareils autorisés du tailnet.
+            Rectangle {
+              id: shareRow
+              visible: root.linkReady
+              width: lcColumn.width
+              height: 44
+              radius: 15
+              color: Qt.rgba(1, 1, 1, 0.045)
+              border.width: 1
+              border.color: root.copiedKey === "lien" ? Qt.rgba(0.36, 0.81, 0.6, 0.5) : Qt.rgba(1, 1, 1, 0.08)
+              Behavior on border.color { ColorAnimation { duration: Style.duration(160) } }
+
+              Label {
+                id: linkGlyph
+                x: 13
+                anchors.verticalCenter: parent.verticalCenter
+                text: Icons.link
+                font.family: Icons.font
+                font.pixelSize: 16
+                elide: Text.ElideNone
+                color: root.lcRunning ? Qt.rgba(1, 1, 1, 0.85) : Qt.rgba(1, 1, 1, 0.45)
+              }
+              Column {
+                anchors.left: linkGlyph.right
+                anchors.leftMargin: 10
+                anchors.right: shareActions.left
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 1
+                Label {
+                  width: parent.width
+                  text: root.copiedKey === "lien" ? "Lien copié" : "Lien de connexion"
+                  font.pixelSize: 11
+                  color: root.copiedKey === "lien" ? root.onColor : Qt.rgba(1, 1, 1, 0.5)
+                }
+                Label {
+                  width: parent.width
+                  text: root.linkUrl.replace(/^https:\/\//, "")
+                  font.pixelSize: 12
+                  font.weight: Font.Medium
+                  font.features: ({ "tnum": 1 })
+                  elide: Text.ElideMiddle
+                  color: root.lcRunning ? "white" : Qt.rgba(1, 1, 1, 0.55)
+                }
+              }
+              Row {
+                id: shareActions
+                anchors.right: parent.right
+                anchors.rightMargin: 8
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 4
+                GlassButton {
+                  h: 28; iconSize: 15
+                  icon: Icons.qrcode
+                  solid: root.showQr
+                  onClicked: root.showQr = !root.showQr
+                }
+                GlassButton {
+                  h: 28; iconSize: 14
+                  icon: Icons.copy
+                  onClicked: {
+                    root.tailscaleconnect.copyLink()
+                    root.copiedKey = "lien"
+                    copiedTimer.restart()
+                  }
+                }
+              }
+            }
+
+            Item {
+              visible: root.linkReady && root.showQr
+              width: lcColumn.width
+              height: visible ? qrPlate.height : 0
+
+              // QR sur fond blanc, marge de 4 modules au moins (exigée par les lecteurs).
+              Rectangle {
+                id: qrPlate
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: 196; height: 196
+                radius: 18
+                color: "white"
+                opacity: root.lcRunning ? 1 : 0.55
+                Canvas {
+                  id: qrCanvas
+                  anchors.centerIn: parent
+                  width: 152; height: 152
+                  renderStrategy: Canvas.Cooperative
+                  onPaint: {
+                    var ctx = getContext("2d")
+                    ctx.reset()
+                    ctx.fillStyle = "white"
+                    ctx.fillRect(0, 0, width, height)
+                    var svc = root.tailscaleconnect
+                    var n = svc ? svc.qrSize : 0
+                    var mods = svc ? svc.qrModules : ""
+                    if (n <= 0 || mods.length !== n * n) return
+                    var m = Math.max(1, Math.floor(Math.min(width, height) / n))
+                    var off = Math.floor((width - m * n) / 2)
+                    ctx.fillStyle = "#111114"
+                    for (var y = 0; y < n; y++)
+                      for (var x = 0; x < n; x++)
+                        if (mods.charCodeAt(y * n + x) === 49) ctx.fillRect(off + x * m, off + y * m, m, m)
+                  }
+                  Connections {
+                    target: root.tailscaleconnect
+                    function onQrModulesChanged() { qrCanvas.requestPaint() }
+                  }
+                  onVisibleChanged: if (visible) requestPaint()
+                }
+              }
+            }
+
+            Label {
+              visible: root.linkReady
+              width: lcColumn.width
+              text: root.lcRunning
+                  ? "Ouvre ce lien sur n'importe lequel de tes appareils autorisés (téléphone, tablette, autre PC) connecté au tailnet."
+                  : "Active le bureau à distance pour que ce lien réponde."
+              font.pixelSize: 11
+              color: Qt.rgba(1, 1, 1, 0.5)
+              wrapMode: Text.Wrap
+              elide: Text.ElideNone
             }
 
             Label {

@@ -15,6 +15,13 @@ Item {
   property var devices: []              // appareils autorisés : { nom, controle }
   property var seen: []                 // appareils vus : { nom, ip, etat, connecte, autorise, reste_s }
   property string lastError: ""
+  // Lien de connexion et son QR code (`tailscaleconnect lien --json`), lus à l'ouverture du panneau.
+  // demoUrl non vide : le QR encode ce lien fictif (captures du README).
+  property string demoUrl: ""
+  property string linkUrl: ""
+  property int qrSize: 0
+  property string qrModules: ""
+  property string linkReason: ""
   readonly property bool busy: actionProcess.running
 
   readonly property var pending: {
@@ -59,6 +66,29 @@ Item {
     stateProcess.running = true
   }
 
+  function parseLink(text) {
+    var data
+    try { data = JSON.parse(String(text || "")) } catch (e) { data = null }
+    var size = data ? parseInt(data.taille) || 0 : 0
+    var modules = data ? String(data.modules || "") : ""
+    var url = data ? String(data.url || "") : ""
+    var ok = !!data && data.pret === true && size >= 21 && size <= 57 && modules.length === size * size &&
+             /^[01]+$/.test(modules) && /^https:\/\/[A-Za-z0-9.:-]{1,253}$/.test(url)
+    linkUrl = ok ? url : ""
+    qrSize = ok ? size : 0
+    qrModules = ok ? modules : ""
+    linkReason = ok ? "" : clean(data && data.raison ? data.raison : "lien indisponible", 120)
+  }
+
+  function refreshLink() {
+    if (linkProcess.running) return
+    linkProcess.command = demoUrl !== "" ? ["tailscaleconnect", "lien", "--json", "--url", demoUrl]
+                                         : ["tailscaleconnect", "lien", "--json"]
+    linkProcess.running = true
+  }
+
+  function copyLink() { if (linkUrl !== "") Quickshell.execDetached(["wl-copy", "--", linkUrl]) }
+
   function run(args) {
     if (actionProcess.running) return
     lastError = ""
@@ -83,6 +113,17 @@ Item {
       root.parse(stateOut.text)
     }
   }
+
+  Process {
+    id: linkProcess
+    running: false
+    command: []
+    stdout: StdioCollector { id: linkOut; waitForEnd: true }
+    onExited: function(exitCode) { if (exitCode !== 127) root.parseLink(linkOut.text) }
+  }
+
+  onWatchingChanged: if (watching) refreshLink()
+  onDemoUrlChanged: refreshLink()
 
   Process {
     id: actionProcess

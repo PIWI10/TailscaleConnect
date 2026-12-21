@@ -6,17 +6,17 @@ redrawn as glass and extended with TailscaleConnect's remote desktop. Installed 
 
 | File | Role |
 |---|---|
-| `GlassPopup.qml` | the glass popup: tailnet card, remote desktop card (requests, sessions, cut everything), machines |
+| `GlassPopup.qml` | the glass popup: tailnet card, remote desktop card (requests, sessions, cut everything, share row with the link and a QR code drawn on a `Canvas`), machines |
 | `GlassButton.qml`, `GlassSwitch.qml`, `Icons.js` | pill buttons, switch, Nerd Font glyphs |
-| `TailscaleConnectService.qml` | TailscaleConnect state (`tailscaleconnect garde --json`: every 30 s, every 2 s with the popup open, a pending request or a session) and actions run as argument arrays (no shell, device names checked) |
-| `Panel.qml` | Omarchy's, plus the glass pill, the popup, the service and IPC (`toggle` / `open` = popup, `advanced` = original panel); every addition is marked `piwi :` and collected in `tailscaleconnect-panel.patch` |
+| `TailscaleConnectService.qml` | TailscaleConnect state (`tailscaleconnect garde --json`: every 30 s, every 2 s with the popup open, a pending request or a session), connection link and QR matrix (`tailscaleconnect lien --json`, read when the popup opens, checked before use), and actions run as argument arrays (no shell, device names checked) |
+| `Panel.qml` | Omarchy's, plus the glass pill, the popup, the service and IPC (`toggle` / `open` = popup, `share` = popup with the QR code shown, `advanced` = original panel); every addition is marked `piwi :` and collected in `tailscaleconnect-panel.patch` |
 | `Service.qml`, `Model.js`, `TailscaleIcon.qml` | Omarchy's, unchanged |
 
 All text coming from commands is cleaned and shown as `PlainText`. The blur stays inside the card (a full-screen blur
 makes the desktop lag). After editing the QML: `omarchy restart shell` (the shell caches QML).
 
 **Demo mode** (README screenshots): `echo 1 > ~/.config/tailscaleconnect/demo`, then `omarchy restart shell`. The PC
-name, address and machines become fictional. Remove the file and restart the shell to go back.
+name, address, machines and the shared link (`https://atelier.exemple.ts.net:7443`) become fictional. Remove the file and restart the shell to go back.
 
 ## Carrying Omarchy updates over
 

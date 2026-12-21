@@ -2,6 +2,7 @@
 #include "tr_encoder.h"
 #include "host/tr_host.h"
 #include "host/tsconnect_garde.h"
+#include "host/tsconnect_lien.h"
 #include "tr_json.h"
 #include "tr_omarchy.h"
 #include "panel/tr_panel.h"
@@ -89,6 +90,7 @@ static void print_help(void) {
         "  tailscaleconnect accepter <nom>   TailscaleConnect : accepter la demande d'accès en cours\n"
         "  tailscaleconnect refuser <nom>    TailscaleConnect : refuser la demande d'accès en cours\n"
         "  tailscaleconnect couper           TailscaleConnect : fermer toutes les sessions tout de suite\n"
+        "  tailscaleconnect lien [--qr]      TailscaleConnect : lien de connexion (et QR code) pour tes appareils\n"
         "  tailscaleconnect --version, -v    Print version\n"
         "  tailscaleconnect --help, -h       Show this help\n\n"
         "Options for 'panel':\n"
@@ -686,6 +688,8 @@ int main(int argc, char **argv) {
     }
     int code_tailscaleconnect = tsconnect_cli(argc, argv);   /* couper, accepter, refuser, garde */
     if (code_tailscaleconnect >= 0) return code_tailscaleconnect;
+    int code_lien = tsconnect_lien_cli(argc, argv);   /* lien [--json] [--qr] */
+    if (code_lien >= 0) return code_lien;
     if (strcmp(argv[1], "status") == 0) {
         return cmd_status(argc - 2, argv + 2);
     }

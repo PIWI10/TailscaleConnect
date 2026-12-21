@@ -546,6 +546,8 @@ Panel {
     function hide(): void { root.glassOpen = false; root.close() }
     function toggle(): void { root.toggleGlass() }
     function advanced(): void { root.glassOpen = false; root.toggle() }
+    // piwi : popup ouvert sur le lien de connexion et son QR code.
+    function share(): void { if (root.opened) root.close(); glassPopup.showQr = true; root.glassOpen = true }
     function refresh(): string { tailscale.refresh(false, true); return "ok" }
     function up(): string { tailscale.loginOrUp(); return "ok" }
     function down(): string { tailscale.down(); return "ok" }
@@ -652,6 +654,7 @@ Panel {
   }
 
   GlassPopup {
+    id: glassPopup
     anchorItem: pill
     bar: root.bar
     owner: glassOwner

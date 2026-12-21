@@ -38,15 +38,38 @@ dans la barre Omarchy.
 | Écran du téléphone en session | se met en veille | **reste allumé** (Screen Wake Lock) jusqu'à la fin de la session |
 | Cadence sur un écran à 300 Hz | jusqu'à ~82 images/s pour 60 demandées | **calée sur le départ des captures** (58 à 62 images/s mesurées) |
 | Lancement | service activé à la connexion | **à la demande** (service installé, pas activé) |
+| Partager le lien | adresse `tailscale serve` dans le panneau natif | **lien + QR code dans le widget de la barre**, `tailscaleconnect lien --qr` dans un terminal |
+
+## Comparaison
+
+Le tableau comparatif de TailRemote, avec une colonne TailscaleConnect en plus. **La colonne TailscaleConnect est la
+nôtre et ne dit que ce qui a été vérifié sur cette copie ; toutes les autres colonnes sont reprises du
+[README de TailRemote](https://github.com/LewisOrton/tailremote#how-it-compares) (Lewis Orton), sans nouvelle
+vérification ici.**
+
+| | **TailscaleConnect** | TailRemote | TeamViewer / AnyDesk | RustDesk | Parsec | Moonlight + Sunshine |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Visualiseur dans le navigateur** | **Oui (tout navigateur)** | **Yes (any browser)** | Web (account / cloud) | Web (Pro / preview) | No | No |
+| **Taille du paquet hôte** | **424 Ko** `.pkg.tar.zst` Arch x86_64 (v0.1.0) | **0.54 MB** macOS / **0.52 MB** Win / **272 KB** Omarchy | ~100-200 MB+ | ~20-40 MB | ~25-70 MB | ~40-100+ MB |
+| **Sans cloud d'éditeur ni abonnement** | **Oui** (AGPL-3.0, tailnet seulement, aucun appel à tailremote.com) | **Yes** (AGPL-3.0, Tailscale / LAN) | No (paid / popups) | Self-host or relay | Account / Warp paid | **Yes** (LAN / VPN) |
+| **HEVC matériel jusqu'à 120 i/s** | **Oui** (moteur de TailRemote ; 60 i/s en 2560×1600 mesurées ici, 120 non testé) | **Yes** | No (office FPS) | Partial | **Yes** | **Yes** |
+| **Écran virtuel + Match screen** | écrans sans affichage de Hyprland (ceux de TailRemote, Hyprland seulement) | **Yes** (native / 1-click VDD) | Limited / paid | Manual setup | Paid (Warp) | Manual setup |
+| **Déverrouillage à distance (Lock / UAC)** | Non (l'assistant de TailRemote n'existe que sur macOS et Windows) | **Yes** (native helper) | **Yes** | **Yes** | Limited | **Yes** |
+| **CLI pour agents + `SKILL.md`** | **Oui** (celle de TailRemote, plus `garde` / `accepter` / `refuser` / `couper` / `lien`) | **Yes** | No | No | No | No |
+| **Dépannage ponctuel d'un proche** | Non (le visiteur doit être sur ton tailnet et sur la liste) | No (needs Tailscale or LAN/VPN) | **Yes** | **Yes** | Account | No (LAN / VPN) |
+| **Hôte Linux** | **Oui** (Omarchy / Hyprland ; sway vérifié) | **Yes** (Omarchy · Arch / Hyprland) | **Yes** | **Yes** | Client only | **Yes** |
+| **HDR / 4:4:4 / manette** | Non | No (4:2:0 SDR desktop focus) | No | No | **Yes** (4:4:4 paid) | **Yes** |
+
+Qui peut se connecter et ce que le PC montre pendant une session : voir le tableau de la section [Pourquoi](#pourquoi).
 
 ## Le widget de la barre
 
 TailscaleConnect remplace le widget Tailscale d'Omarchy par un widget en verre : le tailnet, le bureau à distance et
 tes machines dans un seul popup.
 
-| Au repos | Session ouverte |
+| Prêt, lien et QR code | Session ouverte |
 |---|---|
-| ![Popup au repos](docs/tailscaleconnect/widget-repos.png) | ![Popup pendant une session](docs/tailscaleconnect/widget-session.png) |
+| ![Popup prêt, avec le lien et son QR code](docs/tailscaleconnect/widget-partage.png) | ![Popup pendant une session](docs/tailscaleconnect/widget-session.png) |
 
 Dans la barre, pendant une session :
 
@@ -59,8 +82,24 @@ Dans la barre, pendant une session :
 - **Carte Bureau à distance** : arrêté, prêt ou en session, interrupteur marche / arrêt du service. Chaque demande
   d'accès dans une carte ambre avec **Refuser** et **Accepter** ; pendant une session, les appareils connectés et un
   gros bouton **Tout couper**.
+- **Ligne Partager** (tailnet actif, hors session) : le lien de connexion `https://<pc>.<tailnet>.ts.net:7443`, un
+  bouton **Copier** et un bouton **QR code**. On scanne le QR code avec le téléphone au lieu de taper l'adresse.
 - **Machines** : en ligne d'abord ; clic = copier l'adresse, boutons envoyer un fichier (Taildrop) et copier.
 - **Bouton ⚙** : le panneau Tailscale d'origine d'Omarchy, gardé tel quel (nœud de sortie, Mullvad, comptes).
+
+### Partager le lien
+
+Le lien est le même pour tous les appareils : **tout appareil de ton tailnet inscrit sur la liste** peut l'ouvrir dans
+un navigateur (téléphone, tablette, autre PC, n'importe quel système), et le PC demande l'accord comme d'habitude. Le
+widget le calcule à partir de `tailscale status`, même bureau à distance arrêté (la légende dit alors de l'activer). Il
+ne marche **pas** pour quelqu'un hors de ton tailnet : Tailscale n'achemine cette adresse que vers tes appareils.
+Dans un terminal :
+
+```bash
+tailscaleconnect lien          # le lien
+tailscaleconnect lien --qr     # le lien et un QR code dessiné dans le terminal
+omarchy-shell omarchy.tailscale share   # ouvrir le popup sur le QR code (à mettre sur une touche si tu veux)
+```
 
 ## Installation
 
@@ -100,6 +139,7 @@ tailscaleconnect garde                    # appareils autorisés, demandes en co
 tailscaleconnect accepter <appareil>      # accepter une demande sans passer par la notification
 tailscaleconnect refuser <appareil>       # la refuser (pas de nouvelle demande pendant 2 min)
 tailscaleconnect couper                   # tout fermer tout de suite (aussi Super+Ctrl+Alt+Échap)
+tailscaleconnect lien [--qr]              # lien de connexion pour tes appareils (et son QR code)
 systemctl --user stop tailscaleconnect    # arrêter
 ```
 
@@ -146,6 +186,24 @@ Tout l'ajout vit dans des fichiers à part, branchés sur TailRemote en quelques
 chaque semaine avec `scripts/tailscaleconnect-amont.sh` (fusion, vérification des points d'accroche, compilation,
 tests, banc). Le détail des fichiers et des points d'accroche est dans [le README anglais](README.md#how-it-stays-close-to-tailremote).
 
+## Sous le capot
+
+Ce qui se passe quand un appareil ouvre le lien (la garde n'existe que sur l'hôte Linux) :
+
+```mermaid
+flowchart LR
+  B["Navigateur<br>téléphone, tablette, PC"] -->|"WireGuard (Tailscale)"| S["tailscale serve<br>https :7443"]
+  S -->|"127.0.0.1:7442<br>relais appartenant à root"| H["TailHTTP<br>(TailRemote)"]
+  H --> G{"garde TailscaleConnect"}
+  G -->|"tailscale whois<br>nom + StableID"| L["liste blanche<br>garde.json"]
+  G -->|"nouvel appareil"| A["Accepter / Refuser<br>notification + widget"]
+  G -->|"autorisé"| W["session WebRTC<br>TailRTC · HEVC · son · saisie"]
+  W -.->|"bordure rouge, journal,<br>Super+Ctrl+Alt+Échap"| P["toi, sur le PC"]
+```
+
+Les schémas de TailRemote (architecture et pile native), de Lewis Orton, sont repris dans
+[le README anglais](README.md#under-the-hood), avec ses graphiques de performance.
+
 ## Mesures
 
 ROG Strix G16, écran 2560×1600 à 300 Hz rendu par la RTX 5080 (NVENC), Chromium sans affichage comme visualiseur :
@@ -159,11 +217,15 @@ ROG Strix G16, écran 2560×1600 à 300 Hz rendu par la RTX 5080 (NVENC), Chromi
 L'encodeur Intel est écarté sur un PC dont l'écran est rendu par la carte NVIDIA. Le vrai zéro-copie (images allouées
 sur la carte NVIDIA et passées à NVENC par EGL/CUDA) gagnerait 20 à 35 % d'un cœur ; pas encore fait.
 
+Les graphiques de performance de TailRemote (9 applis de bureau à distance à 240 ms, TailRTC face à libwebrtc, TailHTTP)
+sont dans [le README anglais](README.md#tailremotes-engine-benchmarks) : mesurés et publiés par Lewis Orton pour
+TailRemote, surtout sur des hôtes macOS et Windows, et pas refaits sur cette copie.
+
 ## Tests
 
 ```bash
 cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build linux/build
-ctest --test-dir linux/build                     # 19 tests (17 de TailRemote + bordure + texte)
+ctest --test-dir linux/build                     # 20 tests (17 de TailRemote + bordure + texte + lien)
 linux/tests/tailscaleconnect/banc_garde.sh       # 28 vérifications de la garde, sans navigateur ni écran
 linux/tests/tailscaleconnect/compare_encodeurs.sh nvenc 15   # banc de performance
 ```
@@ -180,6 +242,7 @@ affichage : liste des écrans, flux à 30 images/s, texte du clavier, les 28 vé
 de bordure rouge (notifications seulement) ni d'écrans virtuels. GNOME, KDE, Windows et macOS sont prévus dans
 [`ROADMAP.md`](ROADMAP.md).
 
+- Le lien ne marche que dans ton tailnet ; on ne peut pas inviter quelqu'un qui n'en fait pas partie.
 - Si on répond avec `tailscaleconnect accepter`, la notification reste affichée jusqu'à son expiration.
 - Si TailscaleConnect est tué (SIGKILL) pendant une session, la bordure reste rouge : `hyprctl reload` la remet.
 - L'accord est suivi par adresse IP : un même appareil en IPv4 et en IPv6 fait deux demandes.

@@ -13,6 +13,8 @@ var refresh = String.fromCodePoint(0xF0450)
 var cutAll = String.fromCodePoint(0xF015C)
 var shieldLock = String.fromCodePoint(0xF0CCC)
 var lan = String.fromCodePoint(0xF0317)
+var qrcode = String.fromCodePoint(0xF0432)
+var link = String.fromCodePoint(0xF0339)
 
 function osIcon(os) {
   var v = String(os || "").toLowerCase()

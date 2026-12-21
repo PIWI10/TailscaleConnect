@@ -24,7 +24,8 @@
   <a href="#the-bar-widget">The bar widget</a> ·
   <a href="#install">Install</a> ·
   <a href="#usage">Usage</a> ·
-  <a href="#how-it-stays-close-to-tailremote">How it stays close to TailRemote</a> ·
+  <a href="#how-it-compares">How it compares</a> ·
+  <a href="#under-the-hood">Under the hood</a> ·
   <a href="#known-limits">Known limits</a>
 </p>
 
@@ -34,9 +35,9 @@
 </p>
 
 <p align="center">
-  <img src="docs/vitrine/hero.png" width="100%" alt="The glass widget, idle and during a session (demo data in every screenshot).">
+  <img src="docs/vitrine/hero.png" width="100%" alt="The glass widget: ready, with its link and QR code, and during a session (demo data in every screenshot).">
 </p>
-<p align="center"><sub>The glass widget, idle and during a session (demo data in every screenshot).</sub></p>
+<p align="center"><sub>The glass widget: ready, with its link and QR code, and during a session (demo data in every screenshot).</sub></p>
 <!-- vitrine:fin -->
 
 > 🇫🇷 [Lire en français](README.fr.md)
@@ -74,6 +75,29 @@ enough to compromise the PC. TailscaleConnect closes that door, and puts the who
 | Phone screen during a session | goes to sleep | **stays on** (Screen Wake Lock) until the session ends |
 | Frame rate on a 300 Hz screen | up to ~82 fps sent for 60 requested | **paced on capture start** (58–62 fps measured) |
 | Start | service enabled at login | **on demand** (service installed, not enabled) |
+| Sharing the link | `tailscale serve` URL in the native panel | **link + QR code in the bar widget**, `tailscaleconnect lien --qr` in a terminal |
+
+## How it compares
+
+TailRemote's comparison table, with a TailscaleConnect column added. **The TailscaleConnect column is ours and only
+states what was checked on this fork; every other column is copied from
+[TailRemote's README](https://github.com/LewisOrton/tailremote#how-it-compares) (Lewis Orton) and was not re-checked
+here.**
+
+| | **TailscaleConnect** | TailRemote | TeamViewer / AnyDesk | RustDesk | Parsec | Moonlight + Sunshine |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Browser viewer (no viewer app)** | **Yes (any browser)** | **Yes (any browser)** | Web (account / cloud) | Web (Pro / preview) | No | No |
+| **Host package size** | **424 KB** Arch x86_64 `.pkg.tar.zst` (v0.1.0) | **0.54 MB** macOS / **0.52 MB** Win / **272 KB** Omarchy | ~100-200 MB+ | ~20-40 MB | ~25-70 MB | ~40-100+ MB |
+| **No vendor cloud & no paywall** | **Yes** (AGPL-3.0, tailnet only, no call to tailremote.com) | **Yes** (AGPL-3.0, Tailscale / LAN) | No (paid / popups) | Self-host or relay | Account / Warp paid | **Yes** (LAN / VPN) |
+| **Hardware HEVC up to 120fps** | **Yes** (TailRemote's engine; 60 fps at 2560×1600 measured here, 120 fps not tested) | **Yes** | No (office FPS) | Partial | **Yes** | **Yes** |
+| **Virtual display + Match screen** | Hyprland headless displays (TailRemote's, Hyprland only) | **Yes** (native / 1-click VDD) | Limited / paid | Manual setup | Paid (Warp) | Manual setup |
+| **Remote unlock (Lock / UAC)** | No (TailRemote's helper exists on macOS and Windows only) | **Yes** (native helper) | **Yes** | **Yes** | Limited | **Yes** |
+| **Agent-ready CLI + `SKILL.md`** | **Yes** (TailRemote's, plus `garde` / `accepter` / `refuser` / `couper` / `lien`) | **Yes** | No | No | No | No |
+| **Ad-hoc support for non-tech users** | No (the viewer must be on your tailnet and on the allow-list) | No (needs Tailscale or LAN/VPN) | **Yes** | **Yes** | Account | No (LAN / VPN) |
+| **Linux host** | **Yes** (Omarchy / Hyprland; sway checked) | **Yes** (Omarchy · Arch / Hyprland) | **Yes** | **Yes** | Client only | **Yes** |
+| **HDR / 4:4:4 / Gamepad streaming** | No | No (4:2:0 SDR desktop focus) | No | No | **Yes** (4:4:4 paid) | **Yes** |
+
+Who may connect and what the PC shows during a session are compared with TailRemote in the table under [Why](#why).
 
 ## The bar widget
 
@@ -90,10 +114,28 @@ The popups are shown in the header above. In the bar, during a session:
 - **Remote desktop card**: stopped, ready or in session, with a switch to start or stop the service. Each access
   request shows up in an amber card with **Refuse** and **Accept**. Connected devices and a big **Cut everything**
   button appear during a session.
+- **Share row** (when the tailnet is up and no session is running): the connection link
+  `https://<pc>.<tailnet>.ts.net:7443`, a **Copy** button and a **QR code** button. Scan the QR code from your phone
+  instead of typing the address.
 - **Machines**: online first; click to copy the address, buttons to send a file (Taildrop) or copy.
 - **⚙ button**: Omarchy's original Tailscale panel, kept as is for exit nodes, Mullvad and accounts.
 
 The widget texts are in French, like the command-line tool.
+
+### Share the link
+
+<p><img src="docs/tailscaleconnect/widget-partage.png" width="320" alt="The popup with the connection link and its QR code (demo data)"></p>
+
+The link is the same for every device: **any device on your tailnet that is on the allow-list** can open it in a
+browser (phone, tablet, another PC, any OS), and the PC asks for approval as usual. The widget computes it from
+`tailscale status` even while the remote desktop is stopped (the caption then says to switch it on). It does **not**
+work for someone outside your tailnet: Tailscale only routes the address to your own devices. In a terminal:
+
+```bash
+tailscaleconnect lien          # the link
+tailscaleconnect lien --qr     # the link and a QR code drawn in the terminal
+omarchy-shell omarchy.tailscale share   # open the popup on the QR code (bind it to a key if you like)
+```
 
 ## Install
 
@@ -133,6 +175,7 @@ tailscaleconnect garde                    # allowed devices, pending requests, s
 tailscaleconnect accepter <device>        # accept a pending request without the notification
 tailscaleconnect refuser <device>         # refuse it (no new request for 2 min)
 tailscaleconnect couper                   # close everything now (also Super+Ctrl+Alt+Esc)
+tailscaleconnect lien [--qr]              # connection link for your devices (and its QR code)
 systemctl --user stop tailscaleconnect    # stop
 ```
 
@@ -186,6 +229,7 @@ changes can be merged every week with `scripts/tailscaleconnect-amont.sh` (merge
 | `linux/src/host/tsconnect_garde.c/.h` | the guard: settings, `tailscale whois`, approvals, view-only, session watch, red border, journal, local `/api/tailscaleconnect/*` routes, sub-commands |
 | `linux/src/host/tsconnect_texte*.c` | phone keyboard text, typed by a second Wayland virtual keyboard with a generated XKB keymap |
 | `linux/src/host/tsconnect_bordure.c` | Hyprland border colour conversion (tested alone, hex only) |
+| `linux/src/host/tsconnect_lien.c/.h` | `lien` sub-command: connection link and QR matrix (TailRemote's MiniQr) for the widget and the terminal |
 | `web/tsconnect-eveil.js` | keeps the phone screen on during a session |
 | `omarchy/piwi.tailscaleconnect/` | the glass bar widget (Omarchy's Tailscale widget, MIT, plus `GlassPopup.qml` and friends) |
 | `linux/tests/tailscaleconnect/` | end-to-end guard bench (28 checks) and performance bench |
@@ -193,13 +237,46 @@ changes can be merged every week with `scripts/tailscaleconnect-amont.sh` (merge
 
 Hooks in TailRemote's code: `tr_host_http.c` (LAN mode refused up front, guard before API routing),
 `tr_host_media.c` (view-only, text input), `tr_host.c` (guard start/stop, update check behind `verifier_maj`),
-`main.c` (sub-commands, web folder next to the binary), `tr_capture_hypr.c` (frame pacing), `tr_encoder.c`
+`main.c` (sub-commands including `lien`, web folder next to the binary), `tr_capture_hypr.c` (frame pacing), `tr_encoder.c`
 (`TSCONNECT_ENCODEUR=nvenc|vaapi`), `tr_tailscale_proxy_peer.c` (test build only), `web/i18n.js`, `web/index.html`,
 `linux/CMakeLists.txt`.
 
 What TailRemote already checked is kept: Tailscale Funnel requests refused, relay accepted only when owned by root
 (`tailscaled`), local key for requests from the PC itself, `Origin` header check, WebRTC candidates limited to tailnet
 addresses.
+
+## Under the hood
+
+What happens when a device opens the link (the guard runs on the Linux host only):
+
+```mermaid
+flowchart LR
+  B["Browser<br>phone, tablet, PC"] -->|"WireGuard (Tailscale)"| S["tailscale serve<br>https :7443"]
+  S -->|"127.0.0.1:7442<br>relay owned by root"| H["TailHTTP<br>(TailRemote)"]
+  H --> G{"TailscaleConnect guard"}
+  G -->|"tailscale whois<br>name + StableID"| L["allow-list<br>garde.json"]
+  G -->|"new device"| A["Accept / Refuse<br>notification + widget"]
+  G -->|"allowed"| W["WebRTC session<br>TailRTC · HEVC · audio · input"]
+  W -.->|"red border, journal,<br>Super+Ctrl+Alt+Esc"| P["PC owner"]
+```
+
+TailRemote's own diagrams, by Lewis Orton, show the engine TailscaleConnect builds on. They also cover the macOS and
+Windows hosts, which this fork does not ship yet:
+
+<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/arch-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/arch-light.svg" />
+  <img src="docs/assets/arch-dark.svg" width="900" alt="TailRemote architecture diagram (Lewis Orton): any browser connects directly to the host via WebRTC over Tailscale WireGuard, with no relay server" />
+</picture>
+<br><br>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/stack-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/stack-light.svg" />
+  <img src="docs/assets/stack-dark.svg" width="900" alt="TailRemote native stack diagram (Lewis Orton): capture, audio, TailHTTP and TailRTC per platform" />
+</picture>
+<br><sub>Diagrams © Lewis Orton, from <a href="https://github.com/LewisOrton/tailremote">TailRemote</a> (AGPL-3.0).</sub>
+</div>
 
 ## Measurements
 
@@ -215,11 +292,43 @@ The Intel encoder is ruled out on a PC whose screen is driven by the NVIDIA card
 Intel chip are refused and capture falls back to CPU copies. True zero-copy (buffers allocated on the NVIDIA card and
 handed to NVENC through EGL/CUDA) would save 20 to 35 % of a core; not done yet.
 
+### TailRemote's engine benchmarks
+
+TailscaleConnect keeps TailRemote's streaming engine (TailRTC, TailHTTP, encoders). The charts below were
+**measured and published by Lewis Orton for TailRemote**, mostly on macOS and Windows hosts; they were **not re-run on
+this fork**. Details, method and raw data:
+[full report](https://tailremote.com/blog/fastest-remote-desktop-benchmark) ·
+[benchmark repo](https://github.com/LewisOrton/remote-desktop-benchmark) ·
+[TailRTC details](tailrtc/README.md).
+
+<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-apps-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-apps-light.svg" />
+  <img src="docs/assets/bench-apps-dark.svg" width="900" alt="TailRemote 9-app benchmark at 240 ms RTT, by Lewis Orton" />
+</picture>
+<br><sub>Nine remote-desktop apps over a 9,500 km, 240 ms link (TailRemote's benchmark).</sub>
+<br><br>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-tailrtc-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-tailrtc-light.svg" />
+  <img src="docs/assets/bench-tailrtc-dark.svg" width="900" alt="TailRTC vs Google libwebrtc on Apple M3 Pro, by Lewis Orton" />
+</picture>
+<br><sub>TailRTC vs Google libwebrtc, Apple M3 Pro (TailRemote's benchmark).</sub>
+<br><br>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/bench-tailhttp-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/bench-tailhttp-light.svg" />
+  <img src="docs/assets/bench-tailhttp-dark.svg" width="900" alt="TailHTTP loopback benchmark on macOS, Windows and Linux, by Lewis Orton" />
+</picture>
+<br><sub>TailHTTP vs FlyingFox, cpp-httplib and libmicrohttpd (TailRemote's benchmark). Charts © Lewis Orton (AGPL-3.0).</sub>
+</div>
+
 ## Tests
 
 ```bash
 cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build linux/build
-ctest --test-dir linux/build                     # 19 tests (17 from TailRemote + border + text)
+ctest --test-dir linux/build                     # 20 tests (17 from TailRemote + border + text + link)
 linux/tests/tailscaleconnect/banc_garde.sh       # 28 checks of the guard, no browser, nothing on screen
 linux/tests/tailscaleconnect/compare_encodeurs.sh nvenc 15   # performance bench
 ```
@@ -235,6 +344,7 @@ TailscaleConnect runs on Omarchy (Hyprland) and on other wlroots compositors suc
 display list, 30 fps stream, keyboard text, the 28-check guard bench). Outside Hyprland there is no red window border
 (notifications only) and no virtual displays. GNOME, KDE, Windows and macOS hosts are planned in [`ROADMAP.md`](ROADMAP.md).
 
+- The link only works inside your tailnet; there is no way to invite someone outside it.
 - When answering with `tailscaleconnect accepter`, the notification stays until it times out.
 - If TailscaleConnect is killed (SIGKILL) during a session, the border stays red: `hyprctl reload` restores it.
 - Approvals are tracked per IP address: the same device over IPv4 and IPv6 asks twice.
