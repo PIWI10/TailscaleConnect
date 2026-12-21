@@ -2,6 +2,7 @@
 #include "tr_settings.h"
 #include "tr_tailscale_proxy_peer.h"
 #include "tsconnect_garde.h"
+#include "tsconnect_tls.h"
 
 #include <arpa/inet.h>
 #include <stdio.h>
@@ -31,6 +32,7 @@ static bool extract_xff_last_ip(const tailhttp_req_t *req, char *out, size_t cap
 void tr_host_get_caller_ip(const tr_host_t *host, const tailhttp_req_t *req, bool is_direct_req,
                            char *out, size_t cap) {
     if (!is_direct_req && !host->cfg.direct_mode) {
+        if (tsconnect_tls_appelant(req->peer_ip, req->peer_port, out, cap)) return;   /* jamais son X-Forwarded-For */
         if (extract_xff_last_ip(req, out, cap)) {
             return;
         }
@@ -41,6 +43,7 @@ void tr_host_get_caller_ip(const tr_host_t *host, const tailhttp_req_t *req, boo
 bool tr_host_is_local_request(const tr_host_t *host, const tailhttp_req_t *req, bool is_direct_req) {
     if (!host || !req || is_direct_req || host->cfg.direct_mode) return false;
     if (!is_loopback_ip(req->peer_ip)) return false;
+    if (tsconnect_tls_appelant(req->peer_ip, req->peer_port, NULL, 0)) return false;   /* vient du tailnet */
     if (tailhttp_header(req, "X-Forwarded-For") != NULL) return false;
     const char *host_hdr = tailhttp_header(req, "Host");
     if (!host_hdr || !host_hdr[0]) return false;
@@ -348,9 +351,11 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
     } else {
         char caller_ip[64] = {0};
         uint16_t bound_port = host->http ? tailhttp_port(host->http) : host->cfg.port;
-        if (!is_loopback_ip(req->peer_ip) ||
-            !tr_tailscale_is_trusted_loopback_proxy(req->peer_ip, req->peer_port, bound_port) ||
-            !extract_xff_last_ip(req, caller_ip, sizeof(caller_ip))) {
+        bool par_tls = tsconnect_tls_appelant(req->peer_ip, req->peer_port, caller_ip, sizeof(caller_ip));
+        if (!par_tls &&
+            (!is_loopback_ip(req->peer_ip) ||
+             !tr_tailscale_is_trusted_loopback_proxy(req->peer_ip, req->peer_port, bound_port) ||
+             !extract_xff_last_ip(req, caller_ip, sizeof(caller_ip)))) {
             tailhttp_send_error(conn, 403, "Private connection required.", NULL, false);
             return;
         }

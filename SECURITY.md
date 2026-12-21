@@ -6,6 +6,9 @@ TailscaleConnect is a remote desktop: whoever gets in controls the computer. Its
   `tailscale serve` over HTTPS. Requests are accepted only through `tailscaled` (root-owned relay), and only from
   devices on the allow-list (`~/.config/tailscaleconnect/garde.json`), identified with `tailscale whois` and pinned to
   their Tailscale StableID on first contact. By default every new connection needs an **Accept** on the PC.
+- **Built-in HTTPS** (`certificat` in `garde.json`, for Headscale): replaces `tailscale serve`. It listens only on the
+  tailnet addresses, bound to the tailnet interface; the caller's address comes from the socket, never from a header, and
+  goes through the same guard. See [HEADSCALE.md](docs/tailscaleconnect/HEADSCALE.md).
 - **LAN mode** (plain HTTP + token, inherited from TailRemote) is refused until `reseau_local` is set to `true`.
 - **During a session**: red window border, notifications, journal (`~/.local/state/tailscaleconnect/journal.jsonl`),
   and `tailscaleconnect couper` closes everything and revokes approvals.

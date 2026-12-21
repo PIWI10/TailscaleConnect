@@ -41,7 +41,9 @@ async () => {
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path="/usr/bin/chromium", headless=True,
-                                    args=["--disable-features=WebRtcHideLocalIpsWithMdns"])
+                                    args=["--disable-features=WebRtcHideLocalIpsWithMdns"]
+                                    # SANS_BAC=1 : dans un conteneur, où Chromium tourne en root (banc Headscale)
+                                    + (["--no-sandbox"] if os.environ.get("SANS_BAC") else []))
         pg = await b.new_page(viewport={"width": LARG, "height": HAUT})
         await pg.add_init_script(ESPION)
         await pg.goto(URL)

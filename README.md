@@ -75,6 +75,8 @@ enough to compromise the PC. TailscaleConnect closes that door, and puts the who
 | Phone screen during a session | goes to sleep | **stays on** (Screen Wake Lock) until the session ends |
 | Frame rate on a 300 Hz screen | up to ~82 fps sent for 60 requested | **paced on capture start** (58–62 fps measured) |
 | Start | service enabled at login | **on demand** by default; **Start at login** switch in the widget (off until you turn it on) |
+| Without Tailscale Inc. | needs `tailscale serve` and a `ts.net` certificate | also works with a self-hosted **[Headscale](docs/tailscaleconnect/HEADSCALE.md)** and your own certificate |
+| Capture on an NVIDIA card | through CPU memory | **stays on the card** (3–4 % of a core instead of 10–53 %) |
 | Sharing the link | `tailscale serve` URL in the native panel | **link + QR code in the bar widget**, `tailscaleconnect lien --qr` in a terminal |
 
 ## How it compares
@@ -230,6 +232,8 @@ Created on first start **with no allowed device**, and re-read live.
 - `accord_sur_le_pc`: ask on the PC for every new connection (otherwise the allow-list is enough).
 - `duree_accord_min`: how long an approval lasts (1 min to 7 days).
 - `reseau_local`: allow TailRemote's LAN mode (plain HTTP + token); devices there are named `lan-192-168-1-20`.
+- `certificat`: `{"fichier": "…", "cle": "…"}`, only for a tailnet without `ts.net` certificates: the host does the HTTPS
+  itself instead of `tailscale serve`. See [Headscale and your own certificate](docs/tailscaleconnect/HEADSCALE.md).
 - `verifier_maj`: query `updates.tailremote.com` (re-read every minute).
 
 ### Journal: `~/.local/state/tailscaleconnect/journal.jsonl`
@@ -253,15 +257,17 @@ changes can be merged every week with `scripts/tailscaleconnect-amont.sh` (merge
 | `linux/src/host/tsconnect_texte*.c` | phone keyboard text, typed by a second Wayland virtual keyboard with a generated XKB keymap |
 | `linux/src/host/tsconnect_bordure.c` | Hyprland border colour conversion (tested alone, hex only) |
 | `linux/src/host/tsconnect_appareils.c/.h` | `appareils` sub-command: online computers of the tailnet, TCP probe of port 7443 (never reaches the other guard) |
+| `linux/src/host/tsconnect_tls.c/.h`, `tsconnect_publier.c/.h` | built-in HTTPS relay on the tailnet interface, and the choice between it and `tailscale serve` |
+| `linux/src/encoder/tsconnect_gpu.c/.h` | screen image handed to NVENC without leaving the NVIDIA card (dmabuf → OpenGL → CUDA), scaling included |
 | `linux/src/host/tsconnect_lien.c/.h` | `lien` sub-command: connection link and QR matrix (TailRemote's MiniQr) for the widget and the terminal |
 | `web/tsconnect-eveil.js` | keeps the phone screen on during a session |
 | `omarchy/piwi.tailscaleconnect/` | the glass bar widget (Omarchy's Tailscale widget, MIT, plus `GlassPopup.qml` and friends) |
 | `linux/tests/tailscaleconnect/` | end-to-end guard bench (28 checks) and performance bench |
 | `linux/packaging/tailscaleconnect/installer.sh` | per-user install, service not enabled, widget swap |
 
-Hooks in TailRemote's code: `tr_host_http.c` (LAN mode refused up front, guard before API routing),
+Hooks in TailRemote's code: `tr_host_http.c` (LAN mode refused up front, caller address from the HTTPS relay, guard before API routing),
 `tr_host_media.c` (view-only, text input), `tr_host.c` (guard start/stop, update check behind `verifier_maj`),
-`main.c` (sub-commands including `lien`, web folder next to the binary), `tr_capture_hypr.c` (frame pacing), `tr_encoder.c`
+`main.c` (sub-commands including `lien`, web folder next to the binary), `tr_capture_hypr.c` (frame pacing), `tr_capture_wayland.c` (buffers on the NVIDIA card), `tr_encoder_nvenc.c` (images from the card), `tr_encoder.c`
 (`TSCONNECT_ENCODEUR=nvenc|vaapi`), `tr_tailscale_proxy_peer.c` (test build only), `web/i18n.js`, `web/index.html`, `web/viewer.webmanifest` (app name),
 `linux/CMakeLists.txt`.
 
@@ -309,12 +315,26 @@ ROG Strix G16, 2560×1600 screen at 300 Hz driven by the RTX 5080 (NVENC), headl
 | Case | Frames/s | Host CPU | Hyprland CPU |
 |---|---|---|---|
 | TailRemote, still screen | up to ~82 (60 requested) | 14 % of a core | ~35 % |
-| TailscaleConnect, still screen | 58–62 | 12–17 % | ~35 % |
+| TailscaleConnect before 2026-12-22, still screen | 58–62 | 12–17 % | ~35 % |
 | Intel VA-API instead of NVENC | 66 | 63 % | ~38 % |
 
 The Intel encoder is ruled out on a PC whose screen is driven by the NVIDIA card: shared buffers allocated on the
-Intel chip are refused and capture falls back to CPU copies. True zero-copy (buffers allocated on the NVIDIA card and
-handed to NVENC through EGL/CUDA) would save 20 to 35 % of a core; not done yet.
+Intel chip are refused and capture falls back to CPU copies.
+
+Since 2026-12-22 the image stays on the NVIDIA card from the compositor to the encoder. Same binary, same screen, 6 s per
+line, `TSCONNECT_ZERO_COPIE=0` for the old path:
+
+| Stream | Path | Frames/s | Host CPU | Hyprland CPU |
+|---|---|---|---|---|
+| 2560×1600 | CPU memory | 61 | 10 % | 27 % |
+| 2560×1600 | **on the card** | 61 | **4 %** | **17 %** |
+| 1600×1000 (scaled) | CPU memory | 61 | 53 % | 26 % |
+| 1600×1000 (scaled) | **on the card** | 61 | **3 %** | **16 %** |
+
+Scaling now averages every covered pixel instead of four neighbours, so text stays readable in a small view. Compared
+with a real screenshot, the received image went from 31 to 41 dB at 1600×1000 and from 25 to 37 dB at 896×560
+(`verifier_image.sh`). If the card or the compositor refuses the buffers, capture goes back to CPU memory by itself.
+Checked on an RTX 5080 with Hyprland only.
 
 ### TailRemote's engine benchmarks
 
@@ -352,9 +372,11 @@ this fork**. Details, method and raw data:
 
 ```bash
 cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build linux/build
-ctest --test-dir linux/build                     # 21 tests (17 from TailRemote + border + text + link + devices)
+ctest --test-dir linux/build                     # 22 tests (17 from TailRemote + border + text + link + devices + HTTPS relay)
 linux/tests/tailscaleconnect/banc_garde.sh       # 28 checks of the guard, no browser, nothing on screen
 linux/tests/tailscaleconnect/compare_encodeurs.sh nvenc 15   # performance bench
+linux/tests/tailscaleconnect/verifier_image.sh   # is the received image really the screen? (compared in memory)
+linux/tests/tailscaleconnect/headscale/banc_headscale.sh   # 22 checks on a throwaway Headscale tailnet (Docker; 20 without GPU=)
 ```
 
 Also checked for real: a session from an Android phone over the actual tailnet (approval from the notification,

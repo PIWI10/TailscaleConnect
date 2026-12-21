@@ -100,6 +100,7 @@ struct tr_capture {
     gbm_libs_t         gbm;
     int                drm_fd;
     struct gbm_device *gbm_dev;
+    bool               gbm_nvidia;   /* TailscaleConnect : tampons sur la carte NVIDIA */
 
     wl_output_entry_t outputs[TR_MAX_OUTPUTS];
     int               output_count;

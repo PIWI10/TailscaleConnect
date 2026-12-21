@@ -24,7 +24,7 @@ HOTE=$!
 AUTORITE=$(tailscale status --json | python3 -I -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))'):7443
 python3 -I "$ICI/faux_serve.py" "$AUTORITE" 100.64.0.9 18602 17442 >/dev/null 2>&1 &
 RELAIS=$!
-trap 'kill $HOTE $RELAIS 2>/dev/null || true; cp "$B/hote.log" "${TMPDIR:-/tmp}/tailscaleconnect-banc-$MODE.log" 2>/dev/null; rm -rf "$B"' EXIT
+trap 'kill $HOTE $RELAIS 2>/dev/null || true; wait $HOTE 2>/dev/null || true; cp "$B/hote.log" "${TMPDIR:-/tmp}/tailscaleconnect-banc-$MODE.log" 2>/dev/null; rm -rf "$B"' EXIT
 sleep 3
 
 H=$(pgrep -x Hyprland | head -1)

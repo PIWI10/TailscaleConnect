@@ -12,6 +12,7 @@ set(TAILRTC_DTLS_SERVER_ONLY ON CACHE BOOL "" FORCE)
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../tailrtc" "${CMAKE_CURRENT_BINARY_DIR}/tailrtc")
 
 find_package(PkgConfig REQUIRED)
+find_package(OpenSSL 3.0 REQUIRED)   # TailscaleConnect : relais HTTPS intégré (tsconnect_tls.c)
 pkg_check_modules(WAYLAND_CLIENT REQUIRED IMPORTED_TARGET wayland-client)
 pkg_check_modules(WAYLAND_PROTOCOLS REQUIRED wayland-protocols)
 pkg_get_variable(WAYLAND_PROTOCOLS_DIR wayland-protocols pkgdatadir)
@@ -113,6 +114,8 @@ set(TR_LINUX_SOURCES
   src/host/tsconnect_texte_table.c
   src/host/tsconnect_lien.c
   src/host/tsconnect_appareils.c
+  src/host/tsconnect_tls.c
+  src/host/tsconnect_publier.c
   src/host/tr_host_status.c
   src/host/tr_host_media.c
   src/host/tr_host_offer.c
@@ -125,6 +128,7 @@ set(TR_LINUX_SOURCES
   src/capture/tr_capture_wayland.c
   src/encoder/tr_encoder_nvenc.c
   src/encoder/tr_encoder_nvenc_probe.c
+  src/encoder/tsconnect_gpu.c
   src/encoder/tr_encoder_vaapi.c
   src/encoder/tr_vaapi_device.c
   src/encoder/tr_vaapi_upload.c
@@ -200,6 +204,7 @@ target_link_libraries(tailremote PRIVATE
   tailopus
   tailhttp
   PkgConfig::WAYLAND_CLIENT
+  OpenSSL::SSL
   dl
   pthread
   m
@@ -462,6 +467,13 @@ if(BUILD_TESTING)
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
   add_test(NAME test_tsconnect_appareils COMMAND test_tsconnect_appareils)
+
+  add_executable(test_tsconnect_tls tests/test_tsconnect_tls.c src/host/tsconnect_tls.c)
+  target_include_directories(test_tsconnect_tls PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/host")
+  target_compile_definitions(test_tsconnect_tls PRIVATE _GNU_SOURCE TSCONNECT_TLS_ESSAI=1)
+  target_compile_options(test_tsconnect_tls PRIVATE -Wall -Wextra -Werror)
+  target_link_libraries(test_tsconnect_tls PRIVATE OpenSSL::SSL pthread)
+  add_test(NAME test_tsconnect_tls COMMAND test_tsconnect_tls)
 
   add_executable(test_tailscale
     tests/test_tailscale.c

@@ -64,6 +64,9 @@ void tr_nvenc_destroy(void *ctx_ptr) {
         enc->nv_enc = NULL;
     }
 
+    tsconnect_gpu_detruire(enc->gpu);
+    enc->gpu = NULL;
+
     if (enc->cu_buf) {
         enc->libs.cuMemFree(enc->cu_buf);
         enc->cu_buf = 0;
@@ -133,6 +136,7 @@ void *tr_nvenc_create(const tr_encoder_cfg_t *cfg, tr_packet_cb on_pkt, void *us
         return NULL;
     }
 
+    enc->cu_dev = dev;
     if (enc->libs.cuCtxCreate(&enc->cu_ctx, 0, dev) != CUDA_SUCCESS) {
         fprintf(stderr, "[nvenc] cuCtxCreate failed\n");
         tr_nvenc_destroy(enc);
@@ -360,7 +364,7 @@ static void scale_rgb32_bilinear(const uint8_t *src, uint32_t src_stride,
 
 int tr_nvenc_encode(void *ctx_ptr, const tr_frame_t *frame, bool force_idr) {
     tr_nvenc_ctx_t *enc = (tr_nvenc_ctx_t *)ctx_ptr;
-    if (!enc || !frame || frame->is_dmabuf || !frame->shm_data ||
+    if (!enc || !frame || (!frame->is_dmabuf && !frame->shm_data) ||
         frame->width == 0 || frame->height == 0) {
         return -1;
     }
@@ -375,7 +379,17 @@ int tr_nvenc_encode(void *ctx_ptr, const tr_frame_t *frame, bool force_idr) {
     NV_ENC_INPUT_PTR mapped_input = NULL;
     bool bs_locked = false;
 
-    NV_ENC_BUFFER_FORMAT want_fmt = (frame->drm_format == TR_DRM_FORMAT_ABGR8888 ||
+    if (frame->is_dmabuf && !enc->gpu && !enc->gpu_refuse) {
+        enc->gpu = tsconnect_gpu_creer(enc->libs.cuda_so, enc->cu_dev, enc->width, enc->height);
+        enc->gpu_refuse = enc->gpu == NULL;
+    }
+    if (frame->is_dmabuf && !enc->gpu) {
+        goto done;      /* l'hôte repasse en mémoire partagée */
+    }
+
+    /* Image de la carte : la recopie OpenGL rend toujours des octets R, G, B, A. */
+    NV_ENC_BUFFER_FORMAT want_fmt = (frame->is_dmabuf ||
+                                     frame->drm_format == TR_DRM_FORMAT_ABGR8888 ||
                                      frame->drm_format == TR_DRM_FORMAT_XBGR8888)
         ? NV_ENC_BUFFER_FORMAT_ABGR
         : NV_ENC_BUFFER_FORMAT_ARGB;
@@ -387,6 +401,13 @@ int tr_nvenc_encode(void *ctx_ptr, const tr_frame_t *frame, bool force_idr) {
     }
 
     double t0 = mono_ms();
+
+    if (frame->is_dmabuf) {
+        if (tsconnect_gpu_copier(enc->gpu, frame, enc->cu_buf, enc->cu_pitch) != 0) {
+            goto done;
+        }
+        goto image_prete;
+    }
 
     const uint8_t *upload_ptr = frame->shm_data;
     size_t upload_pitch = frame->stride ? (size_t)frame->stride : (size_t)frame->width * 4U;
@@ -427,6 +448,7 @@ int tr_nvenc_encode(void *ctx_ptr, const tr_frame_t *frame, bool force_idr) {
         goto done;
     }
 
+image_prete:;
     /* Map CUDA device resource for NVENC */
     NV_ENC_MAP_INPUT_RESOURCE map;
     memset(&map, 0, sizeof(map));

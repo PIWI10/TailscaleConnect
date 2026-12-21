@@ -1,4 +1,5 @@
 #include "tr_host_internal.h"
+#include "tsconnect_publier.h"
 #include "tsconnect_garde.h"
 #include "tsconnect_texte.h"
 #include "tr_serve_error_log.h"
@@ -305,7 +306,7 @@ static bool refresh_tailscale_state(tr_host_t *host, bool force_query) {
     if (fresh.running && fresh.url[0] != '\0') {
         if (!no_serve && !serve_started) {
             char serr[256] = {0};
-            int serve_rc = tr_tailscale_serve_start(bound_port, https_port, serr, sizeof(serr));
+            int serve_rc = tsconnect_publier(bound_port, https_port, serr, sizeof(serr));
 
             char prev_err[sizeof(host->ts.error)];
             const char *cur_err = serr[0] ? serr : "tailscale serve failed";
@@ -313,7 +314,7 @@ static bool refresh_tailscale_state(tr_host_t *host, bool force_query) {
             if (host->stopping) {
                 pthread_mutex_unlock(&host->mu);
                 if (serve_rc == 0) {
-                    tr_tailscale_serve_stop(https_port);
+                    tsconnect_depublier(https_port);
                 }
                 return false;
             }
@@ -595,7 +596,7 @@ int tr_host_start(tr_host_t *host) {
                                         host->direct_token, host->url, sizeof(host->url));
     } else if (host->ts.running && host->ts.url[0] && !host->cfg.no_serve) {
         char serr[256] = {0};
-        if (tr_tailscale_serve_start(bound_port, host->cfg.https_port, serr, sizeof(serr)) == 0) {
+        if (tsconnect_publier(bound_port, host->cfg.https_port, serr, sizeof(serr)) == 0) {
             host->serve_started = true;
             host->serve_owned = true;
             snprintf(host->url, sizeof(host->url), "%s", host->ts.url);
@@ -676,7 +677,7 @@ void tr_host_stop(tr_host_t *host) {
         host->direct_port = 0;
     }
     if (host->serve_owned || host->serve_started) {
-        tr_tailscale_serve_stop(host->cfg.https_port);
+        tsconnect_depublier(host->cfg.https_port);
         host->serve_started = false;
         host->serve_owned = false;
     }

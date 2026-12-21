@@ -5,6 +5,7 @@
 #include "tr_capture_internal.h"
 #include "idle-inhibit-unstable-v1-client-protocol.h"
 #include "linux-dmabuf-unstable-v1-client-protocol.h"
+#include "encoder/tsconnect_gpu.h"
 #include "wlr-screencopy-unstable-v1-client-protocol.h"
 
 #include <dlfcn.h>
@@ -172,8 +173,11 @@ static bool gbm_init_device(tr_capture_t *cap) {
         return false;
     }
 
+    /* TailscaleConnect : NVENC sait lire les tampons de sa carte (tsconnect_gpu.c). On les y alloue ; si le
+     * compositeur dessine sur une autre carte, il les refuse et la capture passe en mémoire partagée. */
+    bool nvidia = tsconnect_gpu_voulu();
     for (int idx = 128; idx <= 135; idx++) {
-        if (drm_render_node_is_nvidia(idx)) {
+        if (drm_render_node_is_nvidia(idx) != nvidia) {
             continue;
         }
         char dev_path[64];
@@ -186,6 +190,7 @@ static bool gbm_init_device(tr_capture_t *cap) {
         if (dev) {
             cap->drm_fd  = fd;
             cap->gbm_dev = dev;
+            cap->gbm_nvidia = nvidia;
             return true;
         }
         close(fd);
@@ -257,7 +262,8 @@ static int dmabuf_buf_ensure(tr_capture_t *cap, dmabuf_buf_t *b,
     }
 
     struct gbm_bo *bo = cap->gbm.bo_create(cap->gbm_dev, w, h, drm_fmt,
-                                           TR_GBM_BO_USE_RENDERING | TR_GBM_BO_USE_LINEAR);
+                                           cap->gbm_nvidia ? TR_GBM_BO_USE_RENDERING
+                                           : TR_GBM_BO_USE_RENDERING | TR_GBM_BO_USE_LINEAR);
     if (!bo) {
         return -1;
     }

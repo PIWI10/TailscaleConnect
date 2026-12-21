@@ -79,6 +79,8 @@ static struct {
     int duree_accord_min;
     bool reseau_local;
     bool verifier_maj;
+    char cert_fichier[1024];
+    char cert_cle[1024];
 
     suivi_t suivis[MAX_SUIVIS];
 
@@ -180,6 +182,12 @@ static const char REGLAGES_DEFAUT[] =
     "  \"verifier_maj\": false\n"
     "}\n";
 
+static void chemin_personnel(const char *ecrit, char *out, size_t cap) {
+    const char *maison = getenv("HOME");
+    if (ecrit[0] == '~' && ecrit[1] == '/' && maison) snprintf(out, cap, "%s%s", maison, ecrit + 1);
+    else snprintf(out, cap, "%s", ecrit);
+}
+
 /* Appelé verrou tenu. Relit garde.json s'il a changé (ou s'il n'a jamais été lu). */
 static void recharger_si_besoin(void) {
     struct stat st;
@@ -235,9 +243,22 @@ static void recharger_si_besoin(void) {
     G.duree_accord_min = (int)(duree < 1 ? 1 : (duree > 7 * 24 * 60 ? 7 * 24 * 60 : duree));
     G.reseau_local = tr_jv_bool(tr_jv_get(racine, "reseau_local"), false);
     G.verifier_maj = tr_jv_bool(tr_jv_get(racine, "verifier_maj"), false);
+    const tr_jv_t *cert = tr_jv_get(racine, "certificat");
+    chemin_personnel(tr_jv_str(tr_jv_get(cert, "fichier"), ""), G.cert_fichier, sizeof(G.cert_fichier));
+    chemin_personnel(tr_jv_str(tr_jv_get(cert, "cle"), ""), G.cert_cle, sizeof(G.cert_cle));
     tr_json_free(racine);
     G.mtime_config = st.st_mtim;
     G.pret = true;
+}
+
+bool tsconnect_garde_certificat(char *fichier, size_t cap_fichier, char *cle, size_t cap_cle) {
+    pthread_mutex_lock(&G.mu);
+    recharger_si_besoin();
+    snprintf(fichier, cap_fichier, "%s", G.cert_fichier);
+    snprintf(cle, cap_cle, "%s", G.cert_cle);
+    bool present = G.cert_fichier[0] || G.cert_cle[0];
+    pthread_mutex_unlock(&G.mu);
+    return present;
 }
 
 static const appareil_t *appareil_par_nom(const char *nom) {
@@ -432,6 +453,26 @@ typedef struct {
     bool controle;
 } demande_t;
 
+/* Appelé verrou tenu, qu'il relâche en attendant. Aucun service de notifications (sway sans mako, serveur…) :
+ * la demande reste ouverte jusqu'à son échéance, pour qu'on y réponde par la commande ou le widget. */
+static void attendre_autre_reponse(const char *ip) {
+    for (;;) {
+        const suivi_t *s = NULL;
+        for (int i = 0; i < MAX_SUIVIS; ++i) {
+            if (G.suivis[i].utilise && strcmp(G.suivis[i].ip, ip) == 0) s = &G.suivis[i];
+        }
+        uint64_t maintenant = tr_host_now_ms();
+        if (!s || s->etat != ACC_ATTENTE || G.arret || maintenant >= s->echeance_ms) return;
+        uint64_t reste = s->echeance_ms - maintenant;
+        struct timespec t;
+        clock_gettime(CLOCK_REALTIME, &t);
+        t.tv_sec += (time_t)(reste / 1000);
+        t.tv_nsec += (long)(reste % 1000) * 1000000L;
+        if (t.tv_nsec >= 1000000000L) { t.tv_sec++; t.tv_nsec -= 1000000000L; }
+        pthread_cond_timedwait(&G.cv, &G.mu, &t);
+    }
+}
+
 static void *fil_notification(void *arg) {
     demande_t *d = (demande_t *)arg;
     char corps[256];
@@ -451,6 +492,7 @@ static void *fil_notification(void *arg) {
     const char *choix = (rc == 0 && sortie) ? sortie : "";
 
     pthread_mutex_lock(&G.mu);
+    if (rc != 0 || code != 0) attendre_autre_reponse(d->ip);   /* notification impossible, pas « ignorée » */
     for (int i = 0; i < MAX_SUIVIS; ++i) {
         suivi_t *s = &G.suivis[i];
         if (!s->utilise || strcmp(s->ip, d->ip) != 0 || s->etat != ACC_ATTENTE) continue;

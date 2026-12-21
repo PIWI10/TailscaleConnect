@@ -28,6 +28,10 @@ void tsconnect_garde_arreter(void);
 /* Réglage « verifier_maj » : faux par défaut, aucun appel vers les serveurs de TailRemote. */
 bool tsconnect_garde_verifier_maj(void);
 
+/* Réglage « certificat » : {"fichier": "…", "cle": "…"}. Vrai s'il est présent ; l'hôte fait alors lui-même le
+ * HTTPS (tsconnect_tls.h) au lieu de `tailscale serve`. « ~/ » est accepté. */
+bool tsconnect_garde_certificat(char *fichier, size_t cap_fichier, char *cle, size_t cap_cle);
+
 /*
  * Filtre une requête HTTP avant le routage de l'hôte. Renvoie vrai si la requête a
  * déjà reçu sa réponse (refus, attente expirée ou route /api/tailscaleconnect/ locale) : l'hôte

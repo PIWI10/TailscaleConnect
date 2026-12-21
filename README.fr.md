@@ -38,6 +38,8 @@ dans la barre Omarchy.
 | Écran du téléphone en session | se met en veille | **reste allumé** (Screen Wake Lock) jusqu'à la fin de la session |
 | Cadence sur un écran à 300 Hz | jusqu'à ~82 images/s pour 60 demandées | **calée sur le départ des captures** (58 à 62 images/s mesurées) |
 | Lancement | service activé à la connexion | **à la demande** par défaut ; interrupteur **Lancer au démarrage** dans le widget (éteint tant que tu ne l'allumes pas) |
+| Sans Tailscale Inc. | il faut `tailscale serve` et un certificat `ts.net` | marche aussi avec un **[Headscale](docs/tailscaleconnect/HEADSCALE.fr.md)** hébergé chez toi et ton propre certificat |
+| Capture sur une carte NVIDIA | par la mémoire du processeur | **reste sur la carte** (3 à 4 % d'un cœur au lieu de 10 à 53 %) |
 | Partager le lien | adresse `tailscale serve` dans le panneau natif | **lien + QR code dans le widget de la barre**, `tailscaleconnect lien --qr` dans un terminal |
 
 ## Comparaison
@@ -196,6 +198,8 @@ Créé au premier lancement **sans aucun appareil autorisé**, relu à chaud.
 - `duree_accord_min` : durée d'un accord (1 min à 7 jours).
 - `reseau_local` : autoriser le mode réseau local de TailRemote (HTTP en clair + jeton) ; les appareils s'y appellent
   `lan-192-168-1-20`.
+- `certificat` : `{"fichier": "…", "cle": "…"}`, seulement pour un tailnet sans certificats `ts.net` : l'hôte fait le HTTPS
+  lui-même au lieu de `tailscale serve`. Voir [Headscale et ton propre certificat](docs/tailscaleconnect/HEADSCALE.fr.md).
 - `verifier_maj` : interroger `updates.tailremote.com` (relu chaque minute).
 
 ### Journal : `~/.local/state/tailscaleconnect/journal.jsonl`
@@ -235,11 +239,25 @@ ROG Strix G16, écran 2560×1600 à 300 Hz rendu par la RTX 5080 (NVENC), Chromi
 | Cas | Images/s | CPU de l'hôte | CPU de Hyprland |
 |---|---|---|---|
 | TailRemote, écran immobile | jusqu'à ~82 (60 demandées) | 14 % d'un cœur | ~35 % |
-| TailscaleConnect, écran immobile | 58–62 | 12–17 % | ~35 % |
+| TailscaleConnect avant le 22/12/2026, écran immobile | 58–62 | 12–17 % | ~35 % |
 | VA-API Intel au lieu de NVENC | 66 | 63 % | ~38 % |
 
-L'encodeur Intel est écarté sur un PC dont l'écran est rendu par la carte NVIDIA. Le vrai zéro-copie (images allouées
-sur la carte NVIDIA et passées à NVENC par EGL/CUDA) gagnerait 20 à 35 % d'un cœur ; pas encore fait.
+L'encodeur Intel est écarté sur un PC dont l'écran est rendu par la carte NVIDIA.
+
+Depuis le 22/12/2026, l'image reste sur la carte NVIDIA, du compositeur à l'encodeur. Même binaire, même écran, 6 s par
+ligne, `TSCONNECT_ZERO_COPIE=0` pour l'ancien chemin :
+
+| Flux | Chemin | Images/s | CPU de l'hôte | CPU de Hyprland |
+|---|---|---|---|---|
+| 2560×1600 | mémoire du processeur | 61 | 10 % | 27 % |
+| 2560×1600 | **sur la carte** | 61 | **4 %** | **17 %** |
+| 1600×1000 (réduit) | mémoire du processeur | 61 | 53 % | 26 % |
+| 1600×1000 (réduit) | **sur la carte** | 61 | **3 %** | **16 %** |
+
+La réduction fait maintenant la moyenne de tous les pixels couverts au lieu de quatre voisins : le texte reste lisible en
+petit. Comparée à une vraie capture d'écran, l'image reçue passe de 31 à 41 dB en 1600×1000 et de 25 à 37 dB en 896×560
+(`verifier_image.sh`). Si la carte ou le compositeur refuse ces tampons, la capture revient seule à la mémoire du
+processeur. Vérifié seulement sur une RTX 5080 avec Hyprland.
 
 Les graphiques de performance de TailRemote (9 applis de bureau à distance à 240 ms, TailRTC face à libwebrtc, TailHTTP)
 sont dans [le README anglais](README.md#tailremotes-engine-benchmarks) : mesurés et publiés par Lewis Orton pour
@@ -249,9 +267,11 @@ TailRemote, surtout sur des hôtes macOS et Windows, et pas refaits sur cette co
 
 ```bash
 cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build linux/build
-ctest --test-dir linux/build                     # 21 tests (17 de TailRemote + bordure + texte + lien + appareils)
+ctest --test-dir linux/build                     # 22 tests (17 de TailRemote + bordure + texte + lien + appareils + relais HTTPS)
 linux/tests/tailscaleconnect/banc_garde.sh       # 28 vérifications de la garde, sans navigateur ni écran
 linux/tests/tailscaleconnect/compare_encodeurs.sh nvenc 15   # banc de performance
+linux/tests/tailscaleconnect/verifier_image.sh   # l'image reçue est-elle bien l'écran ? (comparée en mémoire)
+linux/tests/tailscaleconnect/headscale/banc_headscale.sh   # 22 vérifications sur un tailnet Headscale jetable (Docker ; 20 sans GPU=)
 ```
 
 Vérifié aussi en réel : session depuis un téléphone Android sur le vrai tailnet (accord par la notification, HEVC

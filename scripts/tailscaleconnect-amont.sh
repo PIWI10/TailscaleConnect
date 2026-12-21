@@ -36,6 +36,10 @@ grep -q "tsconnect_garde_demarrer" linux/src/host/tr_host.c || { echo "Point d'a
 grep -q "tsconnect_cli" linux/src/main.c || { echo "Point d'accroche perdu : main.c" >&2; exit 3; }
 grep -q "tsconnect_appareils_cli" linux/src/main.c || { echo "Point d'accroche perdu : main.c (appareils)" >&2; exit 3; }
 grep -q "tsconnect_lien_cli" linux/src/main.c || { echo "Point d'accroche perdu : main.c (lien)" >&2; exit 3; }
+[ "$(grep -c "tsconnect_tls_appelant" linux/src/host/tr_host_http.c)" -ge 3 ] || { echo "Point d'accroche perdu : tr_host_http.c (relais HTTPS)" >&2; exit 3; }
+grep -q "tr_tailscale_serve_st" linux/src/host/tr_host.c && { echo "tr_host.c appelle tailscale serve sans passer par tsconnect_publier" >&2; exit 3; }
+grep -q "tsconnect_gpu_voulu" linux/src/capture/tr_capture_wayland.c || { echo "Point d'accroche perdu : tr_capture_wayland.c (carte NVIDIA)" >&2; exit 3; }
+grep -q "tsconnect_gpu_copier" linux/src/encoder/tr_encoder_nvenc.c || { echo "Point d'accroche perdu : tr_encoder_nvenc.c (carte NVIDIA)" >&2; exit 3; }
 grep -q "tsconnect_depart_us" linux/src/capture/tr_capture_hypr.c || { echo "Point d'accroche perdu : tr_capture_hypr.c (cadence)" >&2; exit 3; }
 grep -q "TSCONNECT_ENCODEUR" linux/src/encoder/tr_encoder.c || { echo "Point d'accroche perdu : tr_encoder.c" >&2; exit 3; }
 grep -q "tsconnect_saisir_texte" linux/src/host/tr_host_media.c || { echo "Point d'accroche perdu : saisie de texte" >&2; exit 3; }

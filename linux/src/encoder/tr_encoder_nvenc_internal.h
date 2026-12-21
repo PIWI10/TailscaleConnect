@@ -6,6 +6,7 @@
 
 #include "tr_encoder.h"
 #include "tr_nvenc_abi.h"
+#include "tsconnect_gpu.h"
 
 #include <dlfcn.h>
 #include <pthread.h>
@@ -45,6 +46,9 @@ typedef struct tr_nvenc_ctx {
     pthread_mutex_t lock;
     nvenc_libs_t    libs;
     CUcontext       cu_ctx;
+    CUdevice         cu_dev;      /* TailscaleConnect : images restées sur la carte (tsconnect_gpu.c) */
+    tsconnect_gpu_t *gpu;
+    bool             gpu_refuse;
     void           *nv_enc;
 
     tr_codec_t      codec;
