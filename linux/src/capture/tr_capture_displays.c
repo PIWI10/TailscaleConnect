@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #endif
 
+#include "tsconnect_sorties.h"
 #include "tr_capture_internal.h"
 #include "tr_json.h"
 #include "util/tr_hypr.h"
@@ -30,7 +31,8 @@ int tr_capture_list_displays(tr_display_t *out, int max_out) {
     size_t json_len = 0;
     if (run_hyprctl(argv, &json, &json_len) != 0 || !json) {
         free(json);
-        return -1;
+        /* TailscaleConnect : hors Hyprland (sway, river…), liste lue dans les annonces Wayland. */
+        return tsconnect_lister_sorties_wayland(out, max_out);
     }
 
     tr_jv_t *root = tr_json_parse(json, json_len);
