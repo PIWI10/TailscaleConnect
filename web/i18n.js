@@ -13,7 +13,8 @@ export const SUPPORTED_LOCALES = [
 ];
 
 const SUPPORTED_SET = new Set(SUPPORTED_LOCALES);
-const DEFAULT_CDN_BASE = 'https://dl.tailremote.com/i18n';
+// TailscaleConnect : traductions servies par l'hôte lui-même (web/i18n/), aucun appel extérieur.
+const DEFAULT_CDN_BASE = '/i18n';
 const DEFAULT_FETCH_TIMEOUT_MS = 4000;
 const STORAGE_PREFIX = 'tailremote.i18n.';
 

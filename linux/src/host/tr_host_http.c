@@ -1,6 +1,7 @@
 #include "tr_host_internal.h"
 #include "tr_settings.h"
 #include "tr_tailscale_proxy_peer.h"
+#include "tsconnect_garde.h"
 
 #include <arpa/inet.h>
 #include <stdio.h>
@@ -331,6 +332,9 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
         return;
     }
 
+    /* TailscaleConnect : mode réseau local refusé avant tout (jeton, page, état en ligne) tant qu'il est fermé. */
+    if (is_direct_req && tsconnect_garde_refuse_direct(conn, req)) return;
+
     bool local = tr_host_is_local_request(host, req, is_direct_req);
     char expected_origin[320];
     expected_origin[0] = '\0';
@@ -505,6 +509,9 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
             return;
         }
     }
+
+    /* TailscaleConnect : liste blanche d'appareils, accord sur le PC, routes /api/tailscaleconnect/ locales. */
+    if (tsconnect_garde_requete(host, conn, req, is_direct_req, local, direct_cookie_auth)) return;
 
     /* API Routes */
     if (strcmp(req->method, "GET") == 0 && strcmp(req->path, "/api/device") == 0) {

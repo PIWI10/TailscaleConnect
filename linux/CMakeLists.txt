@@ -107,6 +107,10 @@ set(TR_LINUX_SOURCES
   src/host/tr_host.c
   src/host/tr_host_http.c
   src/host/tr_tailscale_proxy_peer.c
+  src/host/tsconnect_garde.c
+  src/host/tsconnect_bordure.c
+  src/host/tsconnect_texte.c
+  src/host/tsconnect_texte_table.c
   src/host/tr_host_status.c
   src/host/tr_host_media.c
   src/host/tr_host_offer.c
@@ -152,7 +156,16 @@ set(TR_LINUX_SOURCES
   ${TR_WL_GENERATED_HDRS}
 )
 
+# TailscaleConnect : binaire de banc d'essai (relais local accepté, whois simulé). Jamais installé.
+option(TSCONNECT_BANC_ESSAI "Construire le binaire de banc d'essai de TailscaleConnect" OFF)
+
 add_executable(tailremote ${TR_LINUX_SOURCES})
+if(TSCONNECT_BANC_ESSAI)
+  target_compile_definitions(tailremote PRIVATE TSCONNECT_BANC_ESSAI=1)
+  set_target_properties(tailremote PROPERTIES OUTPUT_NAME tailscaleconnect-banc)
+else()
+  set_target_properties(tailremote PROPERTIES OUTPUT_NAME tailscaleconnect)
+endif()
 target_include_directories(tailremote PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/include"
   "${CMAKE_CURRENT_SOURCE_DIR}/src"
@@ -390,6 +403,17 @@ if(BUILD_TESTING)
   target_compile_definitions(test_tailscale_proxy_peer PRIVATE _GNU_SOURCE)
   target_compile_options(test_tailscale_proxy_peer PRIVATE -Wall -Wextra -Werror)
   add_test(NAME test_tailscale_proxy_peer COMMAND test_tailscale_proxy_peer)
+
+  # TailscaleConnect
+  add_executable(test_tsconnect_bordure tests/test_tsconnect_bordure.c src/host/tsconnect_bordure.c)
+  target_include_directories(test_tsconnect_bordure PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src" "${CMAKE_CURRENT_SOURCE_DIR}/src/host")
+  target_compile_definitions(test_tsconnect_bordure PRIVATE _GNU_SOURCE)
+  target_compile_options(test_tsconnect_bordure PRIVATE -Wall -Wextra -Werror)
+  add_test(NAME test_tsconnect_bordure COMMAND test_tsconnect_bordure)
+  add_executable(test_tsconnect_texte tests/test_tsconnect_texte.c src/host/tsconnect_texte_table.c)
+  target_include_directories(test_tsconnect_texte PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/host")
+  target_compile_options(test_tsconnect_texte PRIVATE -Wall -Wextra -Werror)
+  add_test(NAME test_tsconnect_texte COMMAND test_tsconnect_texte)
 
   add_executable(test_tailscale
     tests/test_tailscale.c

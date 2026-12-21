@@ -1,4 +1,6 @@
 #include "tr_host_internal.h"
+#include "tsconnect_garde.h"
+#include "tsconnect_texte.h"
 #include "transfer_pacer.h"
 
 #include <stdio.h>
@@ -197,6 +199,7 @@ static void handle_json_input(tr_session_t *s, const char *data, size_t len) {
         return;
     }
     tr_input_t *in = s->input ? s->input : (s->host ? s->host->input : NULL);
+    if (tsconnect_garde_lecture_seule(s->owner)) in = NULL;   /* TailscaleConnect : regarder seulement */
     const char *type = tr_jv_str(tr_jv_get(root, "type"), "");
     if (strcmp(type, "pointer") == 0 && in) {
         const char *action = tr_jv_str(tr_jv_get(root, "action"), "");
@@ -232,6 +235,12 @@ static void handle_json_input(tr_session_t *s, const char *data, size_t len) {
         double y = has_pos ? tr_jv_num(jy, 0.5) : 0.5;
         double amount = tr_jv_num(tr_jv_get(root, "amount"), 0.0);
         tr_input_magnify(in, phase, has_pos, x, y, amount);
+    } else if (strcmp(type, "text") == 0 && in) {
+        /* TailscaleConnect : texte du clavier tactile (l'hôte Linux de TailRemote l'ignorait). */
+        const char *texte = tr_jv_str(tr_jv_get(root, "text"), "");
+        if (texte[0] && tsconnect_saisir_texte(texte) != 0) {
+            fprintf(stderr, "[tailscaleconnect] saisie de texte impossible\n");
+        }
     } else if (strcmp(type, "key") == 0 && in) {
         const char *action = tr_jv_str(tr_jv_get(root, "action"), "");
         const char *code = tr_jv_str(tr_jv_get(root, "code"), "");
@@ -250,6 +259,7 @@ static void on_rtc_datachannel_message(void *userdata, const uint8_t *data, size
     /* Binary input frames from web/input-sender.js (opcodes 0x01..0x06) */
     uint8_t op = data[0];
     tr_input_t *in = s->input ? s->input : (s->host ? s->host->input : NULL);
+    if (op >= 0x01 && op <= 0x06 && tsconnect_garde_lecture_seule(s->owner)) in = NULL;   /* TailscaleConnect */
 
     if (op == 0x01 && len == 10 && in) {
         /* BIN_MOUSE_MOVE: [0]=1, [1]=mods, [2..3]=u16 x, [4..5]=u16 y, [6..9]=u32 seq */

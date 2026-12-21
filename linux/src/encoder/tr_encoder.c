@@ -68,6 +68,17 @@ struct tr_encoder {
     void                   *impl;
 };
 
+/* TailscaleConnect : TSCONNECT_ENCODEUR=vaapi ou nvenc pour imposer un encodeur (par défaut : NVENC puis VA-API). */
+static bool tsconnect_encodeur_ecarte(const tr_encoder_ops_t *ops) {
+    const char *choix = getenv("TSCONNECT_ENCODEUR");
+    if (!choix || !choix[0]) return false;
+#ifdef TAILREMOTE_HAS_VAAPI
+    if (strcmp(choix, "vaapi") == 0) return ops != &k_vaapi_ops;
+#endif
+    if (strcmp(choix, "nvenc") == 0) return ops != &k_nvenc_ops;
+    return false;
+}
+
 tr_encoder_t *tr_encoder_create(const tr_encoder_cfg_t *cfg,
                                 tr_packet_cb on_pkt, void *userdata) {
     if (!cfg || !on_pkt) {
@@ -76,6 +87,7 @@ tr_encoder_t *tr_encoder_create(const tr_encoder_cfg_t *cfg,
 
     size_t count = sizeof(k_backends) / sizeof(k_backends[0]);
     for (size_t i = 0; i < count; i++) {
+        if (tsconnect_encodeur_ecarte(k_backends[i])) continue;
         void *impl = k_backends[i]->create(cfg, on_pkt, userdata);
         if (impl) {
             tr_encoder_t *enc = (tr_encoder_t *)calloc(1, sizeof(*enc));
@@ -129,7 +141,7 @@ void tr_encoder_probe(tr_encoder_probe_t *out) {
     memset(out, 0, sizeof(*out));
     out->backend = "none";
 
-    if (tr_nvenc_probe(&out->h264, &out->hevc)) {
+    if (!tsconnect_encodeur_ecarte(&k_nvenc_ops) && tr_nvenc_probe(&out->h264, &out->hevc)) {
         out->backend = "nvenc";
         return;
     }

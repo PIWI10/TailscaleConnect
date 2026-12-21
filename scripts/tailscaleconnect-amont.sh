@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# TailscaleConnect — reprendre les nouveautés de TailRemote (dépôt « upstream »).
+#
+#   scripts/tailscaleconnect-amont.sh
+#
+# Fusionne upstream/main dans la branche courante (le README de TailscaleConnect est gardé grâce à
+# .gitattributes « README.md merge=ours »), recompile, relance les tests de TailRemote et le
+# banc d'essai de la garde. S'arrête au premier conflit ou au premier test raté : rien n'est
+# poussé, à vérifier puis `gh-projet ~/Projects/tailscaleconnect -m "…"`.
+set -euo pipefail
+
+RACINE=$(cd "$(dirname "$0")/.." && pwd)
+cd "$RACINE"
+
+git remote get-url upstream >/dev/null 2>&1 || git remote add upstream https://github.com/LewisOrton/tailremote
+git config merge.ours.driver true
+if ! git diff --quiet || ! git diff --cached --quiet; then
+    echo "Des modifications ne sont pas commitées : commitez-les d'abord." >&2
+    exit 1
+fi
+
+git fetch -q upstream
+avant=$(git rev-parse --short HEAD)
+nouveaux=$(git rev-list --count HEAD..upstream/main)
+echo "$nouveaux commit(s) de TailRemote à reprendre."
+[ "$nouveaux" -gt 0 ] || exit 0
+
+if ! git merge --no-edit -m "Reprise de TailRemote $(git rev-parse --short upstream/main)" upstream/main; then
+    echo "Conflit : à résoudre à la main (les points d'accroche de TailscaleConnect sont listés dans le README)." >&2
+    exit 2
+fi
+
+grep -q "tsconnect_garde_requete" linux/src/host/tr_host_http.c || { echo "Point d'accroche perdu : tr_host_http.c" >&2; exit 3; }
+grep -q "tsconnect_garde_lecture_seule" linux/src/host/tr_host_media.c || { echo "Point d'accroche perdu : tr_host_media.c" >&2; exit 3; }
+grep -q "tsconnect_garde_demarrer" linux/src/host/tr_host.c || { echo "Point d'accroche perdu : tr_host.c" >&2; exit 3; }
+grep -q "tsconnect_cli" linux/src/main.c || { echo "Point d'accroche perdu : main.c" >&2; exit 3; }
+grep -q "tsconnect_depart_us" linux/src/capture/tr_capture_hypr.c || { echo "Point d'accroche perdu : tr_capture_hypr.c (cadence)" >&2; exit 3; }
+grep -q "TSCONNECT_ENCODEUR" linux/src/encoder/tr_encoder.c || { echo "Point d'accroche perdu : tr_encoder.c" >&2; exit 3; }
+grep -q "tsconnect_saisir_texte" linux/src/host/tr_host_media.c || { echo "Point d'accroche perdu : saisie de texte" >&2; exit 3; }
+grep -q "tsconnect-eveil.js" web/index.html || { echo "Point d'accroche perdu : web/index.html (veille)" >&2; exit 3; }
+grep -q "DEFAULT_CDN_BASE = '/i18n'" web/i18n.js || { echo "Traductions de nouveau chargées depuis l'extérieur : web/i18n.js" >&2; exit 3; }
+if grep -rnE "https?://[a-z0-9.-]*tailremote\.com" web/*.js | grep -v "SKILL.md" | grep -q .; then
+    echo "Nouvel appel vers tailremote.com dans la page :" >&2
+    grep -rnE "https?://[a-z0-9.-]*tailremote\.com" web/*.js | grep -v "SKILL.md" >&2
+    exit 3
+fi
+
+cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null
+cmake --build linux/build
+ctest --test-dir linux/build --output-on-failure
+linux/tests/tailscaleconnect/banc_garde.sh
+
+echo "Reprise réussie ($avant → $(git rev-parse --short HEAD)). Réinstaller : linux/packaging/tailscaleconnect/installer.sh"

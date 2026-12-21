@@ -150,7 +150,7 @@ static void *capture_thread_main(void *arg) {
     int fps = cap->target_fps > 0 ? cap->target_fps : 60;
     int64_t frame_interval_us = 1000000LL / (int64_t)fps;
     int64_t next_capture_us   = 0;
-    int64_t last_ready_us     = 0;
+    int64_t tsconnect_depart_us = 0;   /* TailscaleConnect : départ de la dernière capture, base de la cadence */
     int64_t last_emit_us      = 0;
     int     settle_remaining  = 0;
     bool    has_any_frame     = false;
@@ -159,6 +159,7 @@ static void *capture_thread_main(void *arg) {
     cap->use_damage_next = false;
 
     tr_capture_start_frame(cap);
+    tsconnect_depart_us = mono_us();
 
     int wl_fd = wl_display_get_fd(cap->dpy);
 
@@ -300,16 +301,18 @@ static void *capture_thread_main(void *arg) {
             has_any_frame        = true;
             cap->use_damage_next = (cap->screencopy_ver >= 2);
 
+            /* TailscaleConnect : la cadence se cale sur le départ des captures. L'original comparait les arrivées
+             * entre elles et relançait aussitôt : sur un écran à 300 Hz, une image sur deux arrivait
+             * 3 ms plus tard et était encodée quand même (~85 images/s pour 60 demandées). */
             bool need_pace = (cap->monitor_hz > 0 && fps < cap->monitor_hz);
-            bool pace_ok   = !need_pace || (last_ready_us == 0) ||
-                             (t_ready - last_ready_us >= frame_interval_us - 2000LL);
-            last_ready_us = t_ready;
-            if (pace_ok && !atomic_load(&cap->stop_req)) {
+            int64_t prochain_depart = tsconnect_depart_us + frame_interval_us - 1000LL;
+            if ((!need_pace || t_ready >= prochain_depart) && !atomic_load(&cap->stop_req)) {
                 tr_capture_start_frame(cap);
                 wl_display_flush(cap->dpy);
+                tsconnect_depart_us = t_ready;
                 next_capture_us = t_ready;
             } else {
-                next_capture_us = t_ready + frame_interval_us - 2000LL;
+                next_capture_us = prochain_depart;
             }
 
             last_emit_us     = t_ready;
@@ -340,6 +343,7 @@ static void *capture_thread_main(void *arg) {
         if (!cap->active_frame && !cap->frame_done && !cap->frame_failed && t_now >= next_capture_us) {
             tr_capture_start_frame(cap);
             wl_display_flush(cap->dpy);
+            tsconnect_depart_us = t_now;
         }
 
         if (settle_remaining > 0 && has_any_frame) {

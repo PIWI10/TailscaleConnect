@@ -1,6 +1,7 @@
 #include "tr_capture.h"
 #include "tr_encoder.h"
 #include "host/tr_host.h"
+#include "host/tsconnect_garde.h"
 #include "tr_json.h"
 #include "tr_omarchy.h"
 #include "panel/tr_panel.h"
@@ -44,6 +45,22 @@ static bool dir_has_index(const char *dir) {
 }
 
 static void resolve_default_web_dir(char *out, size_t cap) {
+    /* TailscaleConnect : d'abord web/ à côté du binaire (installation dans ~/.local/opt/tailscaleconnect). */
+    char exe[PATH_MAX];
+    ssize_t n = readlink("/proc/self/exe", exe, sizeof(exe) - 1);
+    if (n > 0) {
+        exe[n] = '\0';
+        char *slash = strrchr(exe, '/');
+        if (slash) {
+            char cand[PATH_MAX];
+            *slash = '\0';
+            snprintf(cand, sizeof(cand), "%s/web", exe);
+            if (dir_has_index(cand)) {
+                snprintf(out, cap, "%s", cand);
+                return;
+            }
+        }
+    }
     const char *candidates[] = {
         "web",
         "../web",
@@ -63,12 +80,16 @@ static void print_help(void) {
     printf(
         "TailRemote %s (Linux / Omarchy native host)\n\n"
         "Usage:\n"
-        "  tailremote                  Open the native Wayland Hub UI (or 'up' when headless)\n"
-        "  tailremote panel [options]  Open the native Wayland / Omarchy Hub UI\n"
-        "  tailremote up [options]     Start the TailRemote host server\n"
-        "  tailremote status           Show Tailscale, display, encoder, and Omarchy status\n"
-        "  tailremote --version, -v    Print version\n"
-        "  tailremote --help, -h       Show this help\n\n"
+        "  tailscaleconnect                  Open the native Wayland Hub UI (or 'up' when headless)\n"
+        "  tailscaleconnect panel [options]  Open the native Wayland / Omarchy Hub UI\n"
+        "  tailscaleconnect up [options]     Start the TailRemote host server\n"
+        "  tailscaleconnect status           Show Tailscale, display, encoder, and Omarchy status\n"
+        "  tailscaleconnect garde            TailscaleConnect : appareils autorisés, demandes, sessions\n"
+        "  tailscaleconnect accepter <nom>   TailscaleConnect : accepter la demande d'accès en cours\n"
+        "  tailscaleconnect refuser <nom>    TailscaleConnect : refuser la demande d'accès en cours\n"
+        "  tailscaleconnect couper           TailscaleConnect : fermer toutes les sessions tout de suite\n"
+        "  tailscaleconnect --version, -v    Print version\n"
+        "  tailscaleconnect --help, -h       Show this help\n\n"
         "Options for 'panel':\n"
         "  --port <N>                  Local host HTTP port to query (default: 7442)\n"
         "  --theme <colors.toml>       Override Omarchy theme palette file\n"
@@ -662,6 +683,8 @@ int main(int argc, char **argv) {
         print_help();
         return 0;
     }
+    int code_tailscaleconnect = tsconnect_cli(argc, argv);   /* couper, accepter, refuser, garde */
+    if (code_tailscaleconnect >= 0) return code_tailscaleconnect;
     if (strcmp(argv[1], "status") == 0) {
         return cmd_status(argc - 2, argv + 2);
     }

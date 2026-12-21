@@ -1,4 +1,6 @@
 #include "tr_host_internal.h"
+#include "tsconnect_garde.h"
+#include "tsconnect_texte.h"
 #include "tr_serve_error_log.h"
 #include "tr_settings.h"
 
@@ -389,6 +391,7 @@ static void cleanup_idle_virtual_display(tr_host_t *host) {
 }
 
 static uint64_t run_update_check(tr_host_t *host, uint64_t now) {
+    if (!tsconnect_garde_verifier_maj()) return now + 60ULL * 1000ULL;   /* TailscaleConnect : coupé par défaut, réglage relu chaque minute */
     tr_update_info_t info;
     if (!tr_update_fetch(TAILREMOTE_VERSION, &host->update_stop, &info)) {
         return now + 30ULL * 60ULL * 1000ULL;
@@ -549,6 +552,7 @@ int tr_host_start(tr_host_t *host) {
     pthread_mutex_lock(&host->mu);
     host->stopping = false;
     pthread_mutex_unlock(&host->mu);
+    tsconnect_garde_demarrer(host);   /* avant d'accepter la moindre requête */
 
     if (!host->cfg.direct_mode) {
         if (generate_local_key(host->local_key, sizeof(host->local_key)) != 0 ||
@@ -641,6 +645,8 @@ int tr_host_start(tr_host_t *host) {
 
 void tr_host_stop(tr_host_t *host) {
     if (!host) return;
+    tsconnect_garde_arreter();   /* libère les attentes d'accord et remet la bordure */
+    tsconnect_texte_fermer();
     atomic_store(&host->update_stop, true);
     pthread_mutex_lock(&host->mu);
     host->stopping = true;

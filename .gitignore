@@ -7,3 +7,8 @@ macos/dist/
 __pycache__/
 dist/
 tailrtc/.deps/
+
+# TailscaleConnect
+linux/build/
+linux/build-banc/
+.impeccable/

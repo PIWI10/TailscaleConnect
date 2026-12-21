@@ -1,0 +1,647 @@
+import QtQuick
+import QtQuick.Effects
+import Quickshell
+import Quickshell.Hyprland
+import Quickshell.Io
+import Quickshell.Widgets
+import qs.Commons
+
+import "Icons.js" as Icons
+
+// Popup « Tailscale + TailscaleConnect » en verre sombre (même langage que piwi.nordvpn-glass) :
+// état du tailnet, bureau à distance TailscaleConnect (demandes d'accès, sessions, tout couper),
+// machines du tailnet. Fond opaque ; tout le texte venant des commandes est en PlainText.
+// Les réglages avancés (nœud de sortie, Mullvad, comptes) restent dans le panneau d'origine.
+PopupWindow {
+  id: root
+
+  required property Item anchorItem
+  required property QtObject bar
+  property var owner: null
+  property bool open: false
+  property var tailscale: null
+  property var tailscaleconnect: null
+
+  signal advancedRequested()
+
+  readonly property string sans: "Adwaita Sans"
+  readonly property color onColor: "#5ccf99"
+  readonly property color redColor: "#e5484d"
+  readonly property int margin: Style.gapsOut
+  readonly property var anchorWindow: anchorItem ? anchorItem.QsWindow.window : null
+
+  // Mode démo (captures du README) : fichier ~/.config/tailscaleconnect/demo contenant « 1 », lu au
+  // démarrage du shell. Nom du PC, adresse et machines deviennent fictifs ; rien d'autre ne change.
+  FileView {
+    id: demoFile
+    path: Quickshell.env("HOME") + "/.config/tailscaleconnect/demo"
+    blockLoading: true
+    watchChanges: false
+    printErrors: false
+  }
+  readonly property bool demo: String(demoFile.text() || "").trim() === "1"
+  readonly property var demoMachines: [
+    { DisplayName: "nas", OS: "linux", Online: true, TailscaleIPs: ["100.64.0.2"] },
+    { DisplayName: "pixel-demo", OS: "android", Online: true, TailscaleIPs: ["100.64.0.3"] },
+    { DisplayName: "macbook", OS: "macOS", Online: false, TailscaleIPs: ["100.64.0.4"] }
+  ]
+
+  readonly property bool tsOn: demo || (!!tailscale && tailscale.active)
+  readonly property bool tsLogin: !!tailscale && tailscale.needsLogin
+  readonly property bool lcRunning: !!tailscaleconnect && tailscaleconnect.running
+  readonly property bool lcSession: !!tailscaleconnect && tailscaleconnect.sessions > 0
+  readonly property var pendingList: tailscaleconnect ? tailscaleconnect.pending : []
+  readonly property var connectedList: tailscaleconnect ? tailscaleconnect.connected : []
+
+  readonly property var machines: {
+    var list = demo ? demoMachines.slice(0) : (tailscale ? tailscale.peers.slice(0) : [])
+    list.sort(function(a, b) {
+      if ((a.Online === true) !== (b.Online === true)) return a.Online === true ? -1 : 1
+      return String(a.DisplayName || "").localeCompare(String(b.DisplayName || ""))
+    })
+    return list
+  }
+  readonly property int onlineCount: {
+    var n = 0
+    for (var i = 0; i < machines.length; i++) if (machines[i].Online === true) n++
+    return n
+  }
+
+  property string copiedKey: ""
+  Timer { id: copiedTimer; interval: 1400; onTriggered: root.copiedKey = "" }
+
+  function close() { if (owner && "close" in owner) owner.close(); else root.open = false }
+  function ipOf(peer) { return peer && peer.TailscaleIPs && peer.TailscaleIPs.length > 0 ? String(peer.TailscaleIPs[0]) : "" }
+  function copyIp(peer, key) {
+    if (!tailscale || !peer) return
+    tailscale.copyPeerIp(peer)
+    root.copiedKey = key
+    copiedTimer.restart()
+  }
+
+  function tsTitle() {
+    if (demo) return "atelier"
+    if (!tailscale || !tailscale.installed) return "Tailscale"
+    return tailscale.selfName || "Tailscale"
+  }
+  function tsSubtitle() {
+    if (demo) return "Connecté  ·  100.64.0.1"
+    if (!tailscale || !tailscale.installed) return "Tailscale n'est pas installé"
+    if (tsLogin) return "Connexion à Tailscale requise"
+    if (tsOn) return "Connecté" + (tailscale.selfIp ? "  ·  " + tailscale.selfIp : "")
+    return "Déconnecté du tailnet"
+  }
+  function lcSubtitle() {
+    if (!tailscaleconnect || !tailscaleconnect.installed) return "TailscaleConnect n'est pas installé"
+    if (!lcRunning) return "Arrêté"
+    if (lcSession) return tailscaleconnect.sessions === 1 ? "1 session en cours" : tailscaleconnect.sessions + " sessions en cours"
+    var n = tailscaleconnect.devices.length
+    return "Prêt · " + (n === 0 ? "aucun appareil autorisé" : n === 1 ? "1 appareil autorisé" : n + " appareils autorisés")
+  }
+
+  onOpenChanged: {
+    if (bar) {
+      if (open) bar.requestPopout(owner || root)
+      else if (bar.activePopout === (owner || root)) bar.releasePopout(owner || root)
+    }
+    if (open) {
+      if (tailscale) tailscale.refresh(false, true)
+      if (tailscaleconnect) tailscaleconnect.refresh()
+    }
+  }
+
+  implicitWidth: 384
+  implicitHeight: content.implicitHeight + 36
+  color: "transparent"
+  visible: open || card.opacity > 0
+  mask: Region { item: root.open ? card : null }
+
+  HyprlandFocusGrab {
+    active: root.open
+    windows: root.anchorWindow ? [root, root.anchorWindow] : [root]
+    onCleared: root.close()
+  }
+
+  anchor {
+    id: popupAnchor
+    window: root.anchorWindow
+    adjustment: PopupAdjustment.Slide
+    edges: Edges.Top | Edges.Left
+    gravity: Edges.Bottom | Edges.Right
+    rect.width: 1
+    rect.height: 1
+    onAnchoring: {
+      if (!root.anchorItem || !root.bar) return
+      var target = root.anchorItem
+      var w = root.implicitWidth, h = root.implicitHeight
+      var localX = target.width / 2 - w / 2
+      var localY = target.height + root.margin + 4
+      if (root.bar.position === "bottom") localY = -h - root.margin - 4
+      var window = target.QsWindow.window
+      if (!window) return
+      var point = window.contentItem.mapFromItem(target, localX, localY)
+      point.x = Math.max(root.margin, Math.min(point.x, window.width - w - root.margin))
+      popupAnchor.rect.x = Math.round(point.x)
+      popupAnchor.rect.y = Math.round(point.y)
+    }
+  }
+
+  // Texte en clair, toujours en PlainText.
+  component Label: Text {
+    textFormat: Text.PlainText
+    font.family: root.sans
+    color: Qt.rgba(1, 1, 1, 0.92)
+    elide: Text.ElideRight
+  }
+
+  component SectionTitle: Label {
+    font.pixelSize: 11
+    font.weight: Font.DemiBold
+    font.letterSpacing: 1.6
+    color: Qt.rgba(1, 1, 1, 0.45)
+  }
+
+  // Sous-carte de verre : voile clair, liseré, reflet en haut ; `accent` teinte le liseré.
+  component GlassCard: Rectangle {
+    property color accent: "transparent"
+    radius: 20
+    color: Qt.rgba(1, 1, 1, 0.05)
+    border.width: 1
+    border.color: accent.a > 0 ? Qt.rgba(accent.r, accent.g, accent.b, 0.38) : Qt.rgba(1, 1, 1, 0.09)
+    Behavior on border.color { ColorAnimation { duration: Style.duration(300) } }
+    Rectangle {
+      anchors.fill: parent
+      radius: parent.radius
+      gradient: Gradient {
+        GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.06) }
+        GradientStop { position: 0.5; color: Qt.rgba(1, 1, 1, 0.0) }
+      }
+    }
+  }
+
+  // Pastille ronde d'icône (badge) ; `accent` la teinte.
+  component Badge: Rectangle {
+    property color accent: "transparent"
+    width: 48; height: 48; radius: 24
+    color: accent.a > 0 ? Qt.rgba(accent.r, accent.g, accent.b, 0.16) : Qt.rgba(1, 1, 1, 0.07)
+    border.width: 1
+    border.color: accent.a > 0 ? Qt.rgba(accent.r, accent.g, accent.b, 0.45) : Qt.rgba(1, 1, 1, 0.12)
+    Behavior on color { ColorAnimation { duration: Style.duration(300) } }
+  }
+
+  Item {
+    id: card
+    anchors.fill: parent
+    property real shown: root.open ? 1 : 0
+    Behavior on shown {
+      id: showing
+      NumberAnimation {
+        duration: Style.duration(showing.targetValue > 0 ? 200 : 120)
+        easing.type: Easing.OutQuint
+      }
+    }
+    opacity: shown
+    scale: 0.97 + 0.03 * shown
+    transformOrigin: Item.Top
+
+    Keys.onEscapePressed: root.close()
+
+    // fond du verre, opaque (hors ClippingRectangle, dont le shader réduit l'alpha)
+    Rectangle {
+      anchors.fill: parent
+      radius: 26
+      color: Qt.rgba(0.075, 0.075, 0.083, 1.0)
+    }
+
+    ClippingRectangle {
+      anchors.fill: parent
+      radius: 26
+      color: "transparent"
+
+      // halos dans la carte seulement (jamais de flou plein écran) : blanc en haut à gauche,
+      // vert en bas à droite quand le tailnet est actif, rouge pendant une session TailscaleConnect.
+      Item {
+        id: blooms
+        anchors.fill: parent
+        visible: false
+        Rectangle { x: -90; y: -110; width: 300; height: 260; radius: 150; color: Qt.rgba(1, 1, 1, 0.20) }
+        Rectangle {
+          x: parent.width - 210; y: parent.height - 230; width: 300; height: 260; radius: 150
+          color: root.lcSession ? Qt.rgba(0.9, 0.28, 0.3, 0.34)
+               : root.tsOn ? Qt.rgba(0.36, 0.81, 0.6, 0.26) : Qt.rgba(1, 1, 1, 0.07)
+          Behavior on color { ColorAnimation { duration: Style.duration(500) } }
+        }
+      }
+      MultiEffect {
+        anchors.fill: blooms
+        source: blooms
+        blurEnabled: true
+        blur: 1.0
+        blurMax: 64
+        opacity: 0.6
+      }
+      Rectangle {
+        anchors.fill: parent
+        gradient: Gradient {
+          GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.08) }
+          GradientStop { position: 0.3; color: Qt.rgba(1, 1, 1, 0.015) }
+          GradientStop { position: 1.0; color: Qt.rgba(0, 0, 0, 0.28) }
+        }
+      }
+
+      Column {
+        id: content
+        x: 18
+        y: 18
+        width: parent.width - 36
+        spacing: 14
+
+        // ------------------------------------------------------------- en-tête
+        Item {
+          width: parent.width
+          height: 28
+          Row {
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 8
+            Rectangle {
+              width: 8; height: 8; radius: 4
+              anchors.verticalCenter: parent.verticalCenter
+              color: root.lcSession ? root.redColor : root.tsOn ? root.onColor : Qt.rgba(1, 1, 1, 0.3)
+              Behavior on color { ColorAnimation { duration: Style.duration(300) } }
+            }
+            SectionTitle {
+              anchors.verticalCenter: parent.verticalCenter
+              text: "TAILSCALE"
+              font.letterSpacing: 2.2
+              color: Qt.rgba(1, 1, 1, 0.55)
+            }
+          }
+          Row {
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 6
+            GlassButton {
+              h: 28
+              iconSize: 15
+              icon: Icons.refresh
+              spinning: !!root.tailscale && root.tailscale.refreshing && root.open
+              onClicked: {
+                if (root.tailscale) root.tailscale.refresh(false, true)
+                if (root.tailscaleconnect) root.tailscaleconnect.refresh()
+              }
+            }
+            GlassButton {
+              h: 28
+              iconSize: 15
+              icon: Icons.options
+              onClicked: root.advancedRequested()
+            }
+          }
+        }
+
+        // ------------------------------------------------------------- tailnet
+        GlassCard {
+          width: parent.width
+          height: 84
+          accent: root.tsOn ? root.onColor : "transparent"
+
+          Badge {
+            id: tsBadge
+            x: 16
+            anchors.verticalCenter: parent.verticalCenter
+            accent: root.tsOn ? root.onColor : "transparent"
+            TailscaleIcon {
+              anchors.centerIn: parent
+              iconSize: 20
+              color: root.tsOn ? root.onColor : Qt.rgba(1, 1, 1, 0.75)
+              badgeColor: root.redColor
+              crossed: !root.tsOn && !root.tsLogin
+              warning: root.tsLogin
+            }
+          }
+
+          Column {
+            anchors.left: tsBadge.right
+            anchors.leftMargin: 14
+            anchors.right: tsSwitch.left
+            anchors.rightMargin: 12
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: 3
+            Label {
+              width: parent.width
+              text: root.tsTitle()
+              font.pixelSize: 16
+              font.weight: Font.DemiBold
+              color: "white"
+            }
+            Label {
+              width: parent.width
+              text: root.tsSubtitle()
+              font.pixelSize: 12
+              font.features: ({ "tnum": 1 })
+              color: Qt.rgba(1, 1, 1, 0.62)
+            }
+          }
+
+          GlassSwitch {
+            id: tsSwitch
+            anchors.right: parent.right
+            anchors.rightMargin: 16
+            anchors.verticalCenter: parent.verticalCenter
+            visible: !!root.tailscale && root.tailscale.installed
+            checked: root.tsOn
+            busy: !!root.tailscale && root.tailscale.busy
+            onToggled: if (root.tailscale) root.tailscale.toggleTailscale()
+          }
+        }
+
+        Label {
+          visible: !!root.tailscale && (root.tailscale.actionStatus !== "" || root.tailscale.lastError !== "")
+          width: parent.width
+          text: root.tailscale ? (root.tailscale.actionStatus !== "" ? root.tailscale.actionStatus : root.tailscale.lastError) : ""
+          font.pixelSize: 12
+          color: root.tailscale && root.tailscale.lastError !== "" && root.tailscale.actionStatus === "" ? "#f3a3a3" : Qt.rgba(1, 1, 1, 0.6)
+          wrapMode: Text.Wrap
+          maximumLineCount: 3
+        }
+
+        // ------------------------------------------------------------- TailscaleConnect
+        GlassCard {
+          width: parent.width
+          height: lcColumn.implicitHeight + 32
+          accent: root.lcSession ? root.redColor : root.pendingList.length > 0 ? "#f0b45a" : "transparent"
+
+          Column {
+            id: lcColumn
+            x: 16
+            y: 16
+            width: parent.width - 32
+            spacing: 12
+
+            Item {
+              width: parent.width
+              height: 48
+
+              Badge {
+                id: lcBadge
+                anchors.verticalCenter: parent.verticalCenter
+                accent: root.lcSession ? root.redColor : root.lcRunning ? Qt.rgba(1, 1, 1, 0.9) : "transparent"
+                Label {
+                  anchors.centerIn: parent
+                  text: root.lcSession ? Icons.monitorShare : Icons.monitor
+                  font.family: Icons.font
+                  font.pixelSize: 22
+                  elide: Text.ElideNone
+                  color: root.lcSession ? "#ff8a8d" : root.lcRunning ? "white" : Qt.rgba(1, 1, 1, 0.55)
+                  SequentialAnimation on opacity {
+                    running: root.lcSession && root.open
+                    loops: Animation.Infinite
+                    alwaysRunToEnd: true
+                    NumberAnimation { to: 0.45; duration: 900; easing.type: Easing.InOutSine }
+                    NumberAnimation { to: 1.0; duration: 900; easing.type: Easing.InOutSine }
+                  }
+                }
+              }
+
+              Column {
+                anchors.left: lcBadge.right
+                anchors.leftMargin: 14
+                anchors.right: lcSwitch.left
+                anchors.rightMargin: 12
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 3
+                Label {
+                  width: parent.width
+                  text: "Bureau à distance"
+                  font.pixelSize: 16
+                  font.weight: Font.DemiBold
+                  color: "white"
+                }
+                Label {
+                  width: parent.width
+                  text: root.lcSubtitle()
+                  font.pixelSize: 12
+                  color: root.lcSession ? "#ff9a9c" : Qt.rgba(1, 1, 1, 0.62)
+                }
+              }
+
+              GlassSwitch {
+                id: lcSwitch
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                visible: !!root.tailscaleconnect && root.tailscaleconnect.installed
+                checked: root.lcRunning
+                busy: !!root.tailscaleconnect && root.tailscaleconnect.busy
+                accent: root.lcSession ? root.redColor : root.onColor
+                onToggled: if (root.tailscaleconnect) { root.lcRunning ? root.tailscaleconnect.stop() : root.tailscaleconnect.start() }
+              }
+            }
+
+            // Demandes d'accès en attente.
+            Repeater {
+              model: root.pendingList
+              delegate: Rectangle {
+                required property var modelData
+                width: lcColumn.width
+                height: 84
+                radius: 15
+                color: Qt.rgba(0.94, 0.71, 0.35, 0.08)
+                border.width: 1
+                border.color: Qt.rgba(0.94, 0.71, 0.35, 0.35)
+
+                Label {
+                  x: 14; y: 12
+                  width: parent.width - 28
+                  text: Icons.shieldLock + "  " + modelData.nom
+                  font.pixelSize: 13
+                  font.weight: Font.DemiBold
+                  color: "#f6cf8f"
+                }
+                Label {
+                  x: 14; y: 30
+                  width: parent.width - 28
+                  text: "demande l'accès à ce PC"
+                  font.pixelSize: 11
+                  color: Qt.rgba(1, 1, 1, 0.5)
+                }
+                Row {
+                  anchors.right: parent.right
+                  anchors.rightMargin: 10
+                  anchors.bottom: parent.bottom
+                  anchors.bottomMargin: 10
+                  spacing: 8
+                  GlassButton {
+                    h: 30; fontSize: 12; iconSize: 14
+                    icon: Icons.close
+                    label: "Refuser"
+                    enabled: !!root.tailscaleconnect && !root.tailscaleconnect.busy
+                    onClicked: root.tailscaleconnect.refuse(modelData.nom)
+                  }
+                  GlassButton {
+                    h: 30; fontSize: 12; iconSize: 14
+                    solid: true
+                    icon: Icons.check
+                    label: "Accepter"
+                    enabled: !!root.tailscaleconnect && !root.tailscaleconnect.busy
+                    onClicked: root.tailscaleconnect.accept(modelData.nom)
+                  }
+                }
+              }
+            }
+
+            // Appareils connectés.
+            Repeater {
+              model: root.connectedList
+              delegate: Row {
+                required property var modelData
+                width: lcColumn.width
+                spacing: 9
+                Rectangle {
+                  width: 8; height: 8; radius: 4
+                  anchors.verticalCenter: parent.verticalCenter
+                  color: root.redColor
+                }
+                Label {
+                  width: parent.width - 17
+                  anchors.verticalCenter: parent.verticalCenter
+                  text: modelData.nom + " voit et contrôle ce PC"
+                  font.pixelSize: 12
+                  color: "#ffb3b5"
+                }
+              }
+            }
+
+            GlassButton {
+              visible: root.lcRunning && root.lcSession
+              width: lcColumn.width
+              h: 40
+              fontSize: 13
+              iconSize: 16
+              tint: root.redColor
+              icon: Icons.cutAll
+              label: "Tout couper   ·   Super+Ctrl+Alt+Échap"
+              enabled: !!root.tailscaleconnect && !root.tailscaleconnect.busy
+              onClicked: root.tailscaleconnect.cutAll()
+            }
+
+            Label {
+              visible: !!root.tailscaleconnect && root.tailscaleconnect.lastError !== ""
+              width: lcColumn.width
+              text: root.tailscaleconnect ? root.tailscaleconnect.lastError : ""
+              font.pixelSize: 11
+              color: "#f3a3a3"
+              wrapMode: Text.Wrap
+              maximumLineCount: 3
+            }
+          }
+        }
+
+        // ------------------------------------------------------------- machines
+        SectionTitle {
+          visible: root.machines.length > 0
+          text: "MACHINES  ·  " + root.onlineCount + " EN LIGNE SUR " + root.machines.length
+        }
+
+        Flickable {
+          id: machineFlick
+          visible: root.machines.length > 0
+          width: parent.width
+          height: Math.min(machineColumn.implicitHeight, 5 * 52 - 8)
+          contentHeight: machineColumn.implicitHeight
+          clip: true
+          boundsBehavior: Flickable.StopAtBounds
+          interactive: contentHeight > height
+
+          Column {
+            id: machineColumn
+            width: machineFlick.width
+            spacing: 8
+
+            Repeater {
+              model: root.machines
+              delegate: Rectangle {
+                id: tile
+                required property var modelData
+                required property int index
+                readonly property bool online: modelData.Online === true
+                readonly property string ip: root.ipOf(modelData)
+                readonly property string key: "m" + index + ":" + ip
+                width: machineColumn.width
+                height: 44
+                radius: 15
+                color: tileArea.pressed ? Qt.rgba(1, 1, 1, 0.12)
+                     : tileArea.containsMouse ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(1, 1, 1, 0.045)
+                border.width: 1
+                border.color: root.copiedKey === key ? Qt.rgba(0.36, 0.81, 0.6, 0.5) : Qt.rgba(1, 1, 1, 0.08)
+                opacity: online ? 1 : 0.45
+                Behavior on color { ColorAnimation { duration: Style.duration(120) } }
+
+                MouseArea {
+                  id: tileArea
+                  anchors.fill: parent
+                  hoverEnabled: true
+                  cursorShape: tile.ip !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor
+                  onClicked: if (tile.ip !== "") root.copyIp(tile.modelData, tile.key)
+                }
+
+                Label {
+                  id: osGlyph
+                  x: 13
+                  anchors.verticalCenter: parent.verticalCenter
+                  text: Icons.osIcon(tile.modelData.OS)
+                  font.family: Icons.font
+                  font.pixelSize: 17
+                  elide: Text.ElideNone
+                  color: tile.online ? Qt.rgba(1, 1, 1, 0.85) : Qt.rgba(1, 1, 1, 0.5)
+                }
+
+                Column {
+                  anchors.left: osGlyph.right
+                  anchors.leftMargin: 11
+                  anchors.right: actions.left
+                  anchors.rightMargin: 8
+                  anchors.verticalCenter: parent.verticalCenter
+                  spacing: 1
+                  Label {
+                    width: parent.width
+                    text: String(tile.modelData.DisplayName || tile.modelData.HostName || "?")
+                    font.pixelSize: 13
+                    font.weight: Font.Medium
+                  }
+                  Label {
+                    width: parent.width
+                    text: root.copiedKey === tile.key ? "Adresse copiée"
+                        : (tile.ip !== "" ? tile.ip : "") + (tile.online ? "" : "  ·  hors ligne")
+                    font.pixelSize: 11
+                    font.features: ({ "tnum": 1 })
+                    color: root.copiedKey === tile.key ? root.onColor : Qt.rgba(1, 1, 1, 0.5)
+                  }
+                }
+
+                Row {
+                  id: actions
+                  anchors.right: parent.right
+                  anchors.rightMargin: 8
+                  anchors.verticalCenter: parent.verticalCenter
+                  spacing: 4
+                  GlassButton {
+                    visible: !!root.tailscale && root.tailscale.canSendFiles(tile.modelData)
+                    h: 28; iconSize: 14
+                    icon: Icons.send
+                    onClicked: root.tailscale.sendFile(tile.modelData)
+                  }
+                  GlassButton {
+                    h: 28; iconSize: 14
+                    icon: Icons.copy
+                    enabled: tile.ip !== ""
+                    onClicked: root.copyIp(tile.modelData, tile.key)
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

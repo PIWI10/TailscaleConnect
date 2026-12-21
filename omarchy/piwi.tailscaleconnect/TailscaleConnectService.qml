@@ -1,0 +1,112 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+
+// TailscaleConnect (bureau à distance, ~/Projects/tailscaleconnect) : état lu par `tailscaleconnect garde --json`, actions
+// passées en tableaux d'arguments (jamais par un shell). Toutes les 30 s panneau fermé, toutes les
+// 2 s panneau ouvert, demande en attente ou session ouverte, pour qu'une demande apparaisse vite.
+Item {
+  id: root
+
+  property bool watching: false         // panneau ouvert
+  property bool installed: true
+  property bool running: false
+  property int sessions: 0
+  property var devices: []              // appareils autorisés : { nom, controle }
+  property var seen: []                 // appareils vus : { nom, ip, etat, connecte, autorise, reste_s }
+  property string lastError: ""
+  readonly property bool busy: actionProcess.running
+
+  readonly property var pending: {
+    var out = []
+    for (var i = 0; i < seen.length; i++) if (seen[i].etat === "en_attente") out.push(seen[i])
+    return out
+  }
+  readonly property var connected: {
+    var out = []
+    for (var i = 0; i < seen.length; i++) if (seen[i].connecte === true) out.push(seen[i])
+    return out
+  }
+
+  function clean(value, max) {
+    return String(value === undefined || value === null ? "" : value).replace(/[\u0000-\u001f<>&]/g, "").slice(0, max || 64)
+  }
+
+  function parse(text) {
+    var data
+    try { data = JSON.parse(String(text || "")) } catch (e) { data = null }
+    if (!data || typeof data !== "object") { running = false; sessions = 0; seen = []; return }
+    running = data.actif === true
+    var etat = running && data.etat && typeof data.etat === "object" ? data.etat : {}
+    sessions = Math.max(0, Math.min(99, parseInt(etat.sessions) || 0))
+    var d = [], v = []
+    var app = Array.isArray(etat.appareils) ? etat.appareils.slice(0, 32) : []
+    for (var i = 0; i < app.length; i++) d.push({ nom: clean(app[i].nom), controle: app[i].controle !== false })
+    var vus = Array.isArray(etat.vus) ? etat.vus.slice(0, 32) : []
+    for (var j = 0; j < vus.length; j++) {
+      v.push({
+        nom: clean(vus[j].nom), ip: clean(vus[j].ip, 48), etat: clean(vus[j].etat, 16),
+        connecte: vus[j].connecte === true, autorise: vus[j].autorise === true,
+        reste_s: Math.max(0, parseInt(vus[j].reste_s) || 0)
+      })
+    }
+    devices = d
+    seen = v
+  }
+
+  function refresh() {
+    if (stateProcess.running) return
+    stateProcess.running = true
+  }
+
+  function run(args) {
+    if (actionProcess.running) return
+    lastError = ""
+    actionProcess.command = args
+    actionProcess.running = true
+  }
+
+  function start() { run(["systemctl", "--user", "start", "tailscaleconnect"]) }
+  function stop() { run(["systemctl", "--user", "stop", "tailscaleconnect"]) }
+  function cutAll() { run(["tailscaleconnect", "couper"]) }
+  function accept(name) { if (/^[A-Za-z0-9._-]{1,63}$/.test(name)) run(["tailscaleconnect", "accepter", name]) }
+  function refuse(name) { if (/^[A-Za-z0-9._-]{1,63}$/.test(name)) run(["tailscaleconnect", "refuser", name]) }
+
+  Process {
+    id: stateProcess
+    running: false
+    command: ["tailscaleconnect", "garde", "--json"]
+    stdout: StdioCollector { id: stateOut; waitForEnd: true }
+    onExited: function(exitCode) {
+      if (exitCode === 127) { root.installed = false; root.running = false; return }
+      root.installed = true
+      root.parse(stateOut.text)
+    }
+  }
+
+  Process {
+    id: actionProcess
+    running: false
+    command: []
+    stderr: StdioCollector { id: actionErr; waitForEnd: true }
+    onExited: function(exitCode) {
+      if (exitCode !== 0) root.lastError = String(actionErr.text || "").trim().slice(0, 160)
+      // Laisser au service le temps de démarrer ou de s'arrêter avant de relire l'état.
+      refreshSoon.restart()
+    }
+  }
+
+  Timer {
+    id: refreshSoon
+    interval: 1200
+    onTriggered: root.refresh()
+  }
+
+  Timer {
+    interval: (root.watching || root.pending.length > 0 || root.sessions > 0) ? 2000 : 30000
+    running: true
+    repeat: true
+    triggeredOnStart: true
+    onTriggered: root.refresh()
+  }
+}

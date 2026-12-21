@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "id": "piwi.tailscaleconnect",
+  "name": "TailscaleConnect",
+  "version": "1.0.0",
+  "author": "piwi (d'après Omarchy)",
+  "license": "MIT",
+  "description": "Tailscale et le bureau à distance TailscaleConnect dans un popup en verre : tailnet, demandes d'accès, sessions, tout couper, machines.",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "TailscaleConnect",
+    "description": "Toggle Tailscale, switch connections, browse machines, and copy machine IPs or names.",
+    "category": "Network",
+    "allowMultiple": false,
+    "defaultSection": "right",
+    "defaults": {
+      "refreshIntervalSec": 30
+    },
+    "schema": [
+      {
+        "key": "refreshIntervalSec",
+        "type": "integer",
+        "label": "Refresh interval (seconds)",
+        "min": 5,
+        "max": 3600,
+        "step": 5,
+        "defaultValue": 30
+      }
+    ]
+  },
+  "omarchy": {
+    "clonedFrom": "omarchy.tailscale"
+  }
+}

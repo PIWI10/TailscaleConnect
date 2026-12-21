@@ -3,6 +3,14 @@
 #include <arpa/inet.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
+
+/* TailscaleConnect : en banc d'essai seulement, un relais lancé par l'utilisateur imite tailscaled. */
+#ifdef TSCONNECT_BANC_ESSAI
+#define TSCONNECT_UID_RELAIS_OK(uid) ((uid) == 0 || (uid) == (uint32_t)getuid())
+#else
+#define TSCONNECT_UID_RELAIS_OK(uid) ((uid) == 0)
+#endif
 
 static bool is_v6_loopback_words(const uint32_t w[4], const uint32_t lo6[4], const uint32_t lo4m[4]) {
     return memcmp(w, lo6, 16) == 0 || memcmp(w, lo4m, 16) == 0;
@@ -89,13 +97,13 @@ bool tr_tailscale_is_trusted_loopback_proxy(const char *peer_ip, uint16_t peer_p
         if (!tr_proc_net_tcp_find_loopback_uid("/proc/net/tcp", false, peer_port, server_port, &uid)) {
             return false;
         }
-        return uid == 0;
+        return TSCONNECT_UID_RELAIS_OK(uid);
     }
     if (strcmp(peer_ip, "::1") == 0 || strcmp(peer_ip, "::ffff:127.0.0.1") == 0) {
         if (!tr_proc_net_tcp_find_loopback_uid("/proc/net/tcp6", true, peer_port, server_port, &uid)) {
             return false;
         }
-        return uid == 0;
+        return TSCONNECT_UID_RELAIS_OK(uid);
     }
     return false;
 }

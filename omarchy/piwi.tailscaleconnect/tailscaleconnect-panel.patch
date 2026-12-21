@@ -1,0 +1,183 @@
+--- omarchy/Panel.qml
++++ piwi/Panel.qml
+@@ -480,7 +480,31 @@
+   Service {
+     id: tailscale
+     settings: root.settings
+-    peersWanted: root.opened
++    peersWanted: root.opened || root.glassOpen
++  }
++
++  // piwi : bureau à distance TailscaleConnect, intégré au panneau Tailscale.
++  TailscaleConnectService {
++    id: connectSvc
++    watching: root.opened || root.glassOpen
++  }
++
++  // piwi : popup glass (clic gauche sur la pastille). L'ancien panneau d'Omarchy reste accessible par
++  // le bouton d'options du popup ou par l'IPC `advanced`, pour le nœud de sortie, Mullvad et les comptes.
++  property bool glassOpen: false
++  readonly property int glassBarSize: bar && bar.barSize ? bar.barSize : Style.bar.sizeHorizontal
++  readonly property bool glassVertical: bar ? bar.vertical === true : false
++  readonly property var tsService: tailscale   // alias : `tailscale: tailscale` se lierait à lui-même
++  readonly property color glassFg: bar ? bar.foreground : Commons.Color.foreground
++  readonly property bool connectAlert: connectSvc.sessions > 0 || connectSvc.pending.length > 0
++  function toggleGlass() {
++    if (root.opened) root.close()
++    root.glassOpen = !root.glassOpen
++  }
++  QtObject {
++    id: glassOwner
++    function close() { root.glassOpen = false }
++    function closeForPopoutSwitch() { root.glassOpen = false }
+   }
+ 
+   Connections {
+@@ -516,11 +540,12 @@
+ 
+   ShellIpc {
+     target: root.ipcTarget
+-    function open(): void { root.open() }
+-    function close(): void { root.close() }
+-    function show(): void { root.open() }
+-    function hide(): void { root.close() }
+-    function toggle(): void { root.toggle() }
++    function open(): void { if (root.opened) root.close(); root.glassOpen = true }
++    function close(): void { root.glassOpen = false; root.close() }
++    function show(): void { if (root.opened) root.close(); root.glassOpen = true }
++    function hide(): void { root.glassOpen = false; root.close() }
++    function toggle(): void { root.toggleGlass() }
++    function advanced(): void { root.glassOpen = false; root.toggle() }
+     function refresh(): string { tailscale.refresh(false, true); return "ok" }
+     function up(): string { tailscale.loginOrUp(); return "ok" }
+     function down(): string { tailscale.down(); return "ok" }
+@@ -528,28 +553,112 @@
+     function status(): string { return tailscale.statusText }
+   }
+ 
+-  BarIconButton {
++  // piwi : pastille de verre dans la barre (même dessin que piwi.nordvpn-glass). Liseré vert quand
++  // le tailnet est actif, rouge et point rouge quand TailscaleConnect a une session ou une demande en attente.
++  Item {
+     id: button
+     anchors.fill: parent
+-    bar: root.bar
+-    iconComponent: Component {
+-      Item {
+-        TailscaleIcon {
+-          x: (parent.width - width) / 2
+-          y: (parent.height - height) / 2
+-          iconSize: button.iconSize
+-          color: root.barIconColor
+-          badgeColor: root.urgent
+-          crossed: !tailscale.active && !tailscale.needsLogin
+-          warning: tailscale.needsLogin
++    implicitWidth: root.glassVertical ? root.glassBarSize : pill.width + 6
++    implicitHeight: root.glassVertical ? pill.height + 6 : root.glassBarSize
++
++    Rectangle {
++      id: pill
++      anchors.centerIn: parent
++      readonly property real h: Math.max(20, Math.min(30, root.glassBarSize - 8))
++      readonly property bool lit: root.glassOpen || root.opened
++      height: h
++      width: root.glassVertical ? h : contentRow.implicitWidth + 2 * Math.round(h * 0.40)
++      radius: h / 2
++      color: Qt.rgba(root.glassFg.r, root.glassFg.g, root.glassFg.b, pill.lit ? 0.18 : pillHover.hovered ? 0.14 : 0.08)
++      border.width: 1
++      border.color: root.connectAlert ? Qt.rgba(0.9, 0.28, 0.3, pill.lit ? 0.75 : 0.6)
++        : tailscale.active ? Qt.rgba(0.36, 0.81, 0.6, pill.lit ? 0.55 : 0.38)
++        : Qt.rgba(root.glassFg.r, root.glassFg.g, root.glassFg.b, pill.lit ? 0.34 : 0.18)
++      Behavior on color { ColorAnimation { duration: Style.duration(160) } }
++      Behavior on border.color { ColorAnimation { duration: Style.duration(300) } }
++      Behavior on width { NumberAnimation { duration: Style.duration(220); easing.type: Easing.OutQuint } }
++
++      Rectangle {
++        anchors.fill: parent
++        anchors.margins: 1
++        radius: height / 2
++        gradient: Gradient {
++          GradientStop { position: 0.0; color: Qt.rgba(1, 1, 1, 0.10) }
++          GradientStop { position: 0.55; color: Qt.rgba(1, 1, 1, 0.0) }
++        }
++      }
++
++      Row {
++        id: contentRow
++        anchors.centerIn: parent
++        spacing: 6
++
++        Item {
++          width: Math.round(pill.h * 0.56)
++          height: width
++          anchors.verticalCenter: parent.verticalCenter
++          TailscaleIcon {
++            anchors.centerIn: parent
++            iconSize: parent.width
++            color: tailscale.active ? "#5ccf99" : Qt.rgba(root.glassFg.r, root.glassFg.g, root.glassFg.b, 0.55)
++            badgeColor: "#e5484d"
++            crossed: !tailscale.active && !tailscale.needsLogin
++            warning: tailscale.needsLogin
++          }
++        }
++
++        // TailscaleConnect en cours : petit écran rouge + nombre de sessions, ou point rouge pour une demande.
++        Row {
++          visible: !root.glassVertical && root.connectAlert
++          anchors.verticalCenter: parent.verticalCenter
++          spacing: 4
++          Rectangle {
++            width: 7; height: 7; radius: 3.5
++            anchors.verticalCenter: parent.verticalCenter
++            color: "#e5484d"
++            SequentialAnimation on opacity {
++              running: root.connectAlert
++              loops: Animation.Infinite
++              alwaysRunToEnd: true
++              NumberAnimation { to: 0.35; duration: 800; easing.type: Easing.InOutSine }
++              NumberAnimation { to: 1.0; duration: 800; easing.type: Easing.InOutSine }
++            }
++          }
++          Text {
++            visible: connectSvc.sessions > 0
++            anchors.verticalCenter: parent.verticalCenter
++            text: connectSvc.sessions > 0 ? "Session" : ""
++            textFormat: Text.PlainText
++            font.family: "Adwaita Sans"
++            font.pixelSize: Style.font.body
++            font.weight: Font.DemiBold
++            color: "#ff9a9c"
++          }
++        }
++      }
++
++      HoverHandler { id: pillHover; cursorShape: Qt.PointingHandCursor }
++
++      MouseArea {
++        anchors.fill: parent
++        acceptedButtons: Qt.LeftButton | Qt.MiddleButton | Qt.RightButton
++        onClicked: function(mouse) {
++          if (mouse.button === Qt.RightButton) tailscale.toggleTailscale()
++          else if (mouse.button === Qt.MiddleButton) { tailscale.refresh(false, true); connectSvc.refresh() }
++          else root.toggleGlass()
+         }
+       }
+     }
+-    onPressed: function(buttonCode) {
+-      if (buttonCode === Qt.RightButton) tailscale.toggleTailscale()
+-      else if (buttonCode === Qt.MiddleButton) tailscale.refresh(false, true)
+-      else root.toggle()
+-    }
++  }
++
++  GlassPopup {
++    anchorItem: pill
++    bar: root.bar
++    owner: glassOwner
++    open: root.glassOpen
++    tailscale: root.tsService
++    tailscaleconnect: connectSvc
++    onAdvancedRequested: { root.glassOpen = false; root.open() }
+   }
+ 
+   KeyboardPanel {
