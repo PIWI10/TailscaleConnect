@@ -14,7 +14,8 @@ journal fonctionnent de la même façon.
 | Décisions communes (364 vérifications) | oui | oui, avec ASan/UBSan |
 | Vrai serveur HTTP de l'hôte, tailnet inventé | `tests/windows/test_garde.py` | `GardeTests.swift` |
 | Tests d'origine de TailRemote, garde en marche | oui | oui |
-| Fenêtre d'accord, bandeau rouge, capture, clavier, son | **non** | **non** |
+| Fenêtre d'accord et bandeau rouge, affichés et cliqués | `tests/windows/test_fenetres.py` | `GardeTests.swift` |
+| Vraie session : Tailscale, capture, clavier, son | **non** | **non** |
 
 ## Le récupérer
 

@@ -38,7 +38,7 @@ enum GardeFenetres {
         let bouton = NSButton(title: "", target: Cible.partagee, action: #selector(Cible.clic))
         bouton.isBordered = false
         bouton.attributedTitle = NSAttributedString(
-            string: noms.joined(separator: ", ") + " est connecté à ce Mac  ·  cliquer ici pour tout couper",
+            string: noms.joined(separator: ", ") + (noms.count > 1 ? " sont connectés" : " est connecté") + " à ce Mac  ·  cliquer ici pour tout couper",
             attributes: [.foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 12, weight: .semibold)]
         )
         let taille = bouton.intrinsicContentSize

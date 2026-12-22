@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import XCTest
 @testable import TailRemote
@@ -214,5 +215,56 @@ final class GardeTests: XCTestCase {
         await fulfillment(of: [appel], timeout: 1)
         XCTAssertFalse(u.installAvailableForRemote())
         XCTAssertNil(u.availableRelease)
+    }
+}
+
+/// TailscaleConnect : la demande et le bandeau rouge, affichés pour de vrai sur la machine d'essai.
+@MainActor
+final class GardeFenetresTests: XCTestCase {
+    private final class Reponses: @unchecked Sendable { var liste: [Bool?] = [] }
+
+    /// Dessin de la fenêtre, gardé par la CI pour être regardé (TSC_IMAGES).
+    private func garderImage(_ fenetre: NSWindow, _ nom: String) throws {
+        guard let dossier = ProcessInfo.processInfo.environment["TSC_IMAGES"] else { return }
+        let vue = try XCTUnwrap(fenetre.contentView?.superview ?? fenetre.contentView)
+        let image = try XCTUnwrap(vue.bitmapImageRepForCachingDisplay(in: vue.bounds))
+        vue.cacheDisplay(in: vue.bounds, to: image)
+        try FileManager.default.createDirectory(atPath: dossier, withIntermediateDirectories: true)
+        try XCTUnwrap(image.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: dossier + "/" + nom))
+    }
+
+    func testDemande() throws {
+        _ = NSApplication.shared
+        let recu = Reponses()
+        for (bouton, attendu) in [(0, false), (1, true)] {
+            GardeFenetres.demander(nom: "telephone", ip: "100.64.0.9", controle: true) { recu.liste.append($0) }
+            let alerte = try XCTUnwrap(NonModalAlert.activeAlert(tag: "tailscaleconnect-100.64.0.9"))
+            XCTAssertTrue(alerte.window.isVisible)
+            XCTAssertGreaterThanOrEqual(alerte.window.level.rawValue, NSWindow.Level.floating.rawValue)
+            XCTAssertEqual(alerte.buttons.map(\.title), ["Refuser", "Accepter"])
+            XCTAssertEqual(alerte.buttons.map(\.keyEquivalent), ["\r", ""], "Entrée doit refuser")
+            try garderImage(alerte.window, "demande.png")
+            XCTAssertTrue(NonModalAlert.clickButton(tag: "tailscaleconnect-100.64.0.9", index: bouton))
+            XCTAssertEqual(recu.liste.last, .some(.some(attendu)))
+            XCTAssertFalse(alerte.window.isVisible)
+        }
+    }
+
+    func testBandeau() throws {
+        _ = NSApplication.shared
+        func bandeau() -> NSPanel? {
+            NSApp.windows.lazy.compactMap { $0 as? NSPanel }.first {
+                $0.isVisible && ($0.contentView as? NSButton)?.attributedTitle.string.contains("tout couper") == true
+            }
+        }
+        var coupures = 0
+        GardeFenetres.montrer(["telephone", "tablette"]) { coupures += 1 }
+        let panneau = try XCTUnwrap(bandeau())
+        XCTAssertGreaterThanOrEqual(panneau.level.rawValue, NSWindow.Level.statusBar.rawValue)
+        try garderImage(panneau, "bandeau.png")
+        try XCTUnwrap(panneau.contentView as? NSButton).performClick(nil)
+        XCTAssertEqual(coupures, 1)
+        GardeFenetres.montrer([]) {}
+        XCTAssertNil(bandeau())
     }
 }

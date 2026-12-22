@@ -13,7 +13,8 @@ approval on the computer, pinned Tailscale identity, view-only devices, LAN mode
 | Shared decisions (364 checks) | yes | yes, with ASan/UBSan |
 | Real HTTP server of the host, made-up tailnet | `tests/windows/test_garde.py` | `GardeTests.swift` |
 | TailRemote's own tests, guard running | yes | yes |
-| Prompt, red banner, capture, keyboard, sound | **no** | **no** |
+| Prompt and red banner, shown and clicked | `tests/windows/test_fenetres.py` | `GardeTests.swift` |
+| Real session: Tailscale, capture, keyboard, sound | **no** | **no** |
 
 ## Get it
 
