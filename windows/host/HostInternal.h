@@ -2,6 +2,7 @@
 #include "DirectNetwork.h"
 #include "rtc/Session.h"
 #include "Tailnet.h"
+#include "TsGarde.h"
 #include "transfer/Transfer.h"
 #include "updater/Updater.h"
 #include "TailHTTP.h"
@@ -40,6 +41,8 @@ struct HostState {
     uint64_t lastSessionErrorAtMs = 0;
     std::string lastVddInstallError;
     AuthFailures authFailures;
+    Garde garde;                      // TailscaleConnect
+    bool tailnetFictif = false;       // banc d'essai seulement : voir HostTestOptions::tailnet
     Rtc rtc;
     Transfer transfer;
     updater::RemoteManager updaterMgr;
@@ -68,6 +71,7 @@ void writeUpdateStatus(MutJsonVal out, const updater::RemoteSnapshot& s);
 JsonDoc parseBody(const std::string& text);
 std::string peerIP(const Req& req);
 std::string directPeerIP(const Req& req);
+size_t couperTout(HostState& state);   // TailscaleConnect : ferme toutes les sessions et retire les accords
 bool isDirectCookieValid(const Req& req, const std::string& token);
 void registerTailnetAuth(http::Server& server, HostState& state);
 void registerDirectAuth(http::Server& srv, HostState& state);

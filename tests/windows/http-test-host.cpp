@@ -1,17 +1,24 @@
 #include "Host.h"
 #include <windows.h>
 #include <roapi.h>
+#include <fstream>
 #include <iostream>
+#include <iterator>
 #include <thread>
 int wmain(int argc, wchar_t** argv) {
-    if (argc != 3 && argc != 4) return 2;
+    if (argc != 3 && argc != 4 && argc != 6) return 2;
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     RoInitialize(RO_INIT_MULTITHREADED);
     std::atomic_bool quitting = false;
     tv::HostTestOptions options;
     options.webDirOverride = argv[1];
     options.transferDirectory = argv[2];
-    if (argc == 4) options.localKeyPath = argv[3];
+    if (argc >= 4) options.localKeyPath = argv[3];
+    if (argc == 6) {        // TailscaleConnect : tailnet inventé et dossier de garde.json (test_garde.py)
+        std::ifstream f(argv[4], std::ios::binary);
+        options.tailnet.assign(std::istreambuf_iterator<char>(f), {});
+        options.gardeDossier = argv[5];
+    }
     options.listening = [](int port) { std::cout << port << std::endl; };
     std::thread input([&] { std::string line; std::getline(std::cin, line); quitting = true; });
     std::string err;

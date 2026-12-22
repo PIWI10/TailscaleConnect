@@ -245,13 +245,55 @@ DirectAuthResult attemptDirectTokenAuth(std::mutex& mutex, const DirectConfig& d
 }
 } // namespace
 
+// TailscaleConnect : filtre de la garde, après les vérifications de TailRemote et avant toute route.
+static bool gardeRefuse(const Req& r, Res& res, HostState& state, const std::string& ip, bool reseauLocal) {
+    Garde::Appelant qui;
+    qui.ip = ip;
+    qui.reseauLocal = reseauLocal;
+    if (!reseauLocal) {
+        std::lock_guard lock(state.mutex);
+        for (const auto& p : state.net.peers) {
+            if (std::find(p.ips.begin(), p.ips.end(), ip) == p.ips.end()) continue;
+            qui.nom = p.dns;
+            qui.id = p.id;
+            break;
+        }
+    }
+    const auto refus = state.garde.filtrer(qui, r.method, r.path);
+    if (!refus) return false;
+    if (r.path.starts_with("/api/")) {
+        replyError(res, refus->message, refus->statut);
+        return true;
+    }
+    res.status = refus->statut;
+    res.set_header("Cache-Control", "no-store");
+    res.set_content("<!DOCTYPE html><html lang=\"fr\"><head><meta charset=\"utf-8\">"
+                    "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>TailscaleConnect</title></head>"
+                    "<body style=\"background:#121113;color:#e8e6e3;font:16px system-ui,sans-serif;display:grid;place-items:center;"
+                    "height:100vh;margin:0\"><main style=\"max-width:28rem;padding:2rem;text-align:center\">"
+                    "<h1 style=\"font-weight:600;font-size:1.25rem\">TailscaleConnect</h1><p>" + refus->message +
+                    "</p></main></body></html>", "text/html; charset=utf-8");
+    return true;
+}
+
+size_t couperTout(HostState& state) {
+    std::vector<std::shared_ptr<Session>> fermees;
+    {
+        std::lock_guard lock(state.mutex);
+        for (auto& [cle, active] : state.sessions) fermees.push_back(std::move(active.session));
+        state.sessions.clear();
+    }
+    state.garde.couper(static_cast<int>(fermees.size()));
+    return fermees.size();      // les sessions se ferment ici, hors du verrou
+}
+
 void registerTailnetAuth(http::Server& server, HostState& state) {
     server.set_pre_routing_handler([&state](const Req& r, Res& res) {
         bool hostLocal = state.local(r);
         auto host = r.get_header_value("Host");
         bool allowed = hostLocal;
-        if (!allowed && !state.test && !r.has_header("Tailscale-Funnel-Request")) {
-            if (isLoopbackPeerSystemTailscaled(r.remote_port, state.port)) {
+        if (!allowed && (!state.test || state.tailnetFictif) && !r.has_header("Tailscale-Funnel-Request")) {
+            if (state.tailnetFictif || isLoopbackPeerSystemTailscaled(r.remote_port, state.port)) {
                 std::lock_guard lock(state.mutex);
                 if (host == state.net.authority && !host.empty()) {
                     auto ip = peerIP(r);
@@ -274,6 +316,9 @@ void registerTailnetAuth(http::Server& server, HostState& state) {
         if (!checkBodyLimit(r, res)) {
             return http::Server::HandlerResponse::Handled;
         }
+        if (!hostLocal && gardeRefuse(r, res, state, peerIP(r), false)) {
+            return http::Server::HandlerResponse::Handled;
+        }
         return http::Server::HandlerResponse::Unhandled;
     });
 }
@@ -283,6 +328,11 @@ void registerDirectAuth(http::Server& srv, HostState& state) {
     auto& directCfg = state.directCfg;
     auto& authFailures = state.authFailures;
     srv.set_pre_routing_handler([&](const Req& r, Res& res) {
+        /* TailscaleConnect : avant le jeton, avant tout. */
+        if (!state.garde.reseauLocal()) {
+            replyError(res, "L'accès par le réseau local est désactivé sur ce PC.", 403);
+            return http::Server::HandlerResponse::Handled;
+        }
         DirectConfig cfgCopy;
         {
             std::lock_guard lock(mutex);
@@ -340,6 +390,7 @@ void registerDirectAuth(http::Server& srv, HostState& state) {
                     res.set_header("Cache-Control", "no-store");
                     res.set_header("Set-Cookie", makeDirectCookie(matchedToken, isHTTPS));
                     res.set_header("Referrer-Policy", "no-referrer");
+                    if (gardeRefuse(r, res, state, peer, true)) return http::Server::HandlerResponse::Handled;
                     return http::Server::HandlerResponse::Unhandled;
                 }
                 std::string safeLoc = "/";
@@ -416,6 +467,8 @@ void registerDirectAuth(http::Server& srv, HostState& state) {
                 }
             }
         }
+        /* Sans jeton valable, seule la page qui le demande est servie : rien de privé. */
+        if (cookieAuth && gardeRefuse(r, res, state, peer, true)) return http::Server::HandlerResponse::Handled;
         return http::Server::HandlerResponse::Unhandled;
     });
 

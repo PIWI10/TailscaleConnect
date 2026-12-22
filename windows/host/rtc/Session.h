@@ -6,6 +6,7 @@
 #include <tailrtc.h>
 #include <atomic>
 #include <chrono>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -66,6 +67,8 @@ public:
     bool expired() const;
     void displayChanged();
     void sendMessage(const std::string& text);
+    // TailscaleConnect : clavier, souris et Ctrl+Alt+Suppr ignorés tant que `interdit` répond vrai. Avant answer().
+    void interdireSaisie(std::function<bool()> interdit) { saisieInterdite_ = std::move(interdit); }
 
 private:
     friend struct SessionBitrateTestAccess;
@@ -113,5 +116,6 @@ private:
     mutable std::mutex livenessMutex_;
     mutable ActiveStreamLivenessState liveness_;
     std::string displayId_;
+    std::function<bool()> saisieInterdite_;
 };
 } // namespace tv

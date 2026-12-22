@@ -12,6 +12,7 @@ on:
       - 'scripts/minify-web.py'
       - 'scripts/minify_web_assets.py'
       - 'tests/windows/**'
+      - 'linux/src/tr_json.*'
       - '.github/workflows/build-windows.yml'
   pull_request:
     branches:
@@ -24,6 +25,7 @@ on:
       - 'scripts/minify-web.py'
       - 'scripts/minify_web_assets.py'
       - 'tests/windows/**'
+      - 'linux/src/tr_json.*'
       - '.github/workflows/build-windows.yml'
   workflow_dispatch:
 
@@ -110,6 +112,8 @@ jobs:
           }
           python tests/windows/test_http_contract.py --host "$httpHost"
           if ($LASTEXITCODE -ne 0) { throw 'Windows HTTP contract tests failed' }
+          python tests/windows/test_garde.py --host "$httpHost"      # TailscaleConnect
+          if ($LASTEXITCODE -ne 0) { throw 'Garde TailscaleConnect : echec' }
 
       - name: Package unsigned Windows x64 release artifacts
         shell: pwsh

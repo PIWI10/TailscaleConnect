@@ -109,6 +109,7 @@ set(TR_LINUX_SOURCES
   src/host/tr_host_http.c
   src/host/tr_tailscale_proxy_peer.c
   src/host/tsconnect_garde.c
+  ${TR_SHARED_DIR}/tsconnect/tsc_garde.c
   src/host/tsconnect_bordure.c
   src/host/tsconnect_texte.c
   src/host/tsconnect_saisie.c
@@ -179,6 +180,7 @@ target_include_directories(tailremote PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/include"
   "${CMAKE_CURRENT_SOURCE_DIR}/src"
   "${TR_SHARED_DIR}"
+  "${TR_SHARED_DIR}/tsconnect"
   "${CMAKE_CURRENT_BINARY_DIR}"
 )
 if(NOT DEFINED TAILREMOTE_VERSION)
@@ -433,6 +435,13 @@ if(BUILD_TESTING)
   target_compile_options(test_tsconnect_disposition PRIVATE -Wall -Wextra -Werror)
   target_link_libraries(test_tsconnect_disposition PRIVATE dl)
   add_test(NAME test_tsconnect_disposition COMMAND test_tsconnect_disposition)
+
+  # Décisions de la garde, communes aux trois systèmes ; le même test tourne dans la CI Windows et macOS.
+  add_executable(test_tsc_garde "${TR_SHARED_DIR}/tsconnect/test_tsc_garde.c" "${TR_SHARED_DIR}/tsconnect/tsc_garde.c" src/tr_json.c)
+  target_include_directories(test_tsc_garde PRIVATE "${TR_SHARED_DIR}/tsconnect" "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  target_compile_options(test_tsc_garde PRIVATE -Wall -Wextra -Werror)
+  target_link_libraries(test_tsc_garde PRIVATE m)
+  add_test(NAME test_tsc_garde COMMAND test_tsc_garde)
 
   add_executable(test_tsconnect_lien
     tests/test_tsconnect_lien.c

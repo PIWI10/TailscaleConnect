@@ -131,6 +131,10 @@ add_library(host STATIC
   host/HostSessionRoutes.cpp
   host/TailHTTP.cpp
   host/Tailnet.cpp
+  host/TsGarde.cpp
+  host/TsGardeFenetres.cpp
+  ../shared/tsconnect/tsc_garde.c
+  ../linux/src/tr_json.c
   host/SettingsStore.cpp
   host/HttpClient.cpp
   host/Preferences.cpp
@@ -151,6 +155,9 @@ add_library(host STATIC
   host/VirtualDisplay.cpp
   host/VirtualDisplayPackage.cpp
 )
+set_target_properties(host PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+target_include_directories(host PRIVATE ../shared/tsconnect ../linux/src)
+target_compile_definitions(host PRIVATE _CRT_SECURE_NO_WARNINGS)
 target_link_libraries(host PUBLIC rtc winhttp wtsapi32 wintrust version setupapi cfgmgr32 newdev windowscodecs powrprof)
 
 add_executable(TailRemote WIN32
@@ -242,6 +249,13 @@ if(TAILREMOTE_BUILD_TESTS)
   set_target_properties(test_miniqr PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
   add_test(NAME test_miniqr COMMAND test_miniqr)
 
+  # TailscaleConnect : les mêmes vérifications que sous Linux et macOS.
+  add_executable(test_tsc_garde ../shared/tsconnect/test_tsc_garde.c ../shared/tsconnect/tsc_garde.c ../linux/src/tr_json.c)
+  set_target_properties(test_tsc_garde PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+  target_include_directories(test_tsc_garde PRIVATE ../shared/tsconnect ../linux/src)
+  target_compile_definitions(test_tsc_garde PRIVATE _CRT_SECURE_NO_WARNINGS)
+  add_test(NAME test_tsc_garde COMMAND test_tsc_garde)
+
   add_executable(test_tailopus tests/test_tailopus.cpp ../shared/TailOpus.c)
   set_target_properties(test_tailopus PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
   add_test(NAME test_tailopus COMMAND test_tailopus)
@@ -296,7 +310,7 @@ if(TAILREMOTE_BUILD_TESTS)
   add_test(NAME test_privileged_boundaries COMMAND test_privileged_boundaries)
 
   if(MSVC)
-    foreach(_tv_test test_json test_i18n test_capture_fit test_software_fallback test_software_pipeline test_encoder_async test_transfer_path test_miniqr test_tailopus test_lzma_bcj test_wake_on_lan test_direct_network test_input test_virtual_display_mode test_tailnet_serve test_browser_select test_setup_error test_session_bitrate test_transfer_download test_privileged_boundaries)
+    foreach(_tv_test test_tsc_garde test_json test_i18n test_capture_fit test_software_fallback test_software_pipeline test_encoder_async test_transfer_path test_miniqr test_tailopus test_lzma_bcj test_wake_on_lan test_direct_network test_input test_virtual_display_mode test_tailnet_serve test_browser_select test_setup_error test_session_bitrate test_transfer_download test_privileged_boundaries)
       target_compile_options(${_tv_test} PRIVATE /utf-8)
     endforeach()
   endif()

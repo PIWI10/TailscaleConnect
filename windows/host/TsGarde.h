@@ -1,0 +1,63 @@
+#pragma once
+// TailscaleConnect : la garde sous Windows. Les décisions sont dans shared/tsconnect/tsc_garde.c, les mêmes que sous
+// Linux et macOS. Ici : fichiers, attente de l'accord, fenêtres.
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace tv {
+
+struct GardeRefus {
+    int statut = 403;
+    std::string message;
+};
+
+class Garde {
+public:
+    struct Appelant {
+        std::string ip;
+        std::string nom;          // nom MagicDNS, vide si inconnu
+        std::string id;           // StableID Tailscale, vide si inconnu
+        bool reseauLocal = false;
+    };
+    // Réponse de l'utilisateur : vrai, faux, ou rien (fenêtre fermée ou jamais vue).
+    using Repondre = std::function<void(std::optional<bool>)>;
+    // Affiche la demande et rappelle Repondre quand il y a une réponse ; ne doit pas bloquer.
+    using Demander = std::function<void(const std::string& nom, const std::string& ip, bool controle, Repondre)>;
+    // Appareils en session (vide : plus personne). Appelé à chaque changement.
+    using Montrer = std::function<void(const std::vector<std::string>& noms)>;
+
+    Garde();
+    ~Garde();
+    Garde(const Garde&) = delete;
+    Garde& operator=(const Garde&) = delete;
+
+    // dossier : garde.json, empreintes.json et journal.jsonl. Avant cet appel, la garde refuse tout le monde.
+    void demarrer(const std::wstring& dossier, Demander demander, Montrer montrer);
+    // Rend la main à toutes les requêtes en attente (refusées) et ferme les fenêtres.
+    void arreter();
+
+    // Rien : laisser passer. Sinon répondre ce refus. Peut attendre l'accord près d'une minute : ne tenir aucun verrou.
+    std::optional<GardeRefus> filtrer(const Appelant& qui, const std::string& methode, const std::string& chemin);
+
+    bool reseauLocal();
+    bool regarderSeulement(const std::string& ip);
+
+    std::string etat();
+    int decider(const std::string& nom, bool accepter);
+    void couper(int sessionsFermees);
+    void tour(const std::vector<std::string>& ips);
+
+private:
+    struct Impl;
+    std::shared_ptr<Impl> impl_;
+};
+
+// Fenêtres réelles (TsGardeFenetres.cpp). `couper` est appelé quand on clique sur le bandeau rouge.
+Garde::Demander fenetreDemande();
+Garde::Montrer bandeauSession(std::function<void()> couper);
+void fermerBandeauSession();
+
+} // namespace tv

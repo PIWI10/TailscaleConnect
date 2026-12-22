@@ -105,6 +105,17 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
             TailnetResult r;
             if (test) {
                 r.net.ip = "127.0.0.1";
+                if (state.tailnetFictif) {
+                    r.net.authority = "atelier.exemple.ts.net:7443";
+                    auto doc = JsonDoc::parse(options->tailnet);
+                    doc.root().forEachArray([&](JsonVal n) {
+                        TailnetPeer p;
+                        p.dns = n.str("dns");
+                        p.id = n.str("id");
+                        p.ips.push_back(n.str("ip"));
+                        r.net.peers.push_back(std::move(p));
+                    });
+                }
                 return r;
             }
             r = readTailnet();
@@ -160,6 +171,17 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
                !state.localKey.empty() &&
                constantTimeEqual(r.get_header_value(settings::kLocalKeyHeader), state.localKey);
     };
+    state.tailnetFictif = options && !options->tailnet.empty();
+    if (options) {
+        state.garde.demarrer(options->gardeDossier, nullptr, nullptr);
+    } else if (!test) {
+        state.garde.demarrer(fs::parentPath(settings::defaultLocalKeyPath()), fenetreDemande(),
+                             bandeauSession([&state] { couperTout(state); }));
+    }
+    struct FinDeGarde {
+        Garde& garde;
+        ~FinDeGarde() { garde.arreter(); fermerBandeauSession(); }
+    } finDeGarde{state.garde};
     registerTailnetAuth(server, state);
     updaterMgr.setOnStateChanged([&](const updater::RemoteSnapshot& snap) {
         if (quitting) return;
@@ -452,6 +474,29 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
         }
         // Release revoked Direct sessions after both locks.
     });
+    // TailscaleConnect : réservé au PC (clé locale). La garde refuse ces chemins à tout appareil distant.
+    server.Get("/api/tailscaleconnect/etat", [&](const Req& r, Res& res){
+        if (!state.local(r)) return replyError(res, "Réservé à ce PC.", 403);
+        res.set_content(state.garde.etat(), "application/json");
+    });
+    server.Post("/api/tailscaleconnect/couper", [&](const Req& r, Res& res){
+        if (!state.local(r)) return replyError(res, "Réservé à ce PC.", 403);
+        auto doc = MutJsonDoc::object();
+        doc.root().set("sessions_fermees", static_cast<uint64_t>(couperTout(state)));
+        reply(res, doc);
+    });
+    server.Post("/api/tailscaleconnect/decision", [&](const Req& r, Res& res){
+        if (!state.local(r)) return replyError(res, "Réservé à ce PC.", 403);
+        auto corps = parseBody(r.body);
+        const std::string decision = corps ? corps.root().str("decision") : std::string{};
+        int n = 0;
+        if (decision == "accepter" || decision == "refuser") {
+            n = state.garde.decider(corps.root().str("appareil"), decision == "accepter");
+        }
+        auto doc = MutJsonDoc::object();
+        doc.root().set("appareils_modifies", static_cast<uint64_t>(n));
+        reply(res, doc);
+    });
     if (state.port == 0) state.port = server.bind_to_any_port("127.0.0.1");
     else if (!server.bind_to_port("127.0.0.1", state.port)) state.port = -1;
     if (state.port <= 0) {
@@ -476,10 +521,13 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
             bool hasSessions = false;
             if (++ticks % 5 == 0) {
                 std::vector<std::shared_ptr<Session>> expired;
+                std::vector<std::string> enSession;      // TailscaleConnect
                 {
                     std::lock_guard lock(mutex);
                     for (const auto& [k, active] : sessions) {
-                        recordSessionDiagLocked(state, active.session->diagnostics());
+                        const auto diag = active.session->diagnostics();
+                        recordSessionDiagLocked(state, diag);
+                        if (diag.connectionState == "connected") enSession.push_back(active.owner.empty() ? "127.0.0.1" : active.owner);
                     }
                     for (auto it = sessions.begin(); it != sessions.end(); ) {
                         if (it->second.session->expired()) {
@@ -499,6 +547,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
                         }
                     }
                 }
+                state.garde.tour(enSession);
                 // Release expired sessions outside `mutex`.
             } else {
                 std::lock_guard lock(mutex);
@@ -546,7 +595,10 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
                     {
                         std::lock_guard lock(mutex);
                         targets.reserve(sessions.size());
-                        for (const auto& [k, active] : sessions) targets.push_back(active.session);
+                        // TailscaleConnect : l'événement contient le texte copié. Jamais vers un appareil qui ne fait que regarder.
+                        for (const auto& [k, active] : sessions) {
+                            if (active.owner.empty() || !state.garde.regarderSeulement(active.owner)) targets.push_back(active.session);
+                        }
                     }
                     for (const auto& s : targets) s->sendMessage(*event);
                 }
@@ -560,6 +612,7 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
             if ((online && ticks % 100 == 0) || (!online && ticks % 40 == 0)) refresh();
         }
         if (powerActive) SetThreadExecutionState(ES_CONTINUOUS);
+        state.garde.arreter();        // rend la main aux requêtes qui attendent un accord
         server.stop();
     });
     if (options && options->listening) options->listening(state.port);

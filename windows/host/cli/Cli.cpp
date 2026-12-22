@@ -87,7 +87,9 @@ void printHelp() {
         "  tailremote stop                    Stop the running TailRemote host\n"
         "  tailremote status                  Show host status, URL, displays, and online peers\n"
         "  tailremote url                     Print this device's HTTPS remote desktop URL\n"
-        "  tailremote update                  Check for updates and install if available\n"
+        "  tailremote garde [--json]          TailscaleConnect : appareils autorisés, demandes, sessions\n"
+        "  tailremote accepter|refuser <nom>  TailscaleConnect : répondre à une demande d'accès\n"
+        "  tailremote couper                  TailscaleConnect : fermer toutes les sessions\n"
         "  tailremote direct on [--port N]    Enable Direct Network (LAN / VPN) listener\n"
         "  tailremote direct off              Disable Direct Network listener\n"
         "  tailremote direct rotate-token     Generate a new Direct Network passcode\n"
@@ -170,6 +172,48 @@ int runUpdate() {
     }
     std::fprintf(stdout, "Updating %s -> %s...\n", current.c_str(), latest.c_str());
     std::fflush(stdout);
+    return 0;
+}
+
+// TailscaleConnect : appareils autorisés, demandes en cours, coupure.
+int runGarde(const std::vector<std::string>& args) {
+    const std::string& cmd = args[1];
+    if (cmd == "garde") {
+        auto r = localApi(L"GET", L"/api/tailscaleconnect/etat");
+        auto doc = JsonDoc::parse(r.body);
+        if (r.status != 200 || !doc.isObject()) return fail("TailscaleConnect ne tourne pas.");
+        if (args.size() > 2 && args[2] == "--json") {
+            std::fprintf(stdout, "%s\n", r.body.c_str());
+            return 0;
+        }
+        auto root = doc.root();
+        std::fprintf(stdout, "Accord sur le PC : %s\nRéseau local : %s\nSessions en cours : %d\nAppareils autorisés :\n",
+                     root.boolean("accord_sur_le_pc", true) ? "oui" : "non", root.boolean("reseau_local", false) ? "autorisé" : "fermé",
+                     static_cast<int>(root.i64("sessions", 0)));
+        root["appareils"].forEachArray([](JsonVal a) {
+            std::fprintf(stdout, "  - %s%s\n", a.str("nom").c_str(), a.boolean("controle", false) ? "" : " (regarder seulement)");
+        });
+        std::fputs("Appareils vus :\n", stdout);
+        root["vus"].forEachArray([](JsonVal a) {
+            std::fprintf(stdout, "  - %s (%s) : %s%s%s\n", a.str("nom").c_str(), a.str("ip").c_str(), a.str("etat").c_str(),
+                         a.boolean("autorise", false) ? "" : ", pas sur la liste", a.boolean("connecte", false) ? ", connecté" : "");
+        });
+        return 0;
+    }
+    if (cmd == "couper") {
+        auto r = localApi(L"POST", L"/api/tailscaleconnect/couper", "{}");
+        if (r.status != 200) return fail("TailscaleConnect ne tourne pas.");
+        std::fputs("Tout est coupé, les accords en cours sont retirés.\n", stdout);
+        return 0;
+    }
+    if (args.size() < 3) return fail("Usage : tailremote accepter|refuser <nom-de-l-appareil>");
+    auto corps = MutJsonDoc::object();
+    corps.root().set("appareil", args[2]).set("decision", cmd);
+    auto r = localApi(L"POST", L"/api/tailscaleconnect/decision", corps.dump());
+    if (r.status != 200) return fail("TailscaleConnect ne tourne pas.");
+    auto doc = JsonDoc::parse(r.body);
+    if (!doc.isObject() || doc.root().i64("appareils_modifies", 0) == 0) return fail("Aucune demande en cours pour cet appareil.");
+    std::fputs(cmd == "accepter" ? "Accès accordé.\n" : "Accès refusé.\n", stdout);
     return 0;
 }
 
@@ -434,6 +478,7 @@ bool isCliCommand(const std::vector<std::string>& args) {
     if (args.size() < 2) return false;
     const auto& cmd = args[1];
     return cmd == "start" || cmd == "stop" || cmd == "url" || cmd == "status" ||
+           cmd == "garde" || cmd == "accepter" || cmd == "refuser" || cmd == "couper" ||   // TailscaleConnect
            cmd == "update" || cmd == "direct" || cmd == "display" || cmd == "wake" ||
            cmd == "help" || cmd == "--help" || cmd == "-h";
 }
@@ -455,6 +500,7 @@ int runCli(const std::vector<std::string>& args, bool attachConsole) {
     if (cmd == "url") return runUrl();
     if (cmd == "status") return cli::runStatus();
     if (cmd == "update") return runUpdate();
+    if (cmd == "garde" || cmd == "accepter" || cmd == "refuser" || cmd == "couper") return runGarde(args);
     if (cmd == "direct") return runDirect(args);
     if (cmd == "display") return runDisplay(args);
     if (cmd == "wake") return runWake(args);

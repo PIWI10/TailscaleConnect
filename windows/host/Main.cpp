@@ -365,7 +365,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
         if (hostSingle) CloseHandle(hostSingle);
         return 0;
     }
-    tv::ensureDefaultLaunchAtLogin();
+    // TailscaleConnect : pas de lancement au démarrage d'office ; la case du panneau reste disponible.
 
     taskbarCreatedMsg = RegisterWindowMessageW(L"TaskbarCreated");
     WNDCLASSW wc{};
