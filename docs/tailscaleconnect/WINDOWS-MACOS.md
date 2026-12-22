@@ -1,7 +1,8 @@
 # Windows and macOS hosts
 
-> **State: built and tested by CI, never run on a real PC or Mac, not signed.** Do not rely on them to protect a computer
-> until you have checked them yourself. If you try one, an issue saying what worked is very welcome.
+> **macOS: runs on a real Mac** (Apple Silicon, macOS 27, 2026-12-22). **Windows: built and tested by CI, never run on a
+> real PC.** Neither is signed. Do not rely on the Windows host to protect a computer until you have checked it yourself. If
+> you try one, an issue saying what worked is very welcome.
 
 The Linux, Windows and macOS hosts take their decisions in the same C file, `shared/tsconnect/tsc_garde.c`. Allow-list,
 approval on the computer, pinned Tailscale identity, view-only devices, LAN mode closed and journal work the same way.
@@ -14,7 +15,19 @@ approval on the computer, pinned Tailscale identity, view-only devices, LAN mode
 | Real HTTP server of the host, made-up tailnet | `tests/windows/test_garde.py` | `GardeTests.swift` |
 | TailRemote's own tests, guard running | yes | yes |
 | Prompt and red banner | visible on screen and clicked (`tests/windows/test_fenetres.py`) | opened and answered by code (`GardeTests.swift`) |
-| Real session: Tailscale, capture, keyboard, sound | **no** | **no** |
+| Real session: Tailscale, capture, keyboard, sound | **no** | not by CI, see below |
+
+## What was checked on a real Mac
+
+A Mac mini with no monitor, reached from Linux over Tailscale:
+
+- picture at 1920×1080, 40 to 55 frames per second, direct connection; mouse and French keyboard; remote unlock; virtual
+  display with nothing plugged in; red banner; clean cut-off;
+- a device missing from the list is refused everywhere (page, scripts, API), and the app's own port cannot be reached from
+  the network;
+- for the approved device too, settings, LAN mode, peers, updates and guard commands are refused, even with a forged header.
+
+Not checked on it: sound, view-only during a real session, and answering the approval window by hand.
 
 ## Get it
 
@@ -54,6 +67,8 @@ red banner names the device; clicking it closes everything. In a terminal:
 
 - The window and the banner are in French only.
 - No bar widget, QR code or list of your other computers, and no built-in HTTPS for Headscale: Tailscale is needed.
+- Updating an unsigned Mac app can make macOS ask again for Screen Recording and Accessibility. Do it in front of the Mac,
+  not remotely: without them there is no picture to click on.
 - A locked computer cannot show the request, so nobody new gets in. A device approved less than `duree_accord_min` ago
   still does.
 - TailRemote's updater is turned off: it would install the original, which has no guard. Update by hand.

@@ -10,6 +10,7 @@ import { installMobileUI } from './mobile-ui.js';
 import { installPanels } from './panels.js';
 import { $, initOverlay } from './overlay.js';
 import { codecName, initSession } from './session.js';
+import { creerReprise } from './tsconnect-ecran.js';
 
 function measureViewerHz() {
   return new Promise((resolve) => {
@@ -512,6 +513,7 @@ function startViewer() {
       }
     },
     onDisplayChange: createDisplayConfigHandler,
+    onDisplayGone: creerReprise(() => load()),
     getInput: () => input,
     getTransfer: () => transfer,
   });

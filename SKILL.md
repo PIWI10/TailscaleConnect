@@ -24,7 +24,7 @@ devices and a glass bar widget. The viewer is any browser on a device of the sam
 
 ## Windows and macOS
 
-Hosts with the same guard exist but are unsigned and have never been run on a real PC or Mac: read
+Hosts with the same guard exist but are unsigned; the Windows one has never been run on a real PC: read
 `docs/tailscaleconnect/WINDOWS-MACOS.md`, and tell the user before installing one. The command there is `tailremote`
 (`garde`, `accepter`, `refuser`, `couper`). Never install TailRemote's own releases over them: they have no guard.
 

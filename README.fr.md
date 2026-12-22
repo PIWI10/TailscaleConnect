@@ -56,7 +56,7 @@ vérification ici.**
 | **Sans cloud d'éditeur ni abonnement** | **Oui** (AGPL-3.0, tailnet seulement, aucun appel à tailremote.com) | **Yes** (AGPL-3.0, Tailscale / LAN) | No (paid / popups) | Self-host or relay | Account / Warp paid | **Yes** (LAN / VPN) |
 | **HEVC matériel jusqu'à 120 i/s** | **Oui** (moteur de TailRemote ; 60 i/s en 2560×1600 mesurées ici, 120 non testé) | **Yes** | No (office FPS) | Partial | **Yes** | **Yes** |
 | **Écran virtuel + Match screen** | écrans sans affichage de Hyprland (ceux de TailRemote, Hyprland seulement) | **Yes** (native / 1-click VDD) | Limited / paid | Manual setup | Paid (Warp) | Manual setup |
-| **Déverrouillage à distance (Lock / UAC)** | Pas sous Linux ; l'assistant de TailRemote est toujours là sous Windows et macOS (pas essayé ici) | **Yes** (native helper) | **Yes** | **Yes** | Limited | **Yes** |
+| **Déverrouillage à distance (Lock / UAC)** | Pas sous Linux ; l'assistant de TailRemote marche sous macOS (vérifié), pas essayé sous Windows | **Yes** (native helper) | **Yes** | **Yes** | Limited | **Yes** |
 | **CLI pour agents + `SKILL.md`** | **Oui** (celle de TailRemote, plus `garde` / `accepter` / `refuser` / `couper` / `lien` / `appareils`) | **Yes** | No | No | No | No |
 | **Dépannage ponctuel d'un proche** | Non (le visiteur doit être sur ton tailnet et sur la liste) | No (needs Tailscale or LAN/VPN) | **Yes** | **Yes** | Account | No (LAN / VPN) |
 | **Hôte Linux** | **Oui** (Omarchy / Hyprland ; sway vérifié) | **Yes** (Omarchy · Arch / Hyprland) | **Yes** | **Yes** | Client only | **Yes** |
@@ -288,9 +288,9 @@ affichage : liste des écrans, flux à 30 images/s, texte du clavier, les 28 vé
 de bordure rouge (notifications seulement) ni d'écrans virtuels. GNOME et KDE sont prévus dans
 [`ROADMAP.md`](ROADMAP.md).
 
-**Les hôtes Windows et macOS existent avec la même garde, mais personne ne les a encore lancés sur un vrai PC ou un vrai
-Mac** : ils sont compilés et testés par la CI seulement, non signés, et disponibles comme fichiers de CI, pas comme
-versions publiées. À lire d'abord : [Hôtes Windows et macOS](docs/tailscaleconnect/WINDOWS-MACOS.fr.md).
+**Les hôtes Windows et macOS existent avec la même garde.** L'hôte macOS a été vérifié sur un vrai Mac ; l'hôte Windows n'a
+été que compilé et testé par la CI. Aucun n'est signé : ce sont des fichiers de CI, pas des versions publiées. À lire
+d'abord : [Hôtes Windows et macOS](docs/tailscaleconnect/WINDOWS-MACOS.fr.md).
 
 - Quand le bureau masque les notifications (vidéo ou jeu en plein écran, ne pas déranger), la demande d'accès ne
   s'affiche pas : elle reste ouverte 50 s dans le widget et pour `tailscaleconnect accepter`.

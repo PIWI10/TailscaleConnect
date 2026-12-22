@@ -134,6 +134,7 @@ export function initSession({
   getInput,
   getTransfer,
   overlay,
+  onDisplayGone,
 }) {
   const ov = () => overlay || getOverlay();
   const video = $('screen');
@@ -640,6 +641,10 @@ export function initSession({
         ov()?.showConnection(t('conn.reverseControl', { name: host.name }), true);
         $('reconnect').hidden = $('addVirtualButton').hidden = true;
         $('switchDirection').hidden = $('keepDirection').hidden = false;
+      } else if (onDisplayGone?.(error)) {
+        // TailscaleConnect : écran débranché, la page relit la liste (tsconnect-ecran.js).
+        suppressAutoReconnect = true;
+        clearAutoReconnect(true);
       } else if (error.status && error.status >= 400 && error.status < 500) {
         suppressAutoReconnect = true;
         clearAutoReconnect(true);

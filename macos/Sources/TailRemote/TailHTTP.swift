@@ -166,6 +166,7 @@ actor TailHTTPServer {
     private var connections: [UUID: NWConnection] = [:]
     private var transfers: [UUID: Task<Void, Never>] = [:]
     private(set) var listeningPort: UInt16?
+    private var auPret: (@Sendable () throws -> Void)?      // TailscaleConnect
 
     init(host: String, port: UInt16, reuse: Bool = false, timeout: TimeInterval = 300, pacer: HTTPTransferPacer = .shared) {
         self.host = host; self.port = port; self.reuse = reuse; self.timeout = timeout; self.pacer = pacer
@@ -174,7 +175,9 @@ actor TailHTTPServer {
         if let startup { return try startup.get() }
         try await withCheckedThrowingContinuation { waiters.append($0) }
     }
-    func run(handler: @escaping Handler) async throws {
+    /// `auPret` (TailscaleConnect) : fait une fois le port obtenu, avant d'annoncer le serveur prêt. Une erreur l'arrête.
+    func run(auPret: (@Sendable () throws -> Void)? = nil, handler: @escaping Handler) async throws {
+        self.auPret = auPret
         do {
             let parameters = NWParameters.tcp
             parameters.requiredLocalEndpoint = .hostPort(host: NWEndpoint.Host(host), port: NWEndpoint.Port(rawValue: port)!)
@@ -205,6 +208,13 @@ actor TailHTTPServer {
     private func changed(_ state: NWListener.State) {
         switch state {
         case .ready:
+            do { try auPret?() } catch {
+                finishStartup(.failure(error))
+                listener?.cancel()
+                running?.resume(throwing: error); running = nil
+                return
+            }
+            auPret = nil
             listeningPort = listener?.port?.rawValue
             finishStartup(.success(()))
         case .waiting(let error):

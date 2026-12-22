@@ -93,7 +93,7 @@ here.**
 | **No vendor cloud & no paywall** | **Yes** (AGPL-3.0, tailnet only, no call to tailremote.com) | **Yes** (AGPL-3.0, Tailscale / LAN) | No (paid / popups) | Self-host or relay | Account / Warp paid | **Yes** (LAN / VPN) |
 | **Hardware HEVC up to 120fps** | **Yes** (TailRemote's engine; 60 fps at 2560×1600 measured here, 120 fps not tested) | **Yes** | No (office FPS) | Partial | **Yes** | **Yes** |
 | **Virtual display + Match screen** | Hyprland headless displays (TailRemote's, Hyprland only) | **Yes** (native / 1-click VDD) | Limited / paid | Manual setup | Paid (Warp) | Manual setup |
-| **Remote unlock (Lock / UAC)** | Not on Linux; TailRemote's helper is still there on Windows and macOS (not tried here) | **Yes** (native helper) | **Yes** | **Yes** | Limited | **Yes** |
+| **Remote unlock (Lock / UAC)** | Not on Linux; TailRemote's helper works on macOS (checked), not tried on Windows | **Yes** (native helper) | **Yes** | **Yes** | Limited | **Yes** |
 | **Agent-ready CLI + `SKILL.md`** | **Yes** (TailRemote's, plus `garde` / `accepter` / `refuser` / `couper` / `lien` / `appareils`) | **Yes** | No | No | No | No |
 | **Ad-hoc support for non-tech users** | No (the viewer must be on your tailnet and on the allow-list) | No (needs Tailscale or LAN/VPN) | **Yes** | **Yes** | Account | No (LAN / VPN) |
 | **Linux host** | **Yes** (Omarchy / Hyprland; sway checked) | **Yes** (Omarchy · Arch / Hyprland) | **Yes** | **Yes** | Client only | **Yes** |
@@ -393,8 +393,8 @@ TailscaleConnect runs on Omarchy (Hyprland) and on other wlroots compositors suc
 display list, 30 fps stream, keyboard text, the 28-check guard bench). Outside Hyprland there is no red window border
 (notifications only) and no virtual displays. GNOME and KDE are planned in [`ROADMAP.md`](ROADMAP.md).
 
-**Windows and macOS hosts exist with the same guard, but nobody has run them on a real PC or Mac yet**: they are built and
-tested by CI only, unsigned, and published as CI artifacts, not as releases. Read
+**Windows and macOS hosts exist with the same guard.** The macOS host has been checked on a real Mac; the Windows host has
+only been built and tested by CI. Both are unsigned and published as CI artifacts, not as releases. Read
 [Windows and macOS hosts](docs/tailscaleconnect/WINDOWS-MACOS.md) first.
 
 - When the desktop hides notifications (full-screen video or game, do not disturb), the access request does not show up:

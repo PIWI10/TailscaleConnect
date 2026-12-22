@@ -16,6 +16,11 @@ enum TailRemoteApp {
         if CommandLine.arguments.count == 1 {
             TailRemoteCLI.activateExistingIfRunning()
         }
+        // TailscaleConnect : macOS rouvre l'app à la connexion, un lanceur aussi. Le second exemplaire s'arrête ici.
+        if !CommandLine.arguments.contains(where: { $0.hasPrefix("--ui-") }), !ExemplaireUnique.prendre() {
+            NSLog("TailscaleConnect: already running, exiting")
+            exit(0)
+        }
         let app = NSApplication.shared
         let delegate = AppDelegate()
         app.delegate = delegate

@@ -72,6 +72,9 @@ accroche macos/Sources/TailRemote/Server.swift 4 'gardeRefuse\('
 accroche macos/Sources/TailRemote/Server.swift 1 'guard garde\.reseauLocal'
 accroche macos/Sources/TailRemote/Media/MediaEngine.swift 1 'broadcastPressePapiers'
 accroche macos/Sources/TailRemote/Media/MediaEngine.swift 1 'saisieInterdite'
+accroche macos/Sources/TailRemote/Server.swift 1 'listener\.run\(auPret'
+accroche macos/Sources/TailRemote/App.swift 1 'ExemplaireUnique\.prendre'
+accroche web/session.js 1 'onDisplayGone\?\.\(error\)'
 accroche macos/Sources/TailRemote/Updater.swift 1 'misesAJourDeTailRemote: Bool = false'
 grep -q 'shutil.rmtree(i18n_dir)' scripts/minify-web.py && { echo "Les traductions seraient retirées des paquets : scripts/minify-web.py" >&2; exit 3; }
 

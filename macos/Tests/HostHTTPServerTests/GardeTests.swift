@@ -218,6 +218,51 @@ final class GardeTests: XCTestCase {
     }
 }
 
+/// TailscaleConnect : un second exemplaire de l'app ne dérange pas celui qui tourne.
+final class SecondExemplaireTests: XCTestCase {
+    private var dossier: URL!
+    override func setUpWithError() throws {
+        dossier = FileManager.default.temporaryDirectory.appendingPathComponent("tsconnect-\(UUID())")
+        try FileManager.default.createDirectory(at: dossier, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+    }
+    override func tearDown() { try? FileManager.default.removeItem(at: dossier) }
+
+    private func serveur(port: UInt16) -> HostHTTPServer {
+        HostHTTPServer(
+            webRoot: dossier, port: port, garde: .pourEssais(), handler: { _ in try .json([:]) },
+            createUpload: { _, _, _, _, _, _ in throw PlatformError("inutile") }, downloadLookup: { _ in nil },
+            localKeyURL: dossier.appendingPathComponent("local.key")
+        )
+    }
+
+    func testCleLocaleGardee() async throws {
+        let premier = serveur(port: 0)
+        let tache = Task { try await premier.run() }
+        try await premier.waitUntilListening()
+        let ecoute = await premier.listeningPort
+        let port = try XCTUnwrap(ecoute)
+        let cle = dossier.appendingPathComponent("local.key")
+        XCTAssertEqual(LocalKeyStore.read(from: cle), premier.localKey)
+
+        let second = serveur(port: port)
+        do { try await second.run(); XCTFail("le port est pris") } catch {}
+        await second.stop()
+        XCTAssertEqual(LocalKeyStore.read(from: cle), premier.localKey, "la clé du premier doit rester")
+
+        await premier.stop()
+        _ = await tache.result
+        XCTAssertNil(LocalKeyStore.read(from: cle))
+    }
+
+    func testVerrou() throws {
+        let verrou = dossier.appendingPathComponent("exemplaire.lock")
+        XCTAssertTrue(ExemplaireUnique.prendre(verrou, attente: 0))
+        XCTAssertFalse(ExemplaireUnique.prendre(verrou, attente: 0.2))
+        // Dossier impossible : l'hôte démarre quand même.
+        XCTAssertTrue(ExemplaireUnique.prendre(URL(fileURLWithPath: "/dev/null/x/exemplaire.lock"), attente: 0))
+    }
+}
+
 /// TailscaleConnect : la demande et le bandeau rouge, affichés pour de vrai sur la machine d'essai.
 @MainActor
 final class GardeFenetresTests: XCTestCase {

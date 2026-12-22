@@ -206,17 +206,18 @@ actor HostHTTPServer {
     }
 
     func run() async throws {
-        if let localKeyURL {
-            try LocalKeyStore.write(localKey, to: localKeyURL)
-            persistedLocalKey = true
-        }
+        persistedLocalKey = localKeyURL != nil
         defer {
             if persistedLocalKey, let localKeyURL {
                 LocalKeyStore.remove(at: localKeyURL, matching: localKey)
                 persistedLocalKey = false
             }
         }
-        try await listener.run { request in await self.httpResponse(to: request) }
+        // TailscaleConnect : la clé n'est écrite qu'une fois le port obtenu. Un second exemplaire de l'app remplaçait celle
+        // du premier avant de découvrir le port pris, et les commandes répondaient « Not running ».
+        try await listener.run(auPret: { [localKey, localKeyURL] in
+            if let localKeyURL { try LocalKeyStore.write(localKey, to: localKeyURL) }
+        }) { request in await self.httpResponse(to: request) }
     }
 
     func configureDirect(_ config: DirectNetworkConfig) async throws {

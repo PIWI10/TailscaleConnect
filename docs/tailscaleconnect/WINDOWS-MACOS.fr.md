@@ -1,7 +1,8 @@
 # Hôtes Windows et macOS
 
-> **État : compilés et testés par la CI, jamais lancés sur un vrai PC ou un vrai Mac, non signés.** Ne compte pas dessus
-> pour protéger un ordinateur avant de les avoir vérifiés toi-même. Si tu en essaies un, dis dans une issue ce qui marche.
+> **macOS : marche sur un vrai Mac** (Apple Silicon, macOS 27, le 2026-12-22). **Windows : compilé et testé par la CI, jamais
+> lancé sur un vrai PC.** Aucun n'est signé. Ne compte pas sur l'hôte Windows pour protéger un ordinateur avant de l'avoir
+> vérifié toi-même. Si tu en essaies un, dis dans une issue ce qui marche.
 
 Les hôtes Linux, Windows et macOS prennent leurs décisions dans le même fichier C, `shared/tsconnect/tsc_garde.c`. Liste
 blanche, accord sur l'ordinateur, identité Tailscale épinglée, appareils qui regardent seulement, réseau local fermé et
@@ -15,7 +16,20 @@ journal fonctionnent de la même façon.
 | Vrai serveur HTTP de l'hôte, tailnet inventé | `tests/windows/test_garde.py` | `GardeTests.swift` |
 | Tests d'origine de TailRemote, garde en marche | oui | oui |
 | Fenêtre d'accord et bandeau rouge | visibles à l'écran et cliqués (`tests/windows/test_fenetres.py`) | ouverts, réponse donnée par le code (`GardeTests.swift`) |
-| Vraie session : Tailscale, capture, clavier, son | **non** | **non** |
+| Vraie session : Tailscale, capture, clavier, son | **non** | pas par la CI, voir plus bas |
+
+## Ce qui a été vérifié sur un vrai Mac
+
+Un Mac mini sans écran, joint depuis Linux par Tailscale :
+
+- image en 1920×1080, 40 à 55 images par seconde, liaison directe ; souris et clavier français ; déverrouillage à distance ;
+  écran virtuel sans rien de branché ; bandeau rouge ; coupure propre ;
+- un appareil absent de la liste est refusé partout (page, scripts, API), et le port interne de l'appli est injoignable
+  depuis le réseau ;
+- même pour l'appareil accepté, réglages, réseau local, appareils, mises à jour et commandes de la garde sont refusés, y
+  compris avec un en-tête falsifié.
+
+Pas vérifié dessus : le son, « regarder seulement » pendant une vraie session, et répondre à la main à la fenêtre d'accord.
 
 ## Le récupérer
 
@@ -57,6 +71,8 @@ Pendant une session, un bandeau rouge nomme l'appareil ; un clic dessus coupe to
 
 - Pas de widget, de QR code ni de liste de tes autres ordinateurs, et pas de HTTPS intégré pour Headscale : il faut
   Tailscale.
+- Mettre à jour une appli Mac non signée peut faire redemander par macOS l'Enregistrement de l'écran et l'Accessibilité.
+  Fais-le devant le Mac, pas à distance : sans eux, il n'y a plus d'image pour cliquer.
 - Un ordinateur verrouillé ne peut pas afficher la demande : personne de nouveau n'entre. Un appareil accepté depuis moins
   de `duree_accord_min` entre encore.
 - Les mises à jour de TailRemote sont coupées : elles installeraient l'original, sans garde. Mets à jour à la main.
