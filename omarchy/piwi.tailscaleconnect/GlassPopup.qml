@@ -748,7 +748,9 @@ PopupWindow {
                 readonly property string key: "m" + index + ":" + ip
                 readonly property string connectUrl: online ? root.connectUrlFor(ip) : ""
                 width: machineColumn.width
-                height: 44
+                // Ordinateur où TailscaleConnect tourne : une deuxième ligne, « Regarder » et « Connecter ».
+                readonly property int line: 44
+                height: connectUrl !== "" ? line + 38 : line
                 radius: 15
                 color: tileArea.pressed ? Qt.rgba(1, 1, 1, 0.12)
                      : tileArea.containsMouse ? Qt.rgba(1, 1, 1, 0.09) : Qt.rgba(1, 1, 1, 0.045)
@@ -768,7 +770,7 @@ PopupWindow {
                 Label {
                   id: osGlyph
                   x: 13
-                  anchors.verticalCenter: parent.verticalCenter
+                  y: (tile.line - height) / 2
                   text: Icons.osIcon(tile.modelData.OS)
                   font.family: Icons.font
                   font.pixelSize: 17
@@ -781,7 +783,7 @@ PopupWindow {
                   anchors.leftMargin: 11
                   anchors.right: actions.left
                   anchors.rightMargin: 8
-                  anchors.verticalCenter: parent.verticalCenter
+                  y: (tile.line - height) / 2
                   spacing: 1
                   Label {
                     width: parent.width
@@ -803,19 +805,8 @@ PopupWindow {
                   id: actions
                   anchors.right: parent.right
                   anchors.rightMargin: 8
-                  anchors.verticalCenter: parent.verticalCenter
+                  y: (tile.line - height) / 2
                   spacing: 4
-                  GlassButton {
-                    visible: tile.connectUrl !== ""
-                    h: 28; fontSize: 12; iconSize: 14
-                    solid: true
-                    icon: Icons.openNew
-                    label: "Connecter"
-                    onClicked: {
-                      if (root.tailscaleconnect) root.tailscaleconnect.connectTo(tile.connectUrl)
-                      root.close()
-                    }
-                  }
                   GlassButton {
                     visible: !!root.tailscale && root.tailscale.canSendFiles(tile.modelData)
                     h: 28; iconSize: 14
@@ -827,6 +818,36 @@ PopupWindow {
                     icon: Icons.copy
                     enabled: tile.ip !== ""
                     onClicked: root.copyIp(tile.modelData, tile.key)
+                  }
+                }
+
+                Row {
+                  id: remote
+                  visible: tile.connectUrl !== ""
+                  x: 8
+                  y: tile.line
+                  spacing: 6
+                  readonly property real half: (tile.width - 16 - spacing) / 2
+                  GlassButton {
+                    width: remote.half
+                    h: 30; fontSize: 12; iconSize: 14
+                    icon: Icons.eye
+                    label: "Regarder"
+                    onClicked: {
+                      if (root.tailscaleconnect) root.tailscaleconnect.watch(tile.connectUrl)
+                      root.close()
+                    }
+                  }
+                  GlassButton {
+                    width: remote.half
+                    h: 30; fontSize: 12; iconSize: 14
+                    solid: true
+                    icon: Icons.openNew
+                    label: "Connecter"
+                    onClicked: {
+                      if (root.tailscaleconnect) root.tailscaleconnect.connectTo(tile.connectUrl)
+                      root.close()
+                    }
                   }
                 }
               }

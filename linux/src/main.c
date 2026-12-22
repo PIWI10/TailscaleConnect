@@ -4,6 +4,7 @@
 #include "host/tsconnect_garde.h"
 #include "host/tsconnect_lien.h"
 #include "host/tsconnect_appareils.h"
+#include "host/tsconnect_regarder.h"
 #include "tr_json.h"
 #include "tr_omarchy.h"
 #include "panel/tr_panel.h"
@@ -93,6 +94,7 @@ static void print_help(void) {
         "  tailscaleconnect couper           TailscaleConnect : fermer toutes les sessions tout de suite\n"
         "  tailscaleconnect lien [--qr]      TailscaleConnect : lien de connexion (et QR code) pour tes appareils\n"
         "  tailscaleconnect appareils        TailscaleConnect : tes autres ordinateurs et ceux où il tourne\n"
+        "  tailscaleconnect regarder <nom>   TailscaleConnect : voir l'écran d'un autre ordinateur sans rien toucher\n"
         "  tailscaleconnect --version, -v    Print version\n"
         "  tailscaleconnect --help, -h       Show this help\n\n"
         "Options for 'panel':\n"
@@ -694,6 +696,8 @@ int main(int argc, char **argv) {
     if (code_lien >= 0) return code_lien;
     int code_appareils = tsconnect_appareils_cli(argc, argv);   /* appareils [--json] */
     if (code_appareils >= 0) return code_appareils;
+    int code_regarder = tsconnect_regarder_cli(argc, argv);   /* regarder <ordinateur> */
+    if (code_regarder >= 0) return code_regarder;
     if (strcmp(argv[1], "status") == 0) {
         return cmd_status(argc - 2, argv + 2);
     }

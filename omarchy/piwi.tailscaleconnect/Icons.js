@@ -16,6 +16,7 @@ var lan = String.fromCodePoint(0xF0317)
 var qrcode = String.fromCodePoint(0xF0432)
 var link = String.fromCodePoint(0xF0339)
 var openNew = String.fromCodePoint(0xF03CC)
+var eye = String.fromCodePoint(0xF06D0)
 
 function osIcon(os) {
   var v = String(os || "").toLowerCase()

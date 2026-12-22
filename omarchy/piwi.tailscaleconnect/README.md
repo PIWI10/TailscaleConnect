@@ -8,7 +8,7 @@ redrawn as glass and extended with TailscaleConnect's remote desktop. Installed 
 |---|---|
 | `GlassPopup.qml` | the glass popup: tailnet card, remote desktop card (requests, sessions, cut everything, share row with the link and a QR code drawn on a `Canvas`), machines |
 | `GlassButton.qml`, `GlassSwitch.qml`, `Icons.js` | pill buttons, switch, Nerd Font glyphs |
-| `TailscaleConnectService.qml` | TailscaleConnect state (`tailscaleconnect garde --json`: every 30 s, every 2 s with the popup open, a pending request or a session), connection link and QR matrix (`tailscaleconnect lien --json`, read when the popup opens, checked before use), other computers where TailscaleConnect runs (`tailscaleconnect appareils --json`, TCP probe only; **Connect** opens the checked URL with `xdg-open`), and actions run as argument arrays (no shell, device names checked) |
+| `TailscaleConnectService.qml` | TailscaleConnect state (`tailscaleconnect garde --json`: every 30 s, every 2 s with the popup open, a pending request or a session), connection link and QR matrix (`tailscaleconnect lien --json`, read when the popup opens, checked before use), other computers where TailscaleConnect runs (`tailscaleconnect appareils --json`, TCP probe only; **Connect** opens the checked URL with `xdg-open`, **Watch** runs `tailscaleconnect regarder`), and actions run as argument arrays (no shell, device names checked) |
 | `Panel.qml` | Omarchy's, plus the glass pill, the popup, the service and IPC (`toggle` / `open` = popup, `share` = popup with the QR code shown, `advanced` = original panel); every addition is marked `piwi :` and collected in `tailscaleconnect-panel.patch` |
 | `Service.qml`, `Model.js`, `TailscaleIcon.qml` | Omarchy's, unchanged |
 

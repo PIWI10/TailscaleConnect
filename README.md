@@ -94,7 +94,7 @@ here.**
 | **Hardware HEVC up to 120fps** | **Yes** (TailRemote's engine; 60 fps at 2560×1600 measured here, 120 fps not tested) | **Yes** | No (office FPS) | Partial | **Yes** | **Yes** |
 | **Virtual display + Match screen** | Hyprland headless displays (TailRemote's, Hyprland only) | **Yes** (native / 1-click VDD) | Limited / paid | Manual setup | Paid (Warp) | Manual setup |
 | **Remote unlock (Lock / UAC)** | Not on Linux; TailRemote's helper works on macOS (checked), not tried on Windows | **Yes** (native helper) | **Yes** | **Yes** | Limited | **Yes** |
-| **Agent-ready CLI + `SKILL.md`** | **Yes** (TailRemote's, plus `garde` / `accepter` / `refuser` / `couper` / `lien` / `appareils`) | **Yes** | No | No | No | No |
+| **Agent-ready CLI + `SKILL.md`** | **Yes** (TailRemote's, plus `garde` / `accepter` / `refuser` / `couper` / `lien` / `appareils` / `regarder`) | **Yes** | No | No | No | No |
 | **Ad-hoc support for non-tech users** | No (the viewer must be on your tailnet and on the allow-list) | No (needs Tailscale or LAN/VPN) | **Yes** | **Yes** | Account | No (LAN / VPN) |
 | **Linux host** | **Yes** (Omarchy / Hyprland; sway checked) | **Yes** (Omarchy · Arch / Hyprland) | **Yes** | **Yes** | Client only | **Yes** |
 | **HDR / 4:4:4 / Gamepad streaming** | No | No (4:2:0 SDR desktop focus) | No | No | **Yes** (4:4:4 paid) | **Yes** |
@@ -145,17 +145,23 @@ omarchy-shell omarchy.tailscale share   # open the popup on the QR code (bind it
 
 ### Your other computers
 
-<p><img src="docs/tailscaleconnect/widget-appareils.png" width="320" alt="Machines list with a Connect button on a computer running TailscaleConnect (demo data)"></p>
+<p><img src="docs/tailscaleconnect/widget-appareils.png" width="320" alt="Machines list with Watch and Connect buttons on a computer running TailscaleConnect (demo data)"></p>
 
 Install TailscaleConnect on each of your computers and every widget becomes a small hub: the computers where it is
-running get **Connect ↗**. To find them, the widget only tries a TCP connection to port 7443 of each online computer
+running get two buttons, **Watch** (« Regarder ») and **Connect** (« Connecter »). To find them, the widget only tries a TCP connection to port 7443 of each online computer
 (Linux, Windows, macOS; phones are skipped). Nothing reaches the other PC's web server, so the probe never triggers an
 access request or a journal line over there; TailRemote's own probe (`GET /api/device`) would. The other PC still
 decides: this PC must be on its allow-list, and it asks for approval as usual.
 
 ```bash
 tailscaleconnect appareils          # your other computers, and where TailscaleConnect is running
+tailscaleconnect regarder <name>    # watch one of them live
 ```
+
+**Watch** shows the other screen live in its own window and touches nothing: no mouse, keyboard, clipboard, file or screen
+size is sent. It also leaves whoever is using that computer alone, whereas **Connect** takes over and closes their session.
+It works with older hosts too, and needs Chromium, Chrome, Brave, Edge or Vivaldi on this PC. This is a safety for you, not a
+right granted by the other PC: to forbid a device from controlling it, set `controle: false` there.
 
 On a phone or tablet, open the link once and use the browser's **Add to Home screen**: the viewer installs as an app
 (TailscaleConnect, "TSConnect" under the icon) that opens straight onto that PC. Not tried on a real phone yet.
@@ -200,6 +206,7 @@ tailscaleconnect refuser <device>         # refuse it (no new request for 2 min)
 tailscaleconnect couper                   # close everything now (also Super+Ctrl+Alt+Esc)
 tailscaleconnect lien [--qr]              # connection link for your devices (and its QR code)
 tailscaleconnect appareils                # your other computers, and where TailscaleConnect runs
+tailscaleconnect regarder <name>          # watch another computer live, without touching anything
 systemctl --user stop tailscaleconnect    # stop
 systemctl --user enable tailscaleconnect  # start at login (same as the widget switch; disable to undo)
 ```
@@ -258,6 +265,7 @@ changes can be merged every week with `scripts/tailscaleconnect-amont.sh` (merge
 | `linux/src/host/tsconnect_saisie.c`, `linux/src/input/tsconnect_disposition.c` | types that text with the keys of the PC's own layout, like a physical keyboard |
 | `linux/src/host/tsconnect_texte*.c` | characters the layout does not have on one key (ê, œ, emoji…): a fresh Wayland virtual keyboard with its own XKB keymap each time |
 | `linux/src/host/tsconnect_bordure.c` | Hyprland border colour conversion (tested alone, hex only) |
+| `linux/src/host/tsconnect_regarder.c/.js` | `regarder` sub-command: opens the other PC's page in a separate Chromium window (driven through a pipe, no debugging port) with a script that blocks every input before the page loads |
 | `linux/src/host/tsconnect_appareils.c/.h` | `appareils` sub-command: online computers of the tailnet, TCP probe of port 7443 (never reaches the other guard) |
 | `linux/src/host/tsconnect_tls.c/.h`, `tsconnect_publier.c/.h` | built-in HTTPS relay on the tailnet interface, and the choice between it and `tailscale serve` |
 | `linux/src/encoder/tsconnect_gpu.c/.h` | screen image handed to NVENC without leaving the NVIDIA card (dmabuf → OpenGL → CUDA), scaling included |
@@ -373,7 +381,7 @@ this fork**. Details, method and raw data:
 
 ```bash
 cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build linux/build
-ctest --test-dir linux/build                     # 24 tests (17 from TailRemote + shared guard + border + text + layout + link + devices + HTTPS relay)
+ctest --test-dir linux/build                     # 25 tests (17 from TailRemote + shared guard + border + text + layout + link + devices + watch + HTTPS relay)
 node --test tests/*.test.mjs                     # viewer page, touch keyboard included
 linux/tests/tailscaleconnect/banc_garde.sh       # 28 checks of the guard, no browser, nothing on screen
 linux/tests/tailscaleconnect/compare_encodeurs.sh nvenc 15   # performance bench

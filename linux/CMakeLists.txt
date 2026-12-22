@@ -117,6 +117,7 @@ set(TR_LINUX_SOURCES
   src/host/tsconnect_texte_table.c
   src/host/tsconnect_lien.c
   src/host/tsconnect_appareils.c
+  src/host/tsconnect_regarder.c
   src/host/tsconnect_tls.c
   src/host/tsconnect_publier.c
   src/host/tr_host_status.c
@@ -166,10 +167,20 @@ set(TR_LINUX_SOURCES
   ${TR_WL_GENERATED_HDRS}
 )
 
+# TailscaleConnect : le script de « regarder » est embarqué tel quel dans le programme.
+set(_js "${CMAKE_CURRENT_SOURCE_DIR}/src/host/tsconnect_regarder.js")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_js}")
+file(READ "${_js}" _js_hex HEX)
+string(REGEX REPLACE "(..)" "0x\\1," _js_octets "${_js_hex}")
+set(TSCONNECT_GENERE "${CMAKE_CURRENT_BINARY_DIR}/tsconnect")
+file(GENERATE OUTPUT "${TSCONNECT_GENERE}/tsconnect_regarder_js.h"
+  CONTENT "static const unsigned char TSCONNECT_REGARDER_OCTETS[] = { ${_js_octets}0 };\n#define TSCONNECT_REGARDER_JS ((const char *)TSCONNECT_REGARDER_OCTETS)\n")
+
 # TailscaleConnect : binaire de banc d'essai (relais local accepté, whois simulé). Jamais installé.
 option(TSCONNECT_BANC_ESSAI "Construire le binaire de banc d'essai de TailscaleConnect" OFF)
 
 add_executable(tailremote ${TR_LINUX_SOURCES})
+target_include_directories(tailremote PRIVATE "${TSCONNECT_GENERE}")
 if(TSCONNECT_BANC_ESSAI)
   target_compile_definitions(tailremote PRIVATE TSCONNECT_BANC_ESSAI=1)
   set_target_properties(tailremote PROPERTIES OUTPUT_NAME tailscaleconnect-banc)
@@ -485,6 +496,29 @@ if(BUILD_TESTING)
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
   add_test(NAME test_tsconnect_appareils COMMAND test_tsconnect_appareils)
+
+  add_executable(test_tsconnect_regarder
+    tests/test_tsconnect_regarder.c
+    src/host/tsconnect_regarder.c
+    src/host/tsconnect_appareils.c
+    src/tr_tailscale.c
+    src/tr_json.c
+    src/tr_proc.c
+    src/util/tr_proc_spawn.c
+  )
+  target_include_directories(test_tsconnect_regarder PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/host"
+    "${TR_SHARED_DIR}"
+    "${TSCONNECT_GENERE}"
+  )
+  target_compile_definitions(test_tsconnect_regarder PRIVATE _GNU_SOURCE)
+  target_compile_options(test_tsconnect_regarder PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  add_test(NAME test_tsconnect_regarder COMMAND test_tsconnect_regarder)
 
   add_executable(test_tsconnect_tls tests/test_tsconnect_tls.c src/host/tsconnect_tls.c)
   target_include_directories(test_tsconnect_tls PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/host")

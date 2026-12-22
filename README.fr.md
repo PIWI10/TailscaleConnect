@@ -57,7 +57,7 @@ vérification ici.**
 | **HEVC matériel jusqu'à 120 i/s** | **Oui** (moteur de TailRemote ; 60 i/s en 2560×1600 mesurées ici, 120 non testé) | **Yes** | No (office FPS) | Partial | **Yes** | **Yes** |
 | **Écran virtuel + Match screen** | écrans sans affichage de Hyprland (ceux de TailRemote, Hyprland seulement) | **Yes** (native / 1-click VDD) | Limited / paid | Manual setup | Paid (Warp) | Manual setup |
 | **Déverrouillage à distance (Lock / UAC)** | Pas sous Linux ; l'assistant de TailRemote marche sous macOS (vérifié), pas essayé sous Windows | **Yes** (native helper) | **Yes** | **Yes** | Limited | **Yes** |
-| **CLI pour agents + `SKILL.md`** | **Oui** (celle de TailRemote, plus `garde` / `accepter` / `refuser` / `couper` / `lien` / `appareils`) | **Yes** | No | No | No | No |
+| **CLI pour agents + `SKILL.md`** | **Oui** (celle de TailRemote, plus `garde` / `accepter` / `refuser` / `couper` / `lien` / `appareils` / `regarder`) | **Yes** | No | No | No | No |
 | **Dépannage ponctuel d'un proche** | Non (le visiteur doit être sur ton tailnet et sur la liste) | No (needs Tailscale or LAN/VPN) | **Yes** | **Yes** | Account | No (LAN / VPN) |
 | **Hôte Linux** | **Oui** (Omarchy / Hyprland ; sway vérifié) | **Yes** (Omarchy · Arch / Hyprland) | **Yes** | **Yes** | Client only | **Yes** |
 | **HDR / 4:4:4 / manette** | Non | No (4:2:0 SDR desktop focus) | No | No | **Yes** (4:4:4 paid) | **Yes** |
@@ -109,17 +109,24 @@ omarchy-shell omarchy.tailscale share   # ouvrir le popup sur le QR code (à met
 
 ### Tes autres ordinateurs
 
-<p><img src="docs/tailscaleconnect/widget-appareils.png" width="320" alt="Liste des machines avec un bouton Connecter sur un ordinateur où TailscaleConnect tourne (données de démo)"></p>
+<p><img src="docs/tailscaleconnect/widget-appareils.png" width="320" alt="Liste des machines avec les boutons Regarder et Connecter sur un ordinateur où TailscaleConnect tourne (données de démo)"></p>
 
 Installe TailscaleConnect sur chacun de tes ordinateurs et chaque widget devient un petit poste de pilotage : ceux où il
-tourne ont **Connecter ↗**. Pour les trouver, le widget essaie seulement une connexion TCP sur le port 7443 de chaque
+tourne ont deux boutons, **Regarder** et **Connecter**. Pour les trouver, le widget essaie seulement une connexion TCP sur le port 7443 de chaque
 ordinateur en ligne (Linux, Windows, macOS ; pas les téléphones). Rien n'atteint le serveur web de l'autre PC : l'essai
 ne déclenche ni demande d'accès ni ligne de journal là-bas, contrairement à la sonde de TailRemote (`GET /api/device`).
 C'est toujours l'autre PC qui décide : ce PC doit être sur sa liste, et il demande l'accord comme d'habitude.
 
 ```bash
 tailscaleconnect appareils          # tes autres ordinateurs, et ceux où TailscaleConnect tourne
+tailscaleconnect regarder <nom>     # voir l'écran de l'un d'eux en direct
 ```
+
+**Regarder** montre l'autre écran en direct dans une fenêtre à part et ne touche à rien : ni souris, ni clavier, ni
+presse-papiers, ni fichier, ni taille d'écran ne sont envoyés. Celui qui se sert de cet ordinateur n'est pas dérangé, alors
+que **Connecter** prend la main et ferme sa session. Ça marche aussi avec un hôte plus ancien, et il faut Chromium, Chrome,
+Brave, Edge ou Vivaldi sur ce PC. C'est une sécurité pour toi, pas un droit donné par l'autre PC : pour interdire à un
+appareil de le contrôler, mets `controle: false` là-bas.
 
 Sur un téléphone ou une tablette, ouvre le lien une fois puis **Ajouter à l'écran d'accueil** dans le navigateur : la
 page s'installe comme une appli (TailscaleConnect, « TSConnect » sous l'icône) qui ouvre directement ce PC. Pas encore
@@ -165,6 +172,7 @@ tailscaleconnect refuser <appareil>       # la refuser (pas de nouvelle demande 
 tailscaleconnect couper                   # tout fermer tout de suite (aussi Super+Ctrl+Alt+Échap)
 tailscaleconnect lien [--qr]              # lien de connexion pour tes appareils (et son QR code)
 tailscaleconnect appareils                # tes autres ordinateurs, et ceux où TailscaleConnect tourne
+tailscaleconnect regarder <nom>           # voir un autre ordinateur en direct, sans rien toucher
 systemctl --user stop tailscaleconnect    # arrêter
 systemctl --user enable tailscaleconnect  # lancer à l'ouverture de session (comme l'interrupteur ; disable pour annuler)
 ```
@@ -267,7 +275,7 @@ TailRemote, surtout sur des hôtes macOS et Windows, et pas refaits sur cette co
 
 ```bash
 cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build linux/build
-ctest --test-dir linux/build                     # 24 tests (17 de TailRemote + garde commune + bordure + texte + disposition + lien + appareils + relais HTTPS)
+ctest --test-dir linux/build                     # 25 tests (17 de TailRemote + garde commune + bordure + texte + disposition + lien + appareils + regarder + relais HTTPS)
 node --test tests/*.test.mjs                     # la page, clavier tactile compris
 linux/tests/tailscaleconnect/banc_garde.sh       # 28 vérifications de la garde, sans navigateur ni écran
 linux/tests/tailscaleconnect/compare_encodeurs.sh nvenc 15   # banc de performance

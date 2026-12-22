@@ -118,6 +118,11 @@ Item {
     if (/^https:\/\/[A-Za-z0-9.-]{1,253}:7443$/.test(String(url))) Quickshell.execDetached(["xdg-open", String(url)])
   }
 
+  // L'écran d'un autre PC en direct, sans rien y toucher ni couper celui qui s'en sert (fenêtre à part).
+  function watch(url) {
+    if (/^https:\/\/[A-Za-z0-9.-]{1,253}:7443$/.test(String(url))) Quickshell.execDetached(["tailscaleconnect", "regarder", String(url)])
+  }
+
   function copyLink() { if (linkUrl !== "") Quickshell.execDetached(["wl-copy", "--", linkUrl]) }
 
   function run(args) {
