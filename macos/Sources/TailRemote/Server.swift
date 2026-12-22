@@ -105,6 +105,7 @@ actor HostHTTPServer {
     private let downloadLookup: DownloadLookup
     private let appleTouchIconProvider: (@Sendable () -> Data?)?
     private let tailscaleProxyVerifier: TailscaleProxyVerifier
+    private let garde: Garde        // TailscaleConnect : obligatoire, aucun serveur sans garde
     nonisolated let localKey: String
     private let localKeyURL: URL?
     private var persistedLocalKey = false
@@ -151,6 +152,7 @@ actor HostHTTPServer {
     init(
         webRoot: URL,
         port: UInt16 = TSAccess.localPort,
+        garde: Garde,
         handler: @escaping Handler,
         createUpload: @escaping UploadCreator,
         downloadLookup: @escaping DownloadLookup,
@@ -165,6 +167,7 @@ actor HostHTTPServer {
         self.pacer = pacer
         self.listener = TailHTTPServer(host: "127.0.0.1", port: port, pacer: pacer)
         self.webRoot = webRoot
+        self.garde = garde
         self.handler = handler
         self.createUpload = createUpload
         self.downloadLookup = downloadLookup
@@ -191,6 +194,7 @@ actor HostHTTPServer {
     }
 
     func stop() async {
+        garde.arreter()
         directGeneration &+= 1
         directConfig.enabled = false
         await stopDirect()
@@ -324,12 +328,29 @@ actor HostHTTPServer {
 
         let clientIP = headers["x-forwarded-for"]?.split(separator: ",").last?
             .trimmingCharacters(in: .whitespaces)
+        if !local, let refus = await gardeRefuse(request, ip: clientIP, reseauLocal: false) { return refus }
         return await response(to: request, local: local, direct: false, origin: origin, clientIP: clientIP, hostHeader: host)
+    }
+
+    /// TailscaleConnect : après les vérifications de TailRemote, avant toute route (page, envoi de fichiers, API).
+    private func gardeRefuse(_ request: HTTPRequest, ip: String?, reseauLocal: Bool) async -> HostResponse? {
+        guard let refus = await garde.filtrer(ip: ip, reseauLocal: reseauLocal, methode: request.method, chemin: request.path) else { return nil }
+        if request.path.hasPrefix("/api/") { return .error(refus.message, status: refus.statut) }
+        let page = "<!DOCTYPE html><html lang=\"fr\"><head><meta charset=\"utf-8\">"
+            + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>TailscaleConnect</title></head>"
+            + "<body style=\"background:#121113;color:#e8e6e3;font:16px system-ui,sans-serif;display:grid;place-items:center;"
+            + "height:100vh;margin:0\"><main style=\"max-width:28rem;padding:2rem;text-align:center\">"
+            + "<h1 style=\"font-weight:600;font-size:1.25rem\">TailscaleConnect</h1><p>\(refus.message)</p></main></body></html>"
+        return HostResponse(status: refus.statut, type: "text/html; charset=utf-8", body: Data(page.utf8))
     }
 
     // MARK: - Direct Network (LAN / VPN) Handler
 
     private func httpResponseDirect(to request: HTTPRequest) async -> HostResponse {
+        // TailscaleConnect : avant le jeton, avant tout.
+        guard garde.reseauLocal else {
+            return .error("L'accès par le réseau local est désactivé sur ce Mac.", status: 403)
+        }
         guard directConfig.enabled, !directConfig.token.isEmpty else {
             return .error("Direct Network is disabled.", status: 403)
         }
@@ -389,6 +410,7 @@ actor HostHTTPServer {
             let matchedToken = directConfig.token
             if DirectNetworkConfig.tokenMatches(queryToken, expected: matchedToken) {
                 clearAuthFailures(peerIP)
+                if let refus = await gardeRefuse(request, ip: peerIP, reseauLocal: true) { return refus }
                 let base = await response(to: request, local: false, direct: true, origin: origin, clientIP: peerIP, hostHeader: host, inlineStatus: true)
                 return makeBootstrapResponse(base: base, path: request.path, token: matchedToken)
             }
@@ -425,6 +447,8 @@ actor HostHTTPServer {
             return .error("Authentication required.", status: 401, authRequired: true, extraHeaders: extra)
         }
 
+        // Sans jeton valable, seule la page qui le demande est servie : rien de privé.
+        if authenticated, let refus = await gardeRefuse(request, ip: peerIP, reseauLocal: true) { return refus }
         let resp = await response(to: request, local: false, direct: true, origin: origin, clientIP: peerIP, hostHeader: host, inlineStatus: authenticated)
         if clearStaleCookie {
             var respHeaders = resp.headers
@@ -669,6 +693,10 @@ actor HostHTTPServer {
         }
         // The bundle ships flat, read-only web assets.
         let file = String(path.dropFirst())
+        // TailscaleConnect : traductions servies par l'hôte (jamais par un serveur tiers), « i18n/fr.json » et rien d'autre.
+        if file.range(of: #"^i18n/[A-Za-z]{2,3}(-[A-Za-z]{2,4})?\.json$"#, options: .regularExpression) != nil {
+            return (file, "application/json")
+        }
         guard !file.contains("/") else { return nil }
         switch (file as NSString).pathExtension {
         case "js": return (file, "text/javascript")

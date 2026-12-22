@@ -93,7 +93,7 @@ here.**
 | **No vendor cloud & no paywall** | **Yes** (AGPL-3.0, tailnet only, no call to tailremote.com) | **Yes** (AGPL-3.0, Tailscale / LAN) | No (paid / popups) | Self-host or relay | Account / Warp paid | **Yes** (LAN / VPN) |
 | **Hardware HEVC up to 120fps** | **Yes** (TailRemote's engine; 60 fps at 2560×1600 measured here, 120 fps not tested) | **Yes** | No (office FPS) | Partial | **Yes** | **Yes** |
 | **Virtual display + Match screen** | Hyprland headless displays (TailRemote's, Hyprland only) | **Yes** (native / 1-click VDD) | Limited / paid | Manual setup | Paid (Warp) | Manual setup |
-| **Remote unlock (Lock / UAC)** | No (TailRemote's helper exists on macOS and Windows only) | **Yes** (native helper) | **Yes** | **Yes** | Limited | **Yes** |
+| **Remote unlock (Lock / UAC)** | Not on Linux; TailRemote's helper is still there on Windows and macOS (not tried here) | **Yes** (native helper) | **Yes** | **Yes** | Limited | **Yes** |
 | **Agent-ready CLI + `SKILL.md`** | **Yes** (TailRemote's, plus `garde` / `accepter` / `refuser` / `couper` / `lien` / `appareils`) | **Yes** | No | No | No | No |
 | **Ad-hoc support for non-tech users** | No (the viewer must be on your tailnet and on the allow-list) | No (needs Tailscale or LAN/VPN) | **Yes** | **Yes** | Account | No (LAN / VPN) |
 | **Linux host** | **Yes** (Omarchy / Hyprland; sway checked) | **Yes** (Omarchy · Arch / Hyprland) | **Yes** | **Yes** | Client only | **Yes** |
@@ -292,8 +292,7 @@ flowchart LR
   W -.->|"red border, journal,<br>Super+Ctrl+Alt+Esc"| P["PC owner"]
 ```
 
-TailRemote's own diagrams, by Lewis Orton, show the engine TailscaleConnect builds on. They also cover the macOS and
-Windows hosts, which this fork does not ship yet:
+TailRemote's own diagrams, by Lewis Orton, show the engine TailscaleConnect builds on, on Linux, Windows and macOS:
 
 <div align="center">
 <picture>
@@ -374,7 +373,7 @@ this fork**. Details, method and raw data:
 
 ```bash
 cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build linux/build
-ctest --test-dir linux/build                     # 23 tests (17 from TailRemote + border + text + layout + link + devices + HTTPS relay)
+ctest --test-dir linux/build                     # 24 tests (17 from TailRemote + shared guard + border + text + layout + link + devices + HTTPS relay)
 node --test tests/*.test.mjs                     # viewer page, touch keyboard included
 linux/tests/tailscaleconnect/banc_garde.sh       # 28 checks of the guard, no browser, nothing on screen
 linux/tests/tailscaleconnect/compare_encodeurs.sh nvenc 15   # performance bench
@@ -392,7 +391,11 @@ fcitx5: foot, kitty (X11), Zen (Firefox), Chromium on Wayland and X11.
 
 TailscaleConnect runs on Omarchy (Hyprland) and on other wlroots compositors such as sway (checked under headless sway:
 display list, 30 fps stream, keyboard text, the 28-check guard bench). Outside Hyprland there is no red window border
-(notifications only) and no virtual displays. GNOME, KDE, Windows and macOS hosts are planned in [`ROADMAP.md`](ROADMAP.md).
+(notifications only) and no virtual displays. GNOME and KDE are planned in [`ROADMAP.md`](ROADMAP.md).
+
+**Windows and macOS hosts exist with the same guard, but nobody has run them on a real PC or Mac yet**: they are built and
+tested by CI only, unsigned, and published as CI artifacts, not as releases. Read
+[Windows and macOS hosts](docs/tailscaleconnect/WINDOWS-MACOS.md) first.
 
 - When the desktop hides notifications (full-screen video or game, do not disturb), the access request does not show up:
   it stays open for 50 s in the bar widget and for `tailscaleconnect accepter`.
@@ -401,8 +404,7 @@ display list, 30 fps stream, keyboard text, the 28-check guard bench). Outside H
 - The link only works inside your tailnet; there is no way to invite someone outside it.
 - When answering with `tailscaleconnect accepter`, the notification stays until it times out.
 - If TailscaleConnect is killed (SIGKILL) during a session, the border stays red: `hyprctl reload` restores it.
-- Approvals are tracked per IP address: the same device over IPv4 and IPv6 asks twice.
-- With `reseau_local: true`, a visitor holding the token gets the page with the host state before approval (APIs stay
+- On Linux with `reseau_local: true`, a visitor holding the token gets the page with the host state before approval (APIs stay
   blocked until approval).
 - The widget is a frozen copy of Omarchy's Tailscale widget; see [its README](omarchy/piwi.tailscaleconnect/README.md)
   to carry Omarchy updates over.

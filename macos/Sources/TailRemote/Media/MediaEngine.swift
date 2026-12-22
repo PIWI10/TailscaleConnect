@@ -239,6 +239,7 @@ final class MediaEngine {
         session.didCaptureStop = { [weak self] in self?.scheduleCaptureRestart() }
         session.didStart = { [weak self] in self?.lastSessionError = nil }
         session.didFail = { [weak self] error in self?.lastSessionError = error.localizedDescription }
+        session.saisieInterdite = { [weak self] in self?.regarderSeulement(ownerClientIP) ?? true }
         session.wireCallbacks()
 
         sessions[id] = session
@@ -336,6 +337,24 @@ final class MediaEngine {
         }
     }
 
+    /// TailscaleConnect : relu à chaque message ; sans garde, personne ne saisit rien.
+    var regarderSeulement: (String?) -> Bool = { _ in true }
+
+    /// L'événement contient le texte copié : jamais vers un appareil qui ne fait que regarder.
+    func broadcastPressePapiers(_ text: String) {
+        for session in sessions.values where !regarderSeulement(session.ownerClientIP) {
+            session.sendMessage(text)
+        }
+    }
+
+    var adressesConnectees: [String] { sessions.values.filter(\.estConnectee).compactMap(\.ownerClientIP) }
+
+    func fermerTout() -> Int {
+        let ids = Array(sessions.keys)
+        for id in ids { close(sessionID: id) }
+        return ids.count
+    }
+
     func broadcast(_ text: String) {
         for session in sessions.values {
             session.sendMessage(text)
@@ -410,6 +429,8 @@ private final class ActiveSession {
     var didCaptureStop: (() -> Void)?
     var didStart: (() -> Void)?
     var didFail: ((Error) -> Void)?
+    var saisieInterdite: () -> Bool = { true }       // TailscaleConnect
+    var estConnectee: Bool { connected && !closed }
 
     private var connected = false
     private var captureStarted = false
@@ -590,12 +611,13 @@ private final class ActiveSession {
         transport.onDataChannelMessage = { [weak self] data in
             guard let self, !self.closed else { return }
             if let first = data.first, first >= 0x01 && first <= 0x06 {
+                guard !self.saisieInterdite() else { return }
                 self.controls.handle(data)
             } else if data == Self.pictureReady {
                 self.capture.viewerHasPicture()
             } else if data == Self.requestKeyframe {
                 self.capture.requestKeyframe()
-            } else {
+            } else if !self.saisieInterdite() {
                 self.controls.handle(data)
             }
         }

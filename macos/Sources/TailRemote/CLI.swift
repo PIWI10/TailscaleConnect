@@ -7,7 +7,8 @@ enum TailRemoteCLI {
     static func shouldHandle(_ args: [String]) -> Bool {
         guard args.count >= 2 else { return false }
         switch args[1] {
-        case "start", "stop", "url", "status", "update", "display", "direct", "wake", "help", "--help", "-h":
+        case "garde", "accepter", "refuser", "couper",      // TailscaleConnect
+             "start", "stop", "url", "status", "update", "display", "direct", "wake", "help", "--help", "-h":
             return true
         default:
             return false
@@ -41,6 +42,8 @@ enum TailRemoteCLI {
             code = runURL()
         case "status":
             code = runStatus()
+        case "garde", "accepter", "refuser", "couper":
+            exit(runGarde(args))
         case "update":
             code = runUpdate()
         case "display":
@@ -148,6 +151,43 @@ enum TailRemoteCLI {
             return 1
         }
         return emitStatus(status, includePeers: true)
+    }
+
+    /// TailscaleConnect : appareils autorisés, demandes en cours, coupure.
+    private static func runGarde(_ args: [String]) -> Int32 {
+        let commande = args[1]
+        func appeler(_ methode: String, _ route: String, _ corps: [String: String]? = nil) -> NSDictionary? {
+            let data = corps.flatMap { try? JSONSerialization.data(withJSONObject: $0) }
+            guard case .response(200, let reponse) = localRequest(method: methode, path: "/api/tailscaleconnect/" + route, body: data) else { return nil }
+            return parseJSON(reponse)
+        }
+        switch commande {
+        case "garde":
+            guard let etat = appeler("GET", "etat") else { return fail(notRunningMsg) }
+            out("Accord sur le Mac : " + ((etat["accord_sur_le_pc"] as? Bool ?? true) ? "oui" : "non"))
+            out("Réseau local : " + ((etat["reseau_local"] as? Bool ?? false) ? "autorisé" : "fermé"))
+            out("Sessions en cours : \(etat["sessions"] as? Int ?? 0)")
+            out("Appareils autorisés :")
+            for a in etat["appareils"] as? [NSDictionary] ?? [] {
+                out("  - " + (rawStr(a, "nom") ?? "") + ((a["controle"] as? Bool ?? false) ? "" : " (regarder seulement)"))
+            }
+            out("Appareils vus :")
+            for a in etat["vus"] as? [NSDictionary] ?? [] {
+                out("  - " + (rawStr(a, "nom") ?? "") + " (" + (rawStr(a, "ip") ?? "") + ") : " + (rawStr(a, "etat") ?? "")
+                    + ((a["autorise"] as? Bool ?? false) ? "" : ", pas sur la liste"))
+            }
+            return 0
+        case "couper":
+            guard appeler("POST", "couper", [:]) != nil else { return fail(notRunningMsg) }
+            out("Tout est coupé, les accords en cours sont retirés.")
+            return 0
+        default:
+            guard args.count > 2 else { return fail("Usage : tailremote accepter|refuser <nom-de-l-appareil>") }
+            guard let r = appeler("POST", "decision", ["appareil": args[2], "decision": commande]) else { return fail(notRunningMsg) }
+            guard (r["appareils_modifies"] as? Int ?? 0) > 0 else { return fail("Aucune demande en cours pour cet appareil.") }
+            out(commande == "accepter" ? "Accès accordé." : "Accès refusé.")
+            return 0
+        }
     }
 
     @inline(never)

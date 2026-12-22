@@ -56,7 +56,7 @@ vérification ici.**
 | **Sans cloud d'éditeur ni abonnement** | **Oui** (AGPL-3.0, tailnet seulement, aucun appel à tailremote.com) | **Yes** (AGPL-3.0, Tailscale / LAN) | No (paid / popups) | Self-host or relay | Account / Warp paid | **Yes** (LAN / VPN) |
 | **HEVC matériel jusqu'à 120 i/s** | **Oui** (moteur de TailRemote ; 60 i/s en 2560×1600 mesurées ici, 120 non testé) | **Yes** | No (office FPS) | Partial | **Yes** | **Yes** |
 | **Écran virtuel + Match screen** | écrans sans affichage de Hyprland (ceux de TailRemote, Hyprland seulement) | **Yes** (native / 1-click VDD) | Limited / paid | Manual setup | Paid (Warp) | Manual setup |
-| **Déverrouillage à distance (Lock / UAC)** | Non (l'assistant de TailRemote n'existe que sur macOS et Windows) | **Yes** (native helper) | **Yes** | **Yes** | Limited | **Yes** |
+| **Déverrouillage à distance (Lock / UAC)** | Pas sous Linux ; l'assistant de TailRemote est toujours là sous Windows et macOS (pas essayé ici) | **Yes** (native helper) | **Yes** | **Yes** | Limited | **Yes** |
 | **CLI pour agents + `SKILL.md`** | **Oui** (celle de TailRemote, plus `garde` / `accepter` / `refuser` / `couper` / `lien` / `appareils`) | **Yes** | No | No | No | No |
 | **Dépannage ponctuel d'un proche** | Non (le visiteur doit être sur ton tailnet et sur la liste) | No (needs Tailscale or LAN/VPN) | **Yes** | **Yes** | Account | No (LAN / VPN) |
 | **Hôte Linux** | **Oui** (Omarchy / Hyprland ; sway vérifié) | **Yes** (Omarchy · Arch / Hyprland) | **Yes** | **Yes** | Client only | **Yes** |
@@ -267,7 +267,7 @@ TailRemote, surtout sur des hôtes macOS et Windows, et pas refaits sur cette co
 
 ```bash
 cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build linux/build
-ctest --test-dir linux/build                     # 23 tests (17 de TailRemote + bordure + texte + disposition + lien + appareils + relais HTTPS)
+ctest --test-dir linux/build                     # 24 tests (17 de TailRemote + garde commune + bordure + texte + disposition + lien + appareils + relais HTTPS)
 node --test tests/*.test.mjs                     # la page, clavier tactile compris
 linux/tests/tailscaleconnect/banc_garde.sh       # 28 vérifications de la garde, sans navigateur ni écran
 linux/tests/tailscaleconnect/compare_encodeurs.sh nvenc 15   # banc de performance
@@ -285,8 +285,12 @@ foot, kitty (X11), Zen (Firefox), Chromium en Wayland et en X11.
 
 TailscaleConnect tourne sur Omarchy (Hyprland) et sur les autres compositeurs wlroots comme sway (vérifié sous sway sans
 affichage : liste des écrans, flux à 30 images/s, texte du clavier, les 28 vérifications de la garde). Hors Hyprland, pas
-de bordure rouge (notifications seulement) ni d'écrans virtuels. GNOME, KDE, Windows et macOS sont prévus dans
+de bordure rouge (notifications seulement) ni d'écrans virtuels. GNOME et KDE sont prévus dans
 [`ROADMAP.md`](ROADMAP.md).
+
+**Les hôtes Windows et macOS existent avec la même garde, mais personne ne les a encore lancés sur un vrai PC ou un vrai
+Mac** : ils sont compilés et testés par la CI seulement, non signés, et disponibles comme fichiers de CI, pas comme
+versions publiées. À lire d'abord : [Hôtes Windows et macOS](docs/tailscaleconnect/WINDOWS-MACOS.fr.md).
 
 - Quand le bureau masque les notifications (vidéo ou jeu en plein écran, ne pas déranger), la demande d'accès ne
   s'affiche pas : elle reste ouverte 50 s dans le widget et pour `tailscaleconnect accepter`.
@@ -295,8 +299,7 @@ de bordure rouge (notifications seulement) ni d'écrans virtuels. GNOME, KDE, Wi
 - Le lien ne marche que dans ton tailnet ; on ne peut pas inviter quelqu'un qui n'en fait pas partie.
 - Si on répond avec `tailscaleconnect accepter`, la notification reste affichée jusqu'à son expiration.
 - Si TailscaleConnect est tué (SIGKILL) pendant une session, la bordure reste rouge : `hyprctl reload` la remet.
-- L'accord est suivi par adresse IP : un même appareil en IPv4 et en IPv6 fait deux demandes.
-- Avec `reseau_local: true`, un visiteur qui a le jeton reçoit la page avec l'état de l'hôte avant l'accord (les API
+- Sous Linux avec `reseau_local: true`, un visiteur qui a le jeton reçoit la page avec l'état de l'hôte avant l'accord (les API
   restent bloquées jusqu'à l'accord).
 - Le widget est une copie figée du widget Tailscale d'Omarchy ; [son README](omarchy/piwi.tailscaleconnect/README.md)
   explique comment reporter les mises à jour d'Omarchy.

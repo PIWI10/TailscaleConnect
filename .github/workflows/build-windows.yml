@@ -12,6 +12,7 @@ on:
       - 'scripts/minify-web.py'
       - 'scripts/minify_web_assets.py'
       - 'tests/windows/**'
+      - 'linux/src/tr_json.*'
       - '.github/workflows/build-windows.yml'
   pull_request:
     branches:
@@ -24,6 +25,7 @@ on:
       - 'scripts/minify-web.py'
       - 'scripts/minify_web_assets.py'
       - 'tests/windows/**'
+      - 'linux/src/tr_json.*'
       - '.github/workflows/build-windows.yml'
   workflow_dispatch:
 
@@ -110,6 +112,19 @@ jobs:
           }
           python tests/windows/test_http_contract.py --host "$httpHost"
           if ($LASTEXITCODE -ne 0) { throw 'Windows HTTP contract tests failed' }
+          python tests/windows/test_garde.py --host "$httpHost"      # TailscaleConnect
+          if ($LASTEXITCODE -ne 0) { throw 'Garde TailscaleConnect : echec' }
+          python -m pip install --quiet pillow
+          python tests/windows/test_fenetres.py --host "$httpHost" --images "$env:RUNNER_TEMP\fenetres"
+          if ($LASTEXITCODE -ne 0) { throw 'Fenetres TailscaleConnect : echec' }
+
+      - name: Upload screenshots of the approval prompt and the red banner
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: windows-screenshots
+          path: ${{ runner.temp }}/fenetres
+          if-no-files-found: warn
 
       - name: Package unsigned Windows x64 release artifacts
         shell: pwsh

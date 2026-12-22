@@ -7,6 +7,9 @@
 
 namespace tv::updater {
 
+// TailscaleConnect : les mises à jour publiées par TailRemote remplaceraient cet hôte par un hôte sans garde. On ne les
+// cherche pas, on ne les installe pas, même à la demande.
+inline constexpr bool kMisesAJourDeTailRemote = false;
 inline constexpr const wchar_t* kManifestUrl = L"https://updates.tailremote.com/latest.json";
 
 struct UpdateInfo {

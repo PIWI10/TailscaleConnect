@@ -1,0 +1,63 @@
+import AppKit
+
+/// TailscaleConnect : ce que l'utilisateur voit sur le Mac. La demande d'accès, et un bandeau rouge toujours visible
+/// pendant une session, qui coupe tout quand on clique dessus.
+@MainActor
+enum GardeFenetres {
+    private static var panneau: NSPanel?
+    private static var couper: (() -> Void)?
+
+    static func demander(nom: String, ip: String, controle: Bool, repondre: @escaping @Sendable (Bool?) -> Void) {
+        let etiquette = "tailscaleconnect-" + ip
+        let alerte = NSAlert()
+        alerte.alertStyle = .warning
+        alerte.messageText = "\(nom) demande l'accès à ce Mac"
+        alerte.informativeText = (controle ? "Il pourra voir et contrôler ce Mac." : "Il pourra voir ce Mac, sans le contrôler.") + "\n\(ip)"
+        // « Refuser » en premier : une touche Entrée tapée au même moment ne doit ouvrir à personne.
+        alerte.addButton(withTitle: "Refuser").keyEquivalent = "\r"
+        alerte.addButton(withTitle: "Accepter").keyEquivalent = ""
+        NonModalAlert.present(alerte, tag: etiquette) { reponse in
+            switch reponse {
+            case .alertFirstButtonReturn: repondre(false)
+            case .alertSecondButtonReturn: repondre(true)
+            default: repondre(nil)
+            }
+        }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(50))
+            NonModalAlert.fermer(tag: etiquette, si: alerte)
+        }
+    }
+
+    static func montrer(_ noms: [String], couper action: @escaping () -> Void) {
+        panneau?.orderOut(nil)
+        panneau = nil
+        couper = nil
+        guard !noms.isEmpty, let ecran = NSScreen.main else { return }
+        couper = action
+        let bouton = NSButton(title: "", target: Cible.partagee, action: #selector(Cible.clic))
+        bouton.isBordered = false
+        bouton.attributedTitle = NSAttributedString(
+            string: noms.joined(separator: ", ") + (noms.count > 1 ? " sont connectés" : " est connecté") + " à ce Mac  ·  cliquer ici pour tout couper",
+            attributes: [.foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 12, weight: .semibold)]
+        )
+        let taille = bouton.intrinsicContentSize
+        let cadre = NSRect(x: 0, y: 0, width: taille.width + 32, height: taille.height + 12)
+        let p = NSPanel(contentRect: cadre, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        p.level = .statusBar
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+        p.isReleasedWhenClosed = false
+        p.hidesOnDeactivate = false
+        p.backgroundColor = NSColor(srgbRed: 0.898, green: 0.282, blue: 0.302, alpha: 1)
+        bouton.frame = cadre
+        p.contentView = bouton
+        p.setFrameOrigin(NSPoint(x: ecran.frame.midX - cadre.width / 2, y: ecran.visibleFrame.maxY - cadre.height))
+        p.orderFrontRegardless()
+        panneau = p
+    }
+
+    private final class Cible: NSObject {
+        static let partagee = Cible()
+        @MainActor @objc func clic() { GardeFenetres.couper?() }
+    }
+}

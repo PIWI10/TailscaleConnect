@@ -153,6 +153,12 @@ CheckResult checkForUpdates(const std::string& resolvedLang, bool manual,
                             const std::wstring& manifestUrlOverride) {
     CheckResult res;
     res.currentVersion = currentVersion();
+    if constexpr (!kMisesAJourDeTailRemote) {
+        if (manifestUrlOverride.empty()) {
+            res.ok = true;              // « à jour », sans aucun appel réseau
+            return res;
+        }
+    }
 
     std::string body, err;
     const std::wstring url = manifestUrlOverride.empty() ? std::wstring(kManifestUrl) : manifestUrlOverride;

@@ -17,8 +17,35 @@ final class HostController {
     let dropProbe = DropTargetProbe()
     var nativeFileDrag = NativeFileDrag()
 
-    init(displays: PlatformDisplays? = nil) {
+    /// TailscaleConnect. Par défaut une garde sans réglages : elle refuse tout le monde.
+    let garde: Garde
+
+    init(displays: PlatformDisplays? = nil, garde: Garde = Garde()) {
         self.displays = displays ?? PlatformDisplays()
+        self.garde = garde
+    }
+
+    private var veille: Task<Void, Never>?
+
+    /// Sessions ouvertes et fermées, accords expirés, bandeau rouge : une fois par seconde.
+    func surveillerSessions() {
+        guard veille == nil else { return }
+        veille = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                if let noms = self.garde.tour(self.media.adressesConnectees) {
+                    GardeFenetres.montrer(noms) { [weak self] in self?.couperTout() }
+                }
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    @discardableResult
+    func couperTout() -> Int {
+        let n = media.fermerTout()
+        garde.couper(sessionsFermees: n)
+        return n
     }
     lazy var pasteAtAction: @MainActor (_ normX: Double, _ normY: Double, _ displayID: CGDirectDisplayID) async -> Bool = { [weak self] normX, normY, displayID in
         guard let self else { return false }
@@ -39,6 +66,7 @@ final class HostController {
     var displayRestoreDelay: Duration = .seconds(3)
     lazy var media: MediaEngine = {
         let engine = MediaEngine()
+        engine.regarderSeulement = { [garde] ip in garde.regarderSeulement(ip) }
         engine.onAllSessionsClosed = { [weak self] in
             self?.scheduleDisplayRestore()
         }
@@ -47,7 +75,7 @@ final class HostController {
             self?.transfer.setWatching(count > 0)
         }
         transfer.onClipboardEvent = { [weak engine] json in
-            engine?.broadcast(json)
+            engine?.broadcastPressePapiers(json)
         }
         AppUpdater.shared.onStateChanged = { [weak engine] update in
             if let data = try? JSONSerialization.data(withJSONObject: ["type": "host-update-state", "update": update]),
@@ -254,6 +282,20 @@ final class HostController {
     @inline(never)
     private func handleSyncRoute(_ req: HostRequest) throws -> Any? {
         switch (req.method, req.path) {
+        // TailscaleConnect : réservé au Mac (clé locale). La garde refuse déjà ces chemins à tout appareil distant.
+        case (_, let p) where p.hasPrefix("/api/tailscaleconnect/") && !req.local:
+            throw PlatformError("Réservé à ce Mac.", status: 403)
+        case ("GET", "/api/tailscaleconnect/etat"):
+            return garde.etat()
+        case ("POST", "/api/tailscaleconnect/couper"):
+            return ["sessions_fermees": couperTout()]
+        case ("POST", "/api/tailscaleconnect/decision"):
+            let corps = try JSONObject.decode(req.body)
+            let decision = corps["decision"] as? String
+            guard let nom = corps["appareil"] as? String, decision == "accepter" || decision == "refuser" else {
+                return ["appareils_modifies": 0]
+            }
+            return ["appareils_modifies": garde.decider(nom: nom, accepter: decision == "accepter")]
         case ("GET", "/api/device"):
             var devicePayload: [String: Any] = [
                 "service": "tailremote",

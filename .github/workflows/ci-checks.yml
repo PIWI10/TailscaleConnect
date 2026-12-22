@@ -232,10 +232,39 @@ jobs:
       - name: Build minimal Mbed TLS 3.6.x
         run: ./tailrtc/scripts/build_mbedtls_min.sh
 
+      - name: Garde TailscaleConnect, décisions (C)
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -Ishared/tsconnect -Ilinux/src \
+            shared/tsconnect/test_tsc_garde.c shared/tsconnect/tsc_garde.c linux/src/tr_json.c -o "$RUNNER_TEMP/test_tsc_garde"
+          "$RUNNER_TEMP/test_tsc_garde"
+
       - name: Run macOS HostHTTPServerTests
         env:
           TAILREMOTE_SKIP_WEBRTC: '1'
+          TSC_IMAGES: ${{ runner.temp }}/fenetres
         run: swift test --package-path macos --disable-automatic-resolution --filter HostHTTPServerTests
 
       - name: Run macOS release contract tests
         run: python3 -m unittest -v tests/macos/test_release_contract.py
+
+      - name: Upload pictures of the approval prompt and the red banner
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: macos-screenshots
+          path: ${{ runner.temp }}/fenetres
+          if-no-files-found: warn
+
+      - name: Build unsigned macOS app
+        run: |
+          ./macos/build.sh --release
+          test -f macos/.build/TailRemote.app/Contents/Resources/Web/i18n/fr.json
+          macos/.build/TailRemote.app/Contents/MacOS/TailRemote --help | head -5
+          ditto -c -k --keepParent macos/.build/TailRemote.app "$RUNNER_TEMP/TailscaleConnect-macos-${{ runner.arch }}-unsigned.zip"
+
+      - name: Upload unsigned macOS app
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: macos-unsigned-app
+          path: ${{ runner.temp }}/TailscaleConnect-macos-*-unsigned.zip
+          if-no-files-found: error

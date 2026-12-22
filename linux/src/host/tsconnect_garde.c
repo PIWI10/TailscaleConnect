@@ -12,6 +12,7 @@
 #include "tr_json.h"
 #include "tr_proc.h"
 #include "tr_settings.h"
+#include "tsc_garde.h"
 
 #include <arpa/inet.h>
 #include <errno.h>
@@ -27,70 +28,39 @@
 #include <time.h>
 #include <unistd.h>
 
-#define MAX_APPAREILS        32
-#define MAX_SUIVIS           32
+#define MAX_IDENTITES        32
 #define WHOIS_VALIDITE_MS    60000ULL
 #define NOTIFICATION_VUE_MS  1500ULL     /* fermée plus vite, sans choix : personne ne l'a vue */
-#define ATTENTE_ACCORD_MS    55000ULL
-#define DUREE_REFUS_MS       120000ULL
-#define JOURNAL_ANTI_REPET   60000ULL
 #define BORDURE_SESSION      "{ colors = { \"rgba(e5484dff)\", \"rgba(ff9f43ff)\" }, angle = 45 }"
 
+/* Réponse de `tailscale whois` gardée une minute. */
 typedef struct {
-    char nom[64];
-    char id[64];           /* StableID Tailscale imposé par garde.json (facultatif) */
-    bool controle;
-} appareil_t;
-
-typedef struct {
+    char ip[64];
     char nom[64];
     char id[64];
-} empreinte_t;
+    uint64_t quand_ms;     /* 0 : libre */
+} identite_t;
 
-typedef enum { ACC_AUCUN = 0, ACC_ATTENTE, ACC_ACCORDE, ACC_REFUSE } etat_accord_t;
-
-typedef struct {
-    bool utilise;
-    char ip[64];
-    char nom[64];          /* nom Tailscale de l'appareil, "" si inconnu */
-    char id[64];           /* StableID Tailscale (vide en réseau local) */
-    char compte[128];
-    uint64_t whois_ms;
-    uint64_t vu_ms;
-    etat_accord_t etat;
-    uint64_t echeance_ms;  /* fin de validité de l'accord ou du refus */
-    uint64_t journal_ms;   /* anti-répétition des refus « appareil inconnu » */
-} suivi_t;
-
+/* Les décisions sont dans shared/tsconnect/tsc_garde.c, communes aux trois systèmes. Ici : fichiers, whois,
+ * notifications, bordure, attentes et routes locales. */
 static struct {
     pthread_mutex_t mu;
     pthread_cond_t cv;
-    bool pret;
+    tsc_garde_t *g;
 
     char chemin_config[PATH_MAX];
     char chemin_journal[PATH_MAX];
     char chemin_empreintes[PATH_MAX];
     struct timespec mtime_config;
-    empreinte_t empreintes[MAX_APPAREILS];
-    int n_empreintes;
-
-    appareil_t appareils[MAX_APPAREILS];
-    int n_appareils;
-    bool accord_sur_le_pc;
-    int duree_accord_min;
-    bool reseau_local;
-    bool verifier_maj;
     char cert_fichier[1024];
     char cert_cle[1024];
 
-    suivi_t suivis[MAX_SUIVIS];
+    identite_t identites[MAX_IDENTITES];
 
     tr_host_t *host;
     pthread_t veilleur;
     bool veilleur_lance;
     bool arret;
-    char en_session[TR_MAX_SESSIONS][64];   /* IP des sessions connectées au dernier tour */
-    int n_en_session;
     char bordure_origine[192];
     bool bordure_changee;
 } G = { .mu = PTHREAD_MUTEX_INITIALIZER, .cv = PTHREAD_COND_INITIALIZER };
@@ -126,33 +96,6 @@ static void maintenant_iso(char *out, size_t cap) {
     strftime(out, cap, "%Y-%m-%dT%H:%M:%S%z", &tmv);
 }
 
-/* Appelé verrou tenu. */
-static void journal(const char *evenement, const char *appareil, const char *ip, const char *detail) {
-    if (!G.chemin_journal[0]) return;
-    creer_parents(G.chemin_journal);
-    FILE *f = fopen(G.chemin_journal, "a");
-    if (!f) return;
-    char quand[40];
-    maintenant_iso(quand, sizeof(quand));
-    tr_jb_t jb;
-    tr_jb_init(&jb, 256);
-    tr_jb_obj_begin(&jb);
-    tr_jb_kv_str(&jb, "quand", quand);
-    tr_jb_kv_str(&jb, "evenement", evenement);
-    tr_jb_kv_str(&jb, "appareil", appareil && appareil[0] ? appareil : "inconnu");
-    if (ip && ip[0]) tr_jb_kv_str(&jb, "ip", ip);
-    if (detail && detail[0]) tr_jb_kv_str(&jb, "detail", detail);
-    tr_jb_obj_end(&jb);
-    size_t len = 0;
-    char *ligne = tr_jb_take(&jb, &len);
-    if (ligne) {
-        fwrite(ligne, 1, len, f);
-        fputc('\n', f);
-        free(ligne);
-    }
-    fclose(f);
-}
-
 /* Banc d'essai : TSCONNECT_BANC_SILENCE=1 n'affiche rien sur l'écran (ni notification ni bordure). */
 static bool banc_silencieux(void) {
 #ifdef TSCONNECT_BANC_ESSAI
@@ -172,16 +115,29 @@ static void notifier(const char *titre, const char *corps, bool urgent) {
     (void)tr_proc_spawn_detached(argv, NULL);
 }
 
-/* ---------------------------------------------------------------- réglages */
+/* Journal de la garde commune ; appelé verrou tenu. */
+static void journal(void *donnees, const char *evenement, const char *appareil, const char *ip, const char *detail) {
+    (void)donnees;
+    if (strcmp(evenement, "session_ouverte") == 0) {
+        char corps[192];
+        snprintf(corps, sizeof(corps), "%s est connecté à ce PC. Pour tout couper : tailscaleconnect couper", appareil);
+        notifier("TailscaleConnect : session ouverte", corps, true);
+    } else if (strcmp(evenement, "session_fermee") == 0) {
+        notifier("TailscaleConnect : session terminée", appareil, false);
+    }
+    if (!G.chemin_journal[0]) return;
+    creer_parents(G.chemin_journal);
+    FILE *f = fopen(G.chemin_journal, "a");
+    if (!f) return;
+    char quand[40];
+    maintenant_iso(quand, sizeof(quand));
+    char *ligne = tsc_ligne_journal(quand, evenement, appareil, ip, detail);
+    if (ligne) fprintf(f, "%s\n", ligne);
+    tsc_liberer(ligne);
+    fclose(f);
+}
 
-static const char REGLAGES_DEFAUT[] =
-    "{\n"
-    "  \"appareils\": {},\n"
-    "  \"accord_sur_le_pc\": true,\n"
-    "  \"duree_accord_min\": 240,\n"
-    "  \"reseau_local\": false,\n"
-    "  \"verifier_maj\": false\n"
-    "}\n";
+/* ---------------------------------------------------------------- réglages */
 
 static void chemin_personnel(const char *ecrit, char *out, size_t cap) {
     const char *maison = getenv("HOME");
@@ -189,67 +145,41 @@ static void chemin_personnel(const char *ecrit, char *out, size_t cap) {
     else snprintf(out, cap, "%s", ecrit);
 }
 
-/* Appelé verrou tenu. Relit garde.json s'il a changé (ou s'il n'a jamais été lu). */
+/* Appelé verrou tenu. La garde existe toujours après cet appel ; sans réglages lisibles, elle n'autorise personne. */
 static void recharger_si_besoin(void) {
+    if (!G.g) {
+        G.g = tsc_garde_creer();
+        if (!G.g) abort();       /* plus de mémoire : s'arrêter plutôt que tourner sans garde */
+        tsc_garde_journal(G.g, journal, NULL);
+    }
+    if (!G.chemin_config[0]) return;
     struct stat st;
     if (stat(G.chemin_config, &st) != 0) {
         creer_parents(G.chemin_config);
         FILE *f = fopen(G.chemin_config, "wx");
         if (f) {
-            fputs(REGLAGES_DEFAUT, f);
+            fputs(tsc_reglages_defaut(), f);
             fclose(f);
         }
         if (stat(G.chemin_config, &st) != 0) return;
     }
-    if (G.pret && st.st_mtim.tv_sec == G.mtime_config.tv_sec &&
-        st.st_mtim.tv_nsec == G.mtime_config.tv_nsec) {
-        return;
-    }
+    if (st.st_mtim.tv_sec == G.mtime_config.tv_sec && st.st_mtim.tv_nsec == G.mtime_config.tv_nsec) return;
     FILE *f = fopen(G.chemin_config, "r");
     if (!f) return;
     char buf[16384];
     size_t n = fread(buf, 1, sizeof(buf) - 1, f);
     fclose(f);
     buf[n] = '\0';
-    tr_jv_t *racine = tr_json_parse(buf, n);
-    if (!tr_jv_is_obj(racine)) {
-        tr_json_free(racine);
-        if (!G.pret) {
-            /* Fichier illisible au démarrage : on reste fermé (aucun appareil). */
-            G.n_appareils = 0;
-            G.accord_sur_le_pc = true;
-            G.duree_accord_min = 240;
-            G.reseau_local = false;
-            G.verifier_maj = false;
-            G.pret = true;
-        }
+    G.mtime_config = st.st_mtim;
+    if (!tsc_garde_regler(G.g, buf, n)) {
         fprintf(stderr, "[tailscaleconnect] %s illisible : réglages précédents conservés\n", G.chemin_config);
-        G.mtime_config = st.st_mtim;
         return;
     }
-    G.n_appareils = 0;
-    const tr_jv_t *app = tr_jv_get(racine, "appareils");
-    if (tr_jv_is_obj(app)) {
-        for (size_t i = 0; i < app->u.obj.count && G.n_appareils < MAX_APPAREILS; ++i) {
-            const tr_jv_pair_t *p = &app->u.obj.pairs[i];
-            if (!p->key || !p->key[0]) continue;
-            appareil_t *a = &G.appareils[G.n_appareils++];
-            snprintf(a->nom, sizeof(a->nom), "%s", p->key);
-            a->controle = tr_jv_is_obj(p->val) ? tr_jv_bool(tr_jv_get(p->val, "controle"), true) : true;
-            snprintf(a->id, sizeof(a->id), "%s", tr_jv_is_obj(p->val) ? tr_jv_str(tr_jv_get(p->val, "id"), "") : "");
-        }
-    }
-    G.accord_sur_le_pc = tr_jv_bool(tr_jv_get(racine, "accord_sur_le_pc"), true);
-    int64_t duree = tr_jv_i64(tr_jv_get(racine, "duree_accord_min"), 240);
-    G.duree_accord_min = (int)(duree < 1 ? 1 : (duree > 7 * 24 * 60 ? 7 * 24 * 60 : duree));
-    G.reseau_local = tr_jv_bool(tr_jv_get(racine, "reseau_local"), false);
-    G.verifier_maj = tr_jv_bool(tr_jv_get(racine, "verifier_maj"), false);
+    tr_jv_t *racine = tr_json_parse(buf, n);
     const tr_jv_t *cert = tr_jv_get(racine, "certificat");
     chemin_personnel(tr_jv_str(tr_jv_get(cert, "fichier"), ""), G.cert_fichier, sizeof(G.cert_fichier));
     chemin_personnel(tr_jv_str(tr_jv_get(cert, "cle"), ""), G.cert_cle, sizeof(G.cert_cle));
     tr_json_free(racine);
-    G.mtime_config = st.st_mtim;
-    G.pret = true;
 }
 
 bool tsconnect_garde_certificat(char *fichier, size_t cap_fichier, char *cle, size_t cap_cle) {
@@ -262,92 +192,38 @@ bool tsconnect_garde_certificat(char *fichier, size_t cap_fichier, char *cle, si
     return present;
 }
 
-static const appareil_t *appareil_par_nom(const char *nom) {
-    if (!nom || !nom[0]) return NULL;
-    for (int i = 0; i < G.n_appareils; ++i) {
-        if (strcasecmp(G.appareils[i].nom, nom) == 0) return &G.appareils[i];
-    }
-    return NULL;
-}
-
-/* ----------------------------------------------------------- empreintes */
-
-/*
- * Le nom d'un appareil Tailscale peut être changé par l'appareil lui-même ; son StableID non.
- * Au premier contact d'un appareil de la liste, on note son StableID (sauf si garde.json en
- * impose un) ; ensuite, un appareil qui porte ce nom avec un autre identifiant est refusé.
- */
-
 /* Appelé verrou tenu. */
 static void charger_empreintes(void) {
-    G.n_empreintes = 0;
     FILE *f = fopen(G.chemin_empreintes, "r");
     if (!f) return;
     char buf[8192];
     size_t n = fread(buf, 1, sizeof(buf) - 1, f);
     fclose(f);
     buf[n] = '\0';
-    tr_jv_t *r = tr_json_parse(buf, n);
-    if (tr_jv_is_obj(r)) {
-        for (size_t i = 0; i < r->u.obj.count && G.n_empreintes < MAX_APPAREILS; ++i) {
-            const tr_jv_pair_t *p = &r->u.obj.pairs[i];
-            const char *id = tr_jv_str(p->val, "");
-            if (!p->key || !p->key[0] || !id[0]) continue;
-            empreinte_t *e = &G.empreintes[G.n_empreintes++];
-            snprintf(e->nom, sizeof(e->nom), "%s", p->key);
-            snprintf(e->id, sizeof(e->id), "%s", id);
-        }
-    }
-    tr_json_free(r);
+    tsc_garde_lire_empreintes(G.g, buf, n);
 }
 
 /* Appelé verrou tenu. */
 static void sauver_empreintes(void) {
+    char *json = tsc_garde_empreintes_a_ecrire(G.g);
+    if (!json) return;
     creer_parents(G.chemin_empreintes);
     char tmp[PATH_MAX + 8];
     snprintf(tmp, sizeof(tmp), "%s.tmp", G.chemin_empreintes);
     FILE *f = fopen(tmp, "w");
-    if (!f) return;
-    tr_jb_t jb;
-    tr_jb_init(&jb, 512);
-    tr_jb_obj_begin(&jb);
-    for (int i = 0; i < G.n_empreintes; ++i) tr_jb_kv_str(&jb, G.empreintes[i].nom, G.empreintes[i].id);
-    tr_jb_obj_end(&jb);
-    size_t len = 0;
-    char *json = tr_jb_take(&jb, &len);
-    if (json) {
-        fwrite(json, 1, len, f);
-        fputc('\n', f);
-        free(json);
+    if (f) {
+        fprintf(f, "%s\n", json);
+        if (fclose(f) == 0) (void)rename(tmp, G.chemin_empreintes);
     }
-    fclose(f);
-    (void)rename(tmp, G.chemin_empreintes);
-}
-
-/* Appelé verrou tenu. Vrai si l'identifiant correspond à celui attendu pour ce nom. */
-static bool empreinte_valide(const appareil_t *a, const char *nom, const char *id, const char *ip) {
-    if (!id || !id[0]) return false;
-    if (a->id[0]) return strcmp(a->id, id) == 0;
-    for (int i = 0; i < G.n_empreintes; ++i) {
-        if (strcasecmp(G.empreintes[i].nom, nom) == 0) return strcmp(G.empreintes[i].id, id) == 0;
-    }
-    if (G.n_empreintes >= MAX_APPAREILS) return false;
-    empreinte_t *e = &G.empreintes[G.n_empreintes++];
-    snprintf(e->nom, sizeof(e->nom), "%s", nom);
-    snprintf(e->id, sizeof(e->id), "%s", id);
-    sauver_empreintes();
-    journal("empreinte_enregistree", nom, ip, id);
-    return true;
+    tsc_liberer(json);
 }
 
 /* ------------------------------------------------------------- identité */
 
 /* Nom de l'appareil derrière une IP du tailnet : première étiquette du nom MagicDNS. */
-static bool whois(const char *ip, char *nom, size_t cap_nom, char *id, size_t cap_id,
-                  char *compte, size_t cap_compte) {
+static bool whois(const char *ip, char *nom, size_t cap_nom, char *id, size_t cap_id) {
     nom[0] = '\0';
     id[0] = '\0';
-    compte[0] = '\0';
 #ifdef TSCONNECT_BANC_ESSAI
     /* Banc d'essai : TSCONNECT_BANC_WHOIS="100.64.0.9=telephone,100.64.0.10=nas/idnas" (id facultatif) */
     const char *banc = getenv("TSCONNECT_BANC_WHOIS");
@@ -364,7 +240,6 @@ static bool whois(const char *ip, char *nom, size_t cap_nom, char *id, size_t ca
                 if (barre) *barre = '\0';
                 snprintf(nom, cap_nom, "%s", eg + 1);
                 snprintf(id, cap_id, "%s", barre ? barre + 1 : nom);
-                snprintf(compte, cap_compte, "banc-d-essai");
                 return true;
             }
         }
@@ -386,64 +261,40 @@ static bool whois(const char *ip, char *nom, size_t cap_nom, char *id, size_t ca
     free(sortie);
     const tr_jv_t *noeud = tr_jv_get(racine, "Node");
     const char *nom_dns = tr_jv_str(tr_jv_get(noeud, "Name"), "");
-    const char *login = tr_jv_str(tr_jv_get(tr_jv_get(racine, "UserProfile"), "LoginName"), "");
     snprintf(id, cap_id, "%s", tr_jv_str(tr_jv_get(noeud, "StableID"), ""));
     size_t l = strcspn(nom_dns, ".");
     if (l > 0 && l < cap_nom) {
         memcpy(nom, nom_dns, l);
         nom[l] = '\0';
     }
-    snprintf(compte, cap_compte, "%s", login);
     tr_json_free(racine);
     return nom[0] != '\0' && id[0] != '\0';
 }
 
-/* Appelé verrou tenu ; peut le relâcher le temps du `tailscale whois`. */
-static suivi_t *suivi_pour_ip(const char *ip, bool direct) {
-    uint64_t maintenant = tr_host_now_ms();
-    suivi_t *s = NULL;
-    suivi_t *libre = NULL;
-    suivi_t *plus_ancien = NULL;
-    for (int i = 0; i < MAX_SUIVIS; ++i) {
-        suivi_t *c = &G.suivis[i];
-        if (c->utilise && strcmp(c->ip, ip) == 0) { s = c; break; }
-        if (!c->utilise && !libre) libre = c;
-        if (c->utilise && c->etat != ACC_ATTENTE && (!plus_ancien || c->vu_ms < plus_ancien->vu_ms)) plus_ancien = c;
+/* Appelé verrou tenu, relâché le temps du `tailscale whois`. Nom et identifiant vides si l'appareil est inconnu. */
+static void identifier(const char *ip, char nom[64], char id[64]) {
+    uint64_t t = tr_host_now_ms();
+    for (int i = 0; i < MAX_IDENTITES; ++i) {
+        const identite_t *c = &G.identites[i];
+        if (!c->quand_ms || strcmp(c->ip, ip) != 0 || t - c->quand_ms > WHOIS_VALIDITE_MS) continue;
+        memcpy(nom, c->nom, 64);
+        memcpy(id, c->id, 64);
+        return;
     }
-    if (!s) {
-        s = libre ? libre : plus_ancien;
-        if (!s) return NULL;
-        memset(s, 0, sizeof(*s));
-        s->utilise = true;
-        snprintf(s->ip, sizeof(s->ip), "%s", ip);
+    pthread_mutex_unlock(&G.mu);
+    bool ok = whois(ip, nom, 64, id, 64);
+    pthread_mutex_lock(&G.mu);
+    if (!ok) nom[0] = id[0] = '\0';
+    identite_t *place = &G.identites[0];
+    for (int i = 0; i < MAX_IDENTITES; ++i) {
+        identite_t *c = &G.identites[i];
+        if (c->quand_ms && strcmp(c->ip, ip) == 0) { place = c; break; }
+        if (c->quand_ms < place->quand_ms) place = c;
     }
-    s->vu_ms = maintenant;
-    if (direct) {
-        /* Réseau local : pas de whois possible, l'appareil s'appelle « lan-<ip> ». */
-        snprintf(s->nom, sizeof(s->nom), "lan-%s", ip);
-        for (char *p = s->nom; *p; ++p) if (*p == '.' || *p == ':') *p = '-';
-        return s;
-    }
-    if (s->whois_ms == 0 || maintenant - s->whois_ms > WHOIS_VALIDITE_MS) {
-        char nom[64], id[64], compte[128];
-        char ip_copie[64];
-        snprintf(ip_copie, sizeof(ip_copie), "%s", ip);
-        pthread_mutex_unlock(&G.mu);
-        bool ok = whois(ip_copie, nom, sizeof(nom), id, sizeof(id), compte, sizeof(compte));
-        pthread_mutex_lock(&G.mu);
-        /* L'entrée a pu être recyclée pendant le whois : on la retrouve. */
-        if (!s->utilise || strcmp(s->ip, ip_copie) != 0) return suivi_pour_ip(ip_copie, direct);
-        if (ok) {
-            snprintf(s->nom, sizeof(s->nom), "%s", nom);
-            snprintf(s->id, sizeof(s->id), "%s", id);
-            snprintf(s->compte, sizeof(s->compte), "%s", compte);
-        } else {
-            s->nom[0] = '\0';
-            s->id[0] = '\0';
-        }
-        s->whois_ms = tr_host_now_ms();
-    }
-    return s;
+    snprintf(place->ip, sizeof(place->ip), "%s", ip);
+    memcpy(place->nom, nom, 64);
+    memcpy(place->id, id, 64);
+    place->quand_ms = tr_host_now_ms();
 }
 
 /* -------------------------------------------------------------- accord */
@@ -453,26 +304,6 @@ typedef struct {
     char nom[64];
     bool controle;
 } demande_t;
-
-/* Appelé verrou tenu, qu'il relâche en attendant. Aucun service de notifications (sway sans mako, serveur…) :
- * la demande reste ouverte jusqu'à son échéance, pour qu'on y réponde par la commande ou le widget. */
-static void attendre_autre_reponse(const char *ip) {
-    for (;;) {
-        const suivi_t *s = NULL;
-        for (int i = 0; i < MAX_SUIVIS; ++i) {
-            if (G.suivis[i].utilise && strcmp(G.suivis[i].ip, ip) == 0) s = &G.suivis[i];
-        }
-        uint64_t maintenant = tr_host_now_ms();
-        if (!s || s->etat != ACC_ATTENTE || G.arret || maintenant >= s->echeance_ms) return;
-        uint64_t reste = s->echeance_ms - maintenant;
-        struct timespec t;
-        clock_gettime(CLOCK_REALTIME, &t);
-        t.tv_sec += (time_t)(reste / 1000);
-        t.tv_nsec += (long)(reste % 1000) * 1000000L;
-        if (t.tv_nsec >= 1000000000L) { t.tv_sec++; t.tv_nsec -= 1000000000L; }
-        pthread_cond_timedwait(&G.cv, &G.mu, &t);
-    }
-}
 
 static void *fil_notification(void *arg) {
     demande_t *d = (demande_t *)arg;
@@ -489,31 +320,18 @@ static void *fil_notification(void *arg) {
     size_t len = 0;
     int code = -1;
     uint64_t affichee = tr_host_now_ms();
-    int rc = tr_proc_capture(banc_silencieux() ? argv_banc : argv, (int)ATTENTE_ACCORD_MS + 5000, 4096,
+    int rc = tr_proc_capture(banc_silencieux() ? argv_banc : argv, TSC_ATTENTE_ACCORD_MS + 5000, 4096,
                              false, &sortie, &len, &code);
     const char *choix = (rc == 0 && sortie) ? sortie : "";
+    /* Notification impossible (aucun service), ou refermée aussitôt sans qu'on ait pu la voir (plein écran, « ne pas
+     * déranger ») : ce n'est pas une absence de réponse. La demande reste ouverte jusqu'à son échéance, pour la
+     * commande et le widget. */
+    bool jamais_vue = rc != 0 || code != 0 || (!choix[0] && tr_host_now_ms() - affichee < NOTIFICATION_VUE_MS);
 
     pthread_mutex_lock(&G.mu);
-    /* Notification impossible, ou refermée aussitôt sans qu'on ait pu la voir (plein écran, « ne pas déranger ») :
-     * ce n'est pas une absence de réponse. */
-    bool jamais_vue = rc != 0 || code != 0 || (!choix[0] && tr_host_now_ms() - affichee < NOTIFICATION_VUE_MS);
-    if (jamais_vue) attendre_autre_reponse(d->ip);
-    for (int i = 0; i < MAX_SUIVIS; ++i) {
-        suivi_t *s = &G.suivis[i];
-        if (!s->utilise || strcmp(s->ip, d->ip) != 0 || s->etat != ACC_ATTENTE) continue;
-        if (strncmp(choix, "accepter", 8) == 0) {
-            s->etat = ACC_ACCORDE;
-            s->echeance_ms = tr_host_now_ms() + (uint64_t)G.duree_accord_min * 60000ULL;
-            journal("accorde", s->nom, s->ip, "notification");
-        } else if (strncmp(choix, "refuser", 7) == 0) {
-            s->etat = ACC_REFUSE;
-            s->echeance_ms = tr_host_now_ms() + DUREE_REFUS_MS;
-            journal("refuse", s->nom, s->ip, "notification");
-        } else {
-            s->etat = ACC_AUCUN;
-            journal("sans_reponse", s->nom, s->ip, NULL);
-        }
-    }
+    if (strncmp(choix, "accepter", 8) == 0) tsc_garde_repondre(G.g, tr_host_now_ms(), d->ip, true, "notification");
+    else if (strncmp(choix, "refuser", 7) == 0) tsc_garde_repondre(G.g, tr_host_now_ms(), d->ip, false, "notification");
+    else if (!jamais_vue) tsc_garde_sans_reponse(G.g, tr_host_now_ms(), d->ip);
     pthread_cond_broadcast(&G.cv);
     pthread_mutex_unlock(&G.mu);
     free(sortie);
@@ -521,24 +339,18 @@ static void *fil_notification(void *arg) {
     return NULL;
 }
 
-/* Appelé verrou tenu. */
-static void demander_accord(suivi_t *s, bool controle) {
-    s->etat = ACC_ATTENTE;
-    s->echeance_ms = tr_host_now_ms() + ATTENTE_ACCORD_MS;
-    journal("accord_demande", s->nom, s->ip, NULL);
+/* Appelé verrou tenu. Sans fenêtre possible, la demande reste ouverte pour la commande et le widget. */
+static void demander_accord(const char *ip, const tsc_decision_t *decision) {
     demande_t *d = calloc(1, sizeof(*d));
     if (!d) return;
-    snprintf(d->ip, sizeof(d->ip), "%s", s->ip);
-    snprintf(d->nom, sizeof(d->nom), "%s", s->nom);
-    d->controle = controle;
+    snprintf(d->ip, sizeof(d->ip), "%s", ip);
+    snprintf(d->nom, sizeof(d->nom), "%s", decision->nom);
+    d->controle = decision->controle;
     pthread_t th;
     pthread_attr_t attr;
     pthread_attr_init(&attr);
     pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
-    if (pthread_create(&th, &attr, fil_notification, d) != 0) {
-        free(d);
-        s->etat = ACC_AUCUN;
-    }
+    if (pthread_create(&th, &attr, fil_notification, d) != 0) free(d);
     pthread_attr_destroy(&attr);
 }
 
@@ -566,24 +378,6 @@ static void refuser(tailhttp_conn_t *conn, const tailhttp_req_t *req, int statut
     } else {
         tailhttp_send_error(conn, statut, message, "tailscaleconnect", false);
     }
-}
-
-static bool est_ressource_statique(const char *p) {
-    if (strncmp(p, "/api/", 5) == 0) return false;
-    if (strcmp(p, "/") == 0 || strcmp(p, "/index.html") == 0) return false;   /* état de l'hôte en ligne */
-    if (strncmp(p, "/display/", 9) == 0) return false;
-    if (strncmp(p, "/T/", 3) == 0 || strncmp(p, "/t/", 3) == 0) return false;
-    return true;
-}
-
-/* Ce qu'un appareil « regarder seulement » n'a pas le droit de faire. */
-static bool interdit_en_lecture_seule(const tailhttp_req_t *req) {
-    if (strcmp(req->path, "/api/clipboard") == 0) return true;          /* lire ou écrire le presse-papiers */
-    if (strcmp(req->path, "/api/drop-target") == 0) return true;        /* la sonde déplace le curseur */
-    if (strcmp(req->method, "GET") == 0) return false;
-    if (strcmp(req->path, "/api/offer") == 0) return false;
-    if (strncmp(req->path, "/api/sessions/", 14) == 0) return false;
-    return true;  /* envoi de fichiers, dépôt, réveil, écrans virtuels, sens du contrôle… */
 }
 
 /* ------------------------------------------------------ sessions & bordure */
@@ -623,65 +417,28 @@ static void bordure_session(bool active) {
     }
 }
 
-static const char *nom_pour_ip(const char *ip) {
-    for (int i = 0; i < MAX_SUIVIS; ++i) {
-        if (G.suivis[i].utilise && strcmp(G.suivis[i].ip, ip) == 0 && G.suivis[i].nom[0]) return G.suivis[i].nom;
-    }
-    return strcmp(ip, "127.0.0.1") == 0 || strcmp(ip, "::1") == 0 ? "ce PC" : ip;
-}
-
 /* Un tour de veille : expirations, sessions ouvertes / fermées, bordure. */
 static void tour_de_veille(void) {
     char actuelles[TR_MAX_SESSIONS][64];
+    const char *ips[TR_MAX_SESSIONS];
     int n = 0;
     tr_host_t *host = G.host;
     if (host) {
         pthread_mutex_lock(&host->mu);
         for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
             tr_session_t *s = host->sessions[i];
-            if (s && atomic_load(&s->connected) && n < TR_MAX_SESSIONS) {
-                snprintf(actuelles[n++], 64, "%s", s->owner);
-            }
+            if (!s || !atomic_load(&s->connected)) continue;
+            snprintf(actuelles[n], sizeof(actuelles[n]), "%s", s->owner);
+            ips[n] = actuelles[n];
+            n++;
         }
         pthread_mutex_unlock(&host->mu);
     }
-
     pthread_mutex_lock(&G.mu);
     recharger_si_besoin();
-    uint64_t maintenant = tr_host_now_ms();
-    for (int i = 0; i < MAX_SUIVIS; ++i) {
-        suivi_t *s = &G.suivis[i];
-        if (!s->utilise) continue;
-        if (s->etat == ACC_ACCORDE && maintenant > s->echeance_ms) {
-            s->etat = ACC_AUCUN;
-            journal("accord_expire", s->nom, s->ip, NULL);
-        } else if (s->etat == ACC_REFUSE && maintenant > s->echeance_ms) {
-            s->etat = ACC_AUCUN;
-        }
-    }
-    for (int i = 0; i < n; ++i) {
-        bool deja = false;
-        for (int j = 0; j < G.n_en_session; ++j) if (strcmp(G.en_session[j], actuelles[i]) == 0) deja = true;
-        if (!deja) {
-            const char *nom = nom_pour_ip(actuelles[i]);
-            journal("session_ouverte", nom, actuelles[i], NULL);
-            char corps[192];
-            snprintf(corps, sizeof(corps), "%s est connecté à ce PC. Pour tout couper : tailscaleconnect couper", nom);
-            notifier("TailscaleConnect : session ouverte", corps, true);
-        }
-    }
-    for (int j = 0; j < G.n_en_session; ++j) {
-        bool reste = false;
-        for (int i = 0; i < n; ++i) if (strcmp(G.en_session[j], actuelles[i]) == 0) reste = true;
-        if (!reste) {
-            const char *nom = nom_pour_ip(G.en_session[j]);
-            journal("session_fermee", nom, G.en_session[j], NULL);
-            notifier("TailscaleConnect : session terminée", nom, false);
-        }
-    }
-    bool avant = G.n_en_session > 0;
-    memcpy(G.en_session, actuelles, sizeof(actuelles));
-    G.n_en_session = n;
+    bool avant = tsc_garde_nb_sessions(G.g) > 0;
+    tsc_garde_tour(G.g, tr_host_now_ms(), ips, n);
+    pthread_cond_broadcast(&G.cv);       /* une demande vient peut-être d'expirer */
     pthread_mutex_unlock(&G.mu);
 
     /* La bordure se change hors du verrou (hyprctl peut prendre un moment). */
@@ -724,16 +481,8 @@ static int couper_tout(tr_host_t *host) {
     if (reveil) tr_host_wake_reaper(host);
 
     pthread_mutex_lock(&G.mu);
-    for (int i = 0; i < MAX_SUIVIS; ++i) {
-        suivi_t *s = &G.suivis[i];
-        if (s->utilise && s->etat != ACC_AUCUN) {
-            s->etat = ACC_REFUSE;   /* pas de reconnexion silencieuse juste après une coupure */
-            s->echeance_ms = tr_host_now_ms() + DUREE_REFUS_MS;
-        }
-    }
-    char detail[32];
-    snprintf(detail, sizeof(detail), "%d session(s)", n);
-    journal("coupure", "ce PC", NULL, detail);
+    recharger_si_besoin();
+    tsc_garde_couper(G.g, tr_host_now_ms(), n);
     pthread_cond_broadcast(&G.cv);
     pthread_mutex_unlock(&G.mu);
     return n;
@@ -741,59 +490,16 @@ static int couper_tout(tr_host_t *host) {
 
 /* ------------------------------------------------------ routes locales */
 
-static const char *nom_etat(etat_accord_t e) {
-    switch (e) {
-    case ACC_ATTENTE: return "en_attente";
-    case ACC_ACCORDE: return "accorde";
-    case ACC_REFUSE: return "refuse";
-    default: return "aucun";
-    }
-}
-
 static void route_locale(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req) {
     const char *route = req->path + strlen("/api/tailscaleconnect/");
     if (strcmp(req->method, "GET") == 0 && strcmp(route, "etat") == 0) {
-        tr_jb_t jb;
-        tr_jb_init(&jb, 1024);
         pthread_mutex_lock(&G.mu);
         recharger_si_besoin();
-        uint64_t maintenant = tr_host_now_ms();
-        tr_jb_obj_begin(&jb);
-        tr_jb_kv_bool(&jb, "accord_sur_le_pc", G.accord_sur_le_pc);
-        tr_jb_kv_int(&jb, "duree_accord_min", G.duree_accord_min);
-        tr_jb_kv_bool(&jb, "reseau_local", G.reseau_local);
-        tr_jb_kv_int(&jb, "sessions", G.n_en_session);
-        tr_jb_kv_arr_begin(&jb, "appareils");
-        for (int i = 0; i < G.n_appareils; ++i) {
-            tr_jb_obj_begin(&jb);
-            tr_jb_kv_str(&jb, "nom", G.appareils[i].nom);
-            tr_jb_kv_bool(&jb, "controle", G.appareils[i].controle);
-            tr_jb_obj_end(&jb);
-        }
-        tr_jb_arr_end(&jb);
-        tr_jb_kv_arr_begin(&jb, "vus");
-        for (int i = 0; i < MAX_SUIVIS; ++i) {
-            const suivi_t *s = &G.suivis[i];
-            if (!s->utilise) continue;
-            tr_jb_obj_begin(&jb);
-            tr_jb_kv_str(&jb, "nom", s->nom[0] ? s->nom : "inconnu");
-            tr_jb_kv_str(&jb, "ip", s->ip);
-            tr_jb_kv_str(&jb, "id", s->id);
-            tr_jb_kv_str(&jb, "etat", nom_etat(s->etat));
-            tr_jb_kv_bool(&jb, "autorise", appareil_par_nom(s->nom) != NULL);
-            tr_jb_kv_int(&jb, "reste_s", s->echeance_ms > maintenant ? (int64_t)((s->echeance_ms - maintenant) / 1000) : 0);
-            bool connecte = false;
-            for (int j = 0; j < G.n_en_session; ++j) if (strcmp(G.en_session[j], s->ip) == 0) connecte = true;
-            tr_jb_kv_bool(&jb, "connecte", connecte);
-            tr_jb_obj_end(&jb);
-        }
-        tr_jb_arr_end(&jb);
-        tr_jb_obj_end(&jb);
+        char *json = tsc_garde_etat_json(G.g, tr_host_now_ms());
         pthread_mutex_unlock(&G.mu);
-        size_t len = 0;
-        char *json = tr_jb_take(&jb, &len);
-        tailhttp_send_json(conn, 200, json, len, NULL);
-        free(json);
+        if (json) tailhttp_send_json(conn, 200, json, strlen(json), NULL);
+        else tailhttp_send_error(conn, 500, "État indisponible.", "tailscaleconnect", false);
+        tsc_liberer(json);
         return;
     }
     if (strcmp(req->method, "POST") == 0 && strcmp(route, "couper") == 0) {
@@ -808,20 +514,11 @@ static void route_locale(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_
         const char *nom = tr_jv_str(tr_jv_get(corps, "appareil"), "");
         const char *decision = tr_jv_str(tr_jv_get(corps, "decision"), "");
         bool accepter = strcmp(decision, "accepter") == 0;
-        bool refuse = strcmp(decision, "refuser") == 0;
         int n = 0;
-        if (nom[0] && (accepter || refuse)) {
+        if (accepter || strcmp(decision, "refuser") == 0) {
             pthread_mutex_lock(&G.mu);
-            for (int i = 0; i < MAX_SUIVIS; ++i) {
-                suivi_t *s = &G.suivis[i];
-                if (!s->utilise || strcasecmp(s->nom, nom) != 0) continue;
-                if (accepter && s->etat != ACC_ATTENTE) continue;   /* on n'accorde qu'une demande en cours */
-                s->etat = accepter ? ACC_ACCORDE : ACC_REFUSE;
-                s->echeance_ms = tr_host_now_ms() +
-                    (accepter ? (uint64_t)G.duree_accord_min * 60000ULL : DUREE_REFUS_MS);
-                journal(accepter ? "accorde" : "refuse", s->nom, s->ip, "commande");
-                n++;
-            }
+            recharger_si_besoin();
+            n = tsc_garde_repondre_nom(G.g, tr_host_now_ms(), nom, accepter, "commande");
             pthread_cond_broadcast(&G.cv);
             pthread_mutex_unlock(&G.mu);
         }
@@ -838,125 +535,51 @@ static void route_locale(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_
 
 bool tsconnect_garde_requete(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req,
                            bool direct, bool local, bool direct_authentifie) {
-    bool route_tailscaleconnect = strncmp(req->path, "/api/tailscaleconnect/", 13) == 0;
-    if (local) {
-        if (route_tailscaleconnect) {
-            route_locale(host, conn, req);
-            return true;
-        }
-        return false;   /* le PC lui-même (panneau, CLI) : clé locale déjà vérifiée par l'hôte */
-    }
-    if (route_tailscaleconnect) {
-        refuser(conn, req, 403, "Réservé à ce PC.");
+    if (local) {     /* le PC lui-même (panneau, CLI) : clé locale déjà vérifiée par l'hôte */
+        if (strncmp(req->path, "/api/tailscaleconnect/", strlen("/api/tailscaleconnect/")) != 0) return false;
+        route_locale(host, conn, req);
         return true;
     }
+    char ip[64];
+    tr_host_get_caller_ip(host, req, direct, ip, sizeof(ip));
+    char nom[64] = "", id[64] = "";
 
     pthread_mutex_lock(&G.mu);
     recharger_si_besoin();
-    if (direct && !G.reseau_local) {
-        pthread_mutex_unlock(&G.mu);
-        refuser(conn, req, 403, "L'accès par le réseau local est désactivé sur ce PC.");
-        return true;
-    }
-    if (direct && !direct_authentifie) {
-        pthread_mutex_unlock(&G.mu);
-        return false;   /* page de connexion et jeton : gérés par l'hôte, rien d'exposé */
-    }
-
-    char ip[64];
-    tr_host_get_caller_ip(host, req, direct, ip, sizeof(ip));
-    suivi_t *s = suivi_pour_ip(ip, direct);
-    if (!s) {
-        pthread_mutex_unlock(&G.mu);
-        refuser(conn, req, 503, "Trop d'appareils suivis, réessayez dans un instant.");
-        return true;
-    }
-    const appareil_t *a = appareil_par_nom(s->nom);
-    if (!a) {
-        uint64_t maintenant = tr_host_now_ms();
-        if (maintenant - s->journal_ms > JOURNAL_ANTI_REPET || s->journal_ms == 0) {
-            s->journal_ms = maintenant;
-            journal("refuse_inconnu", s->nom, s->ip, req->path);
-        }
-        pthread_mutex_unlock(&G.mu);
-        refuser(conn, req, 403, "Cet appareil n'est pas autorisé à se connecter à ce PC.");
-        return true;
-    }
-    if (!direct && !empreinte_valide(a, s->nom, s->id, s->ip)) {
-        uint64_t maintenant = tr_host_now_ms();
-        if (maintenant - s->journal_ms > JOURNAL_ANTI_REPET || s->journal_ms == 0) {
-            s->journal_ms = maintenant;
-            journal("empreinte_differente", s->nom, s->ip, s->id);
-        }
-        pthread_mutex_unlock(&G.mu);
-        refuser(conn, req, 403, "Cet appareil porte le nom d'un appareil autorisé, mais ce n'est pas lui.");
-        return true;
-    }
-    bool controle = a->controle;
-
-    if (est_ressource_statique(req->path)) {
-        pthread_mutex_unlock(&G.mu);
-        return false;   /* code de la page (js, css, icônes) : rien de privé */
-    }
-    if (!controle && interdit_en_lecture_seule(req)) {
-        pthread_mutex_unlock(&G.mu);
-        refuser(conn, req, 403, "Cet appareil peut seulement regarder ce PC.");
-        return true;
-    }
-    if (!G.accord_sur_le_pc) {
+    /* Page de connexion et jeton du réseau local : gérés par l'hôte, rien d'exposé. */
+    if (direct && !direct_authentifie && tsc_garde_reseau_local(G.g)) {
         pthread_mutex_unlock(&G.mu);
         return false;
     }
-
-    uint64_t maintenant = tr_host_now_ms();
-    if (s->etat == ACC_ACCORDE && maintenant < s->echeance_ms) {
-        pthread_mutex_unlock(&G.mu);
-        return false;
-    }
-    if (s->etat == ACC_REFUSE && maintenant < s->echeance_ms) {
-        pthread_mutex_unlock(&G.mu);
-        refuser(conn, req, 403, "Accès refusé sur le PC. Réessayez dans deux minutes.");
-        return true;
-    }
-    if (s->etat != ACC_ATTENTE) demander_accord(s, controle);
-
-    /* Attente de la décision (notification ou `tailscaleconnect accepter`). */
-    char ip_attendue[64];
-    snprintf(ip_attendue, sizeof(ip_attendue), "%s", s->ip);
-    struct timespec limite;
-    clock_gettime(CLOCK_REALTIME, &limite);
-    limite.tv_sec += (time_t)(ATTENTE_ACCORD_MS / 1000ULL);
-    etat_accord_t etat = ACC_ATTENTE;
-    for (;;) {
-        suivi_t *c = NULL;
-        for (int i = 0; i < MAX_SUIVIS; ++i) {
-            if (G.suivis[i].utilise && strcmp(G.suivis[i].ip, ip_attendue) == 0) c = &G.suivis[i];
+    if (!direct) identifier(ip, nom, id);
+    tsc_appelant_t qui = { .ip = ip, .nom = nom, .id = id, .reseau_local = direct };
+    tsc_decision_t d = tsc_garde_examiner(G.g, tr_host_now_ms(), &qui, req->method, req->path);
+    sauver_empreintes();
+    if (d.verdict == TSC_ATTENDRE) {
+        if (d.demander) demander_accord(ip, &d);
+        /* Attente de la décision (notification, commande ou widget) ; la garde ferme elle-même une demande dépassée. */
+        tsc_etat_t etat;
+        while ((etat = tsc_garde_etat(G.g, tr_host_now_ms(), ip)) == TSC_EN_ATTENTE && !G.arret) {
+            struct timespec limite;
+            clock_gettime(CLOCK_REALTIME, &limite);
+            limite.tv_sec += 1;
+            pthread_cond_timedwait(&G.cv, &G.mu, &limite);
         }
-        etat = c ? c->etat : ACC_AUCUN;
-        if (etat != ACC_ATTENTE || G.arret) break;
-        if (pthread_cond_timedwait(&G.cv, &G.mu, &limite) == ETIMEDOUT) {
-            etat = ACC_AUCUN;
-            for (int i = 0; i < MAX_SUIVIS; ++i) {
-                if (G.suivis[i].utilise && strcmp(G.suivis[i].ip, ip_attendue) == 0) etat = G.suivis[i].etat;
-            }
-            break;
-        }
+        d.verdict = etat == TSC_ACCORDE ? TSC_LAISSER : TSC_REFUSER;
+        d.statut = 403;
+        d.message = etat == TSC_REFUSE ? "Accès refusé sur le PC."
+                                       : "Pas de réponse sur le PC. Rechargez la page pour redemander.";
     }
     pthread_mutex_unlock(&G.mu);
-
-    if (etat == ACC_ACCORDE) return false;
-    if (etat == ACC_REFUSE) {
-        refuser(conn, req, 403, "Accès refusé sur le PC.");
-    } else {
-        refuser(conn, req, 403, "Pas de réponse sur le PC. Rechargez la page pour redemander.");
-    }
+    if (d.verdict == TSC_LAISSER) return false;
+    refuser(conn, req, d.statut, d.message);
     return true;
 }
 
 bool tsconnect_garde_refuse_direct(tailhttp_conn_t *conn, const tailhttp_req_t *req) {
     pthread_mutex_lock(&G.mu);
     recharger_si_besoin();
-    bool ouvert = G.reseau_local;
+    bool ouvert = tsc_garde_reseau_local(G.g);
     pthread_mutex_unlock(&G.mu);
     if (ouvert) return false;
     refuser(conn, req, 403, "L'accès par le réseau local est désactivé sur ce PC.");
@@ -964,25 +587,16 @@ bool tsconnect_garde_refuse_direct(tailhttp_conn_t *conn, const tailhttp_req_t *
 }
 
 bool tsconnect_garde_lecture_seule(const char *ip) {
-    if (!ip || !ip[0]) return true;
-    if (strcmp(ip, "127.0.0.1") == 0 || strcmp(ip, "::1") == 0) return false;   /* le PC lui-même */
-    bool lecture_seule = true;   /* inconnu (entrée recyclée…) : aucune entrée clavier/souris */
     pthread_mutex_lock(&G.mu);
-    for (int i = 0; i < MAX_SUIVIS; ++i) {
-        const suivi_t *s = &G.suivis[i];
-        if (!s->utilise || strcmp(s->ip, ip) != 0) continue;
-        const appareil_t *a = appareil_par_nom(s->nom);
-        lecture_seule = a ? !a->controle : true;   /* inconnu entre-temps : aucune entrée */
-        break;
-    }
+    bool regarder = !G.g || tsc_garde_regarder_seulement(G.g, ip);
     pthread_mutex_unlock(&G.mu);
-    return lecture_seule;
+    return regarder;
 }
 
 bool tsconnect_garde_verifier_maj(void) {
     pthread_mutex_lock(&G.mu);
     recharger_si_besoin();
-    bool v = G.verifier_maj;
+    bool v = tsc_garde_verifier_maj(G.g);
     pthread_mutex_unlock(&G.mu);
     return v;
 }
@@ -994,14 +608,15 @@ void tsconnect_garde_demarrer(tr_host_t *host) {
     dossier_xdg("XDG_CONFIG_HOME", ".config", "tailscaleconnect/garde.json", G.chemin_config, sizeof(G.chemin_config));
     dossier_xdg("XDG_STATE_HOME", ".local/state", "tailscaleconnect/journal.jsonl", G.chemin_journal, sizeof(G.chemin_journal));
     dossier_xdg("XDG_STATE_HOME", ".local/state", "tailscaleconnect/empreintes.json", G.chemin_empreintes, sizeof(G.chemin_empreintes));
-    charger_empreintes();
     recharger_si_besoin();
+    charger_empreintes();
     G.host = host;
     G.arret = false;
-    journal("demarrage", "ce PC", NULL, NULL);
+    journal(NULL, "demarrage", "ce PC", NULL, NULL);
+    int n = tsc_garde_nb_appareils(G.g);
     pthread_mutex_unlock(&G.mu);
     if (pthread_create(&G.veilleur, NULL, fil_veilleur, NULL) == 0) G.veilleur_lance = true;
-    fprintf(stderr, "[tailscaleconnect] garde active : %s (%d appareil(s) autorisé(s))\n", G.chemin_config, G.n_appareils);
+    fprintf(stderr, "[tailscaleconnect] garde active : %s (%d appareil(s) autorisé(s))\n", G.chemin_config, n);
 }
 
 void tsconnect_garde_arreter(void) {
@@ -1016,7 +631,7 @@ void tsconnect_garde_arreter(void) {
     bordure_session(false);
     pthread_mutex_lock(&G.mu);
     G.host = NULL;
-    journal("arret", "ce PC", NULL, NULL);
+    journal(NULL, "arret", "ce PC", NULL, NULL);
     pthread_mutex_unlock(&G.mu);
 }
 

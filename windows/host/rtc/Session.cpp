@@ -158,6 +158,7 @@ void Session::onDataChannelMessageCb(void* ud, const uint8_t* data, size_t len) 
     self->peerEventCount_.fetch_add(1, std::memory_order_relaxed);
     if (data[0] != '{') {
         if (data[0] >= 0x01 && data[0] <= 0x06) {
+            if (self->saisieInterdite_ && self->saisieInterdite_()) return;
             self->input_.receiveBinary(data, len);
             return;
         }
@@ -177,6 +178,7 @@ void Session::onDataChannelMessageCb(void* ud, const uint8_t* data, size_t len) 
         }
         return;
     }
+    if (self->saisieInterdite_ && self->saisieInterdite_()) return;     // clavier, souris, texte et Ctrl+Alt+Suppr
     std::string_view msg(reinterpret_cast<const char*>(data), len);
     if (msg.find("\"sas\"") != std::string_view::npos) {
         if (auto doc = JsonDoc::parse(msg); doc && doc["type"].str() == "sas") {

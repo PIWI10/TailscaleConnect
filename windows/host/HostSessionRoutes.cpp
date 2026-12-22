@@ -170,6 +170,10 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
         if (!session->valid()) {
             return replyError(res, "TailRTC initialization failed", 400);
         }
+        /* TailscaleConnect : relu à chaque message, un droit retiré en cours de session compte tout de suite. */
+        if (isDirect || !local(r)) {
+            session->interdireSaisie([&state, owner] { return state.garde.regarderSeulement(owner); });
+        }
         int rejectStatus = 0;
         const char* rejectMsg = nullptr;
         {

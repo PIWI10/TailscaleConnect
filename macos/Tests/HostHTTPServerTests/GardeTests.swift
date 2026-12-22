@@ -1,0 +1,270 @@
+import AppKit
+import Foundation
+import XCTest
+@testable import TailRemote
+
+extension Garde {
+    /// Pour les tests d'origine, qui ne portent pas sur la garde : l'appareil est sur la liste, sans accord à donner.
+    static func pourEssais() -> Garde {
+        let locales = (["127.0.0.1"] + DirectNetwork.interfaces().map(\.address))
+            .map { "\"lan-\($0.replacingOccurrences(of: ".", with: "-"))\":{}" }.joined(separator: ",")
+        return Garde(
+            reglages: "{\"appareils\":{\"essai\":{},\(locales)},\"accord_sur_le_pc\":false,\"reseau_local\":true}",
+            identifier: { _ in Identite(nom: "essai.exemple.ts.net", id: "nESSAI") }
+        )
+    }
+}
+
+/// TailscaleConnect : la garde sur le serveur macOS réel, avec un tailnet inventé.
+final class GardeTests: XCTestCase {
+    private var dossier: URL!
+    private var web: URL!
+    private var garde: Garde!
+    private var serveur: HostHTTPServer!
+    private var tache: Task<Void, Error>!
+    private var port: UInt16 = 0
+    private let origine = "https://atelier.exemple.ts.net:7443"
+
+    private static let tailnet: [String: Garde.Identite] = [
+        "100.64.0.9": .init(nom: "telephone.exemple.ts.net.", id: "nTEL"),
+        "100.64.0.10": .init(nom: "tablette.exemple.ts.net.", id: "nTAB"),
+        "100.64.0.11": .init(nom: "nas.exemple.ts.net.", id: "nNAS"),
+        "100.64.0.12": .init(nom: "telephone.exemple.ts.net.", id: "nFAUX"),
+    ]
+    private static let reglages = #"{"appareils":{"telephone":{"controle":true},"tablette":{"controle":false}}}"#
+
+    override func setUp() async throws {
+        dossier = FileManager.default.temporaryDirectory.appendingPathComponent("tsconnect-\(UUID())")
+        web = dossier.appendingPathComponent("Web")
+        try FileManager.default.createDirectory(at: web, withIntermediateDirectories: true)
+        try Data("<!doctype html><title>page privee</title>".utf8).write(to: web.appendingPathComponent("index.html"))
+        try Data("// code".utf8).write(to: web.appendingPathComponent("app.js"))
+        try Data(Self.reglages.utf8).write(to: dossier.appendingPathComponent("garde.json"))
+        try await lancer()
+    }
+
+    private func lancer(demander: Garde.Demander? = nil) async throws {
+        garde = Garde(dossier: dossier, identifier: { Self.tailnet[$0] }, demander: demander)
+        serveur = HostHTTPServer(
+            webRoot: web, port: 0, garde: garde,
+            handler: { try .json(["chemin": $0.path, "local": $0.local]) },
+            createUpload: { _, _, _, _, _, _ in throw PlatformError("envoi atteint", status: 418) },
+            downloadLookup: { _ in nil },
+            tailscaleProxyVerifier: { _, _, _ in true }
+        )
+        let s = serveur!
+        tache = Task { try await s.run() }
+        try await s.waitUntilListening()
+        await s.setRemoteURL(URL(string: origine))
+        let p = await s.listeningPort
+        port = try XCTUnwrap(p)
+    }
+
+    private func fermer() async {
+        await serveur.stop()
+        tache.cancel()
+        _ = await tache.result
+    }
+
+    override func tearDown() async throws {
+        await fermer()
+        try? FileManager.default.removeItem(at: dossier)
+    }
+
+    private func distant(_ ip: String, _ chemin: String = "/", _ methode: String = "GET") async throws -> (Int, String) {
+        let port = self.port, origine = self.origine
+        return try await Task.detached {
+            let client = try TCPClient(port: port)
+            var entetes = "Host: atelier.exemple.ts.net:7443\r\nX-Forwarded-For: \(ip)\r\nContent-Length: 0\r\n"
+            if methode != "GET" { entetes += "Origin: \(origine)\r\n" }
+            try client.write("\(methode) \(chemin) HTTP/1.1\r\n\(entetes)\r\n")
+            let r = try client.response()
+            return (r.status, String(decoding: r.body, as: UTF8.self))
+        }.value
+    }
+
+    private func attendre(_ nom: String) async throws {
+        for _ in 0..<100 {
+            let vus = garde.etat()["vus"] as? [[String: Any]] ?? []
+            if vus.contains(where: { $0["nom"] as? String == nom && $0["etat"] as? String == "en_attente" }) { return }
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        XCTFail("aucune demande en attente pour \(nom)")
+    }
+
+    private func accepter(_ ip: String, _ nom: String) async throws {
+        async let page = distant(ip)
+        try await attendre(nom)
+        // Le serveur répond aux autres pendant qu'une demande attend.
+        let autre = try await distant("100.64.0.11")
+        XCTAssertEqual(autre.0, 403)
+        XCTAssertEqual(garde.decider(nom: nom, accepter: true), 1)
+        let r = try await page
+        XCTAssertEqual(r.0, 200)
+        XCTAssertTrue(r.1.contains("page privee"))
+    }
+
+    func testHorsListe() async throws {
+        for chemin in ["/", "/app.js", "/api/status", "/api/files/download?token=x"] {
+            let r = try await distant("100.64.0.11", chemin)
+            XCTAssertEqual(r.0, 403, chemin)
+            XCTAssertFalse(r.1.contains("page privee"))
+        }
+        let envoi = try await distant("100.64.0.11", "/api/files/upload", "POST")
+        XCTAssertEqual(envoi.0, 403)
+        let inconnu = try await distant("100.64.0.99")
+        XCTAssertEqual(inconnu.0, 403)
+        let journal = try String(contentsOf: dossier.appendingPathComponent("journal.jsonl"), encoding: .utf8)
+        XCTAssertTrue(journal.contains(#""evenement":"refuse_inconnu","appareil":"nas""#))
+    }
+
+    func testAccordPuisCoupure() async throws {
+        let code = try await distant("100.64.0.9", "/app.js")
+        XCTAssertEqual(code.0, 200)
+        XCTAssertEqual(garde.decider(nom: "telephone", accepter: true), 0)
+        try await accepter("100.64.0.9", "telephone")
+        let envoi = try await distant("100.64.0.9", "/api/files/upload", "POST")
+        XCTAssertEqual(envoi.0, 418)
+        garde.couper(sessionsFermees: 0)
+        let apres = try await distant("100.64.0.9")
+        XCTAssertEqual(apres.0, 403)
+    }
+
+    func testFenetre() async throws {
+        await fermer()
+        try await lancer(demander: { _, _, controle, repondre in repondre(controle) })
+        let oui = try await distant("100.64.0.9")
+        XCTAssertEqual(oui.0, 200)
+        let non = try await distant("100.64.0.10")
+        XCTAssertEqual(non.0, 403)
+    }
+
+    func testNomVoleMemeApresRelance() async throws {
+        try await accepter("100.64.0.9", "telephone")
+        var faux = try await distant("100.64.0.12")
+        XCTAssertEqual(faux.0, 403)
+        await fermer()
+        try await lancer()
+        faux = try await distant("100.64.0.12")
+        XCTAssertEqual(faux.0, 403)
+        XCTAssertTrue(faux.1.contains("ce n'est pas lui"))
+    }
+
+    func testRegarderSeulement() async throws {
+        try await accepter("100.64.0.10", "tablette")
+        let etat = try await distant("100.64.0.10", "/api/status")
+        XCTAssertEqual(etat.0, 200)
+        for (m, c) in [("GET", "/api/clipboard"), ("POST", "/api/clipboard"), ("POST", "/api/files/upload"), ("POST", "/api/displays"),
+                       ("POST", "/api/wake"), ("GET", "/api/drop-target"), ("GET", "/api/files/download?token=x")] {
+            let r = try await distant("100.64.0.10", c, m)
+            XCTAssertEqual(r.0, 403, "\(m) \(c)")
+        }
+        XCTAssertTrue(garde.regarderSeulement("100.64.0.10"))
+        XCTAssertTrue(garde.regarderSeulement("100.64.0.11"))
+        XCTAssertTrue(garde.regarderSeulement(nil))
+    }
+
+    func testReserveAuMac() async throws {
+        try await accepter("100.64.0.9", "telephone")
+        for (m, c) in [("POST", "/api/update/install"), ("POST", "/api/update/check"), ("POST", "/api/direct"),
+                       ("GET", "/api/tailscaleconnect/etat"), ("POST", "/api/tailscaleconnect/decision")] {
+            let r = try await distant("100.64.0.9", c, m)
+            XCTAssertEqual(r.0, 403, "\(m) \(c)")
+        }
+    }
+
+    func testLanguesServiesParCeMac() async throws {
+        let langues = web.appendingPathComponent("i18n")
+        try FileManager.default.createDirectory(at: langues, withIntermediateDirectories: true)
+        try Data(#"{"a":"b"}"#.utf8).write(to: langues.appendingPathComponent("fr.json"))
+        try Data("prive".utf8).write(to: dossier.appendingPathComponent("prive.json"))
+        try await accepter("100.64.0.9", "telephone")
+        let r = try await distant("100.64.0.9", "/i18n/fr.json?v=1")
+        XCTAssertEqual(r.0, 200)
+        XCTAssertEqual(r.1, #"{"a":"b"}"#)
+        for chemin in ["/i18n/../../prive.json", "/i18n/prive.json", "/i18n/%2e%2e/prive.json", "/garde.json"] {
+            let refus = try await distant("100.64.0.9", chemin)
+            XCTAssertEqual(refus.0, 404, chemin)
+        }
+    }
+
+    func testReseauLocalFerme() async throws {
+        try await serveur.configureDirect(DirectNetworkConfig(enabled: true, port: 28471, token: "jeton-d-essai"))
+        for chemin in ["/", "/T/jeton-d-essai", "/?token=jeton-d-essai", "/app.js", "/api/status"] {
+            let client = try TCPClient(port: 28471)
+            try client.write("GET \(chemin) HTTP/1.1\r\nHost: 127.0.0.1:28471\r\nContent-Length: 0\r\n\r\n")
+            XCTAssertEqual(try client.response().status, 403, chemin)
+        }
+    }
+
+    func testSansReglagesPersonne() async throws {
+        let vide = Garde(identifier: { Self.tailnet[$0] })
+        let r = await vide.filtrer(ip: "100.64.0.9", reseauLocal: false, methode: "GET", chemin: "/")
+        XCTAssertEqual(r?.statut, 403)
+        XCTAssertFalse(vide.reseauLocal)
+    }
+
+    @MainActor
+    func testMisesAJourCoupees() async {
+        let u = AppUpdater()
+        let appel = expectation(description: "réponse sans réseau")
+        u.checkForUpdates(manual: true, showAlerts: false) { erreur in
+            XCTAssertNil(erreur)
+            appel.fulfill()
+        }
+        await fulfillment(of: [appel], timeout: 1)
+        XCTAssertFalse(u.installAvailableForRemote())
+        XCTAssertNil(u.availableRelease)
+    }
+}
+
+/// TailscaleConnect : la demande et le bandeau rouge, affichés pour de vrai sur la machine d'essai.
+@MainActor
+final class GardeFenetresTests: XCTestCase {
+    private final class Reponses: @unchecked Sendable { var liste: [Bool?] = [] }
+
+    /// Dessin de la fenêtre, gardé par la CI pour être regardé (TSC_IMAGES).
+    private func garderImage(_ fenetre: NSWindow, _ nom: String) throws {
+        guard let dossier = ProcessInfo.processInfo.environment["TSC_IMAGES"] else { return }
+        let vue = try XCTUnwrap(fenetre.contentView?.superview ?? fenetre.contentView)
+        let image = try XCTUnwrap(vue.bitmapImageRepForCachingDisplay(in: vue.bounds))
+        vue.cacheDisplay(in: vue.bounds, to: image)
+        try FileManager.default.createDirectory(atPath: dossier, withIntermediateDirectories: true)
+        try XCTUnwrap(image.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: dossier + "/" + nom))
+    }
+
+    func testDemande() throws {
+        _ = NSApplication.shared
+        let recu = Reponses()
+        for (bouton, attendu) in [(0, false), (1, true)] {
+            GardeFenetres.demander(nom: "telephone", ip: "100.64.0.9", controle: true) { recu.liste.append($0) }
+            let alerte = try XCTUnwrap(NonModalAlert.activeAlert(tag: "tailscaleconnect-100.64.0.9"))
+            XCTAssertTrue(alerte.window.isVisible)
+            XCTAssertGreaterThanOrEqual(alerte.window.level.rawValue, NSWindow.Level.floating.rawValue)
+            XCTAssertEqual(alerte.buttons.map(\.title), ["Refuser", "Accepter"])
+            XCTAssertEqual(alerte.buttons.map(\.keyEquivalent), ["\r", ""], "Entrée doit refuser")
+            try garderImage(alerte.window, "demande.png")
+            XCTAssertTrue(NonModalAlert.clickButton(tag: "tailscaleconnect-100.64.0.9", index: bouton))
+            XCTAssertEqual(recu.liste.last, .some(.some(attendu)))
+            XCTAssertFalse(alerte.window.isVisible)
+        }
+    }
+
+    func testBandeau() throws {
+        _ = NSApplication.shared
+        func bandeau() -> NSPanel? {
+            NSApp.windows.lazy.compactMap { $0 as? NSPanel }.first {
+                $0.isVisible && ($0.contentView as? NSButton)?.attributedTitle.string.contains("tout couper") == true
+            }
+        }
+        var coupures = 0
+        GardeFenetres.montrer(["telephone", "tablette"]) { coupures += 1 }
+        let panneau = try XCTUnwrap(bandeau())
+        XCTAssertGreaterThanOrEqual(panneau.level.rawValue, NSWindow.Level.statusBar.rawValue)
+        try garderImage(panneau, "bandeau.png")
+        try XCTUnwrap(panneau.contentView as? NSButton).performClick(nil)
+        XCTAssertEqual(coupures, 1)
+        GardeFenetres.montrer([]) {}
+        XCTAssertNil(bandeau())
+    }
+}

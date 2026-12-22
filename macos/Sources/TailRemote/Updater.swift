@@ -31,10 +31,16 @@ final class AppUpdater {
     private let executableURLProvider: @Sendable () -> URL?
     private let cachedInitialVersion: String?
 
+    /// TailscaleConnect : les mises à jour publiées par TailRemote remplaceraient cet hôte par un hôte sans garde. On ne
+    /// les cherche pas, on ne les installe pas. Seuls les tests du code de mise à jour passent `true`.
+    private let misesAJourDeTailRemote: Bool
+
     init(
+        misesAJourDeTailRemote: Bool = false,
         makeSessionConfiguration: @escaping () -> URLSessionConfiguration = { .ephemeral },
         executableURLProvider: @escaping @Sendable () -> URL? = { InstalledAppBundle.currentProcessExecutableURL() }
     ) {
+        self.misesAJourDeTailRemote = misesAJourDeTailRemote
         self.makeSessionConfiguration = makeSessionConfiguration
         self.executableURLProvider = executableURLProvider
         self.cachedInitialVersion = InstalledAppBundle.resolve(executableURL: executableURLProvider())?.version
@@ -63,6 +69,7 @@ final class AppUpdater {
 
     @discardableResult
     func installAvailableForRemote() -> Bool {
+        guard misesAJourDeTailRemote else { return false }
         switch state {
         case .downloading, .verifying, .installing: return true
         case .available(let release): install(release: release)
@@ -102,7 +109,7 @@ final class AppUpdater {
     }
 
     func startAutomaticChecks() {
-        guard periodicTimer == nil else { return }
+        guard misesAJourDeTailRemote, periodicTimer == nil else { return }
         let timer = DispatchSource.makeTimerSource(queue: .main)
         timer.schedule(deadline: .now() + .seconds(6), repeating: .seconds(24 * 60 * 60), leeway: .seconds(60))
         timer.setEventHandler { [weak self] in
@@ -122,6 +129,10 @@ final class AppUpdater {
         showAlerts: Bool = true,
         completion: (@MainActor (String?) -> Void)? = nil
     ) {
+        guard misesAJourDeTailRemote else {
+            completion?(nil)            // « à jour », sans aucun appel réseau
+            return
+        }
         switch state {
         case .checking, .downloading, .verifying, .installing:
             completion?(nil)
@@ -294,6 +305,7 @@ final class AppUpdater {
     }
 
     func install(release: UpdateRelease) {
+        guard misesAJourDeTailRemote else { return }
         let opID = cancelActiveOperation()
         lastAvailableRelease = release
         let target: InstalledAppBundle

@@ -22,6 +22,12 @@ devices and a glass bar widget. The viewer is any browser on a device of the sam
 - `tailscaleconnect appareils [--json]` lists the other online computers of the tailnet and whether TailscaleConnect runs there (TCP probe of port 7443 only, never an HTTP request to the other guard).
 - The viewer opens `https://<pc>.<tailnet>.ts.net:7443`; the PC must accept the request.
 
+## Windows and macOS
+
+Hosts with the same guard exist but are unsigned and have never been run on a real PC or Mac: read
+`docs/tailscaleconnect/WINDOWS-MACOS.md`, and tell the user before installing one. The command there is `tailremote`
+(`garde`, `accepter`, `refuser`, `couper`). Never install TailRemote's own releases over them: they have no guard.
+
 ## Rules for agents
 
 - Never enable the service at login unless the owner asks for it, never turn off `accord_sur_le_pc`, never set `reseau_local` to `true`, and never

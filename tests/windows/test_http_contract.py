@@ -83,7 +83,10 @@ class HTTPContract(unittest.TestCase):
             (self.web / name).write_bytes(('fixture:' + name).encode())
         self.log = open(self.root / 'host.log', 'w')
         self.key_path = self.root / 'local.key'
-        self.proc = subprocess.Popen([str(EXE), str(self.web), str(self.files), str(self.key_path)],
+        # TailscaleConnect : ces tests ne portent pas sur la garde (voir test_garde.py). Elle tourne, avec cet appareil accepte.
+        garde = self.root / 'garde'; garde.mkdir(); (self.root / 'tailnet.json').write_bytes(b'')
+        (garde / 'garde.json').write_text(json.dumps({'appareils': {'lan-127-0-0-1': {}}, 'accord_sur_le_pc': False, 'reseau_local': True}))
+        self.proc = subprocess.Popen([str(EXE), str(self.web), str(self.files), str(self.key_path), str(self.root / 'tailnet.json'), str(garde)],
                                      stdin=subprocess.PIPE,
                                      stdout=subprocess.PIPE, stderr=self.log, text=True)
         self.addCleanup(self.stop_host)

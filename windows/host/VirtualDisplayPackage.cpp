@@ -145,9 +145,12 @@ DriverSpec mergeRemoteDriverManifest(const DriverSpec& pinned, std::string_view 
 
 DriverSpec resolveDriverSpec() {
     auto spec = pinnedDriverSpec();
-    std::string body;
-    if (httpGetString(updater::kManifestUrl, body, 3000)) {
-        spec = mergeRemoteDriverManifest(spec, body);
+    // TailscaleConnect : adresses et empreinte écrites dans le code, aucune question à updates.tailremote.com.
+    if constexpr (updater::kMisesAJourDeTailRemote) {
+        std::string body;
+        if (httpGetString(updater::kManifestUrl, body, 3000)) {
+            spec = mergeRemoteDriverManifest(spec, body);
+        }
     }
     return spec;
 }
