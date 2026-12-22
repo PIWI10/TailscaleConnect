@@ -1,3 +1,5 @@
+import { installerClavier } from './tsconnect-clavier.js';
+
 const clamp = (n) => Math.max(0, Math.min(1, n));
 
 export function trackpadGain(frameWidth, stepPx) {
@@ -28,6 +30,7 @@ export function installTouchInput({
   releaseLatchedCodes,
   onBeforePaste,
   onRemoteClipboardAction,
+  getHost,
 }) {
   const { latched } = state;
   const mouseDock = document.getElementById('mouseDock');
@@ -331,107 +334,56 @@ export function installTouchInput({
     gesture = null;
   });
 
-  // Zero-width space sentinel for soft-keyboard backspace detection.
-  const spacer = '\u200b';
-  let compositionTimer = 0;
-  let compositionCancelled = false;
-  function resetField() {
-    softKeyboard.value = spacer;
-    if (typeof softKeyboard.setSelectionRange === 'function') {
-      softKeyboard.setSelectionRange(1, 1);
+  // TailscaleConnect : lecture du clavier tactile par différences (tsconnect-clavier.js), au lieu d'un envoi mot par mot.
+  function combinaison(value) {
+    if (!latched.size) return false;
+    if (!/^[a-z\d]$/i.test(value)) {
+      clearLatched?.();
+      return false;
     }
+    const code = /[a-z]/i.test(value) ? 'Key' + value.toUpperCase() : 'Digit' + value;
+    const mods = modifiers();
+    if (onBeforePaste && code === 'KeyV' && (((mods & 8) && !(mods & 1)) || (mods & 2)) && !(mods & 4)) {
+      const consumed = consumeLatched ? consumeLatched() : [];
+      const emit = emitKey || ((action, kcode, flags) => transmit({ type: 'key', action, code: kcode, modifiers: flags, repeat: false }));
+      paste(
+        () => {
+          emit('down', code, mods);
+          emit('up', code, mods);
+          if (consumed.length) releaseLatchedCodes?.(consumed, emit);
+        },
+        undefined,
+        () => {
+          if (consumed.length) releaseLatchedCodes?.(consumed, emit);
+        },
+      );
+      return true;
+    }
+    if (onRemoteClipboardAction && (code === 'KeyC' || code === 'KeyX') && (((mods & 8) && !(mods & 1)) || (mods & 2)) && !(mods & 4)) {
+      enqueue(() => onRemoteClipboardAction());
+    }
+    // « KeyA » est une place sur un clavier américain : sur un PC en AZERTY, Ctrl+A devenait Ctrl+Q, et Ctrl+Z Ctrl+W.
+    // L'hôte Linux cherche lui-même la touche qui porte cette lettre.
+    if (getHost?.()?.platform === 'linux' && code.startsWith('Key')) {
+      send({ type: 'lettre', text: value.toLowerCase() });
+      clearLatched?.();
+    } else {
+      keyTap(code);
+    }
+    return true;
   }
+  const clavier = installerClavier({
+    champ: softKeyboard,
+    envoyerTexte: (text) => send({ type: 'text', text }),
+    appuyer: keyTap,
+    combinaison,
+  });
   function cancelSoftKeyboard() {
-    compositionCancelled = true;
-    if (compositionTimer) {
-      clearTimeout(compositionTimer);
-      compositionTimer = 0;
-    }
-    if (softKeyboard) resetField();
+    if (softKeyboard) clavier.oublier();
   }
-  function flushText() {
-    const value = softKeyboard.value.replace(/^\u200b/, '');
-    if (value) {
-      if (latched.size && /^[a-z\d]$/i.test(value)) {
-        const code = /[a-z]/i.test(value) ? 'Key' + value.toUpperCase() : 'Digit' + value;
-        const mods = modifiers();
-        if (onBeforePaste && code === 'KeyV' && (((mods & 8) && !(mods & 1)) || (mods & 2)) && !(mods & 4)) {
-          const consumed = consumeLatched ? consumeLatched() : [];
-          const emit = emitKey || ((action, kcode, flags) => transmit({ type: 'key', action, code: kcode, modifiers: flags, repeat: false }));
-          paste(
-            () => {
-              emit('down', code, mods);
-              emit('up', code, mods);
-              if (consumed.length) releaseLatchedCodes?.(consumed, emit);
-            },
-            undefined,
-            () => {
-              if (consumed.length) releaseLatchedCodes?.(consumed, emit);
-            },
-          );
-        } else {
-          if (onRemoteClipboardAction && (code === 'KeyC' || code === 'KeyX') && (((mods & 8) && !(mods & 1)) || (mods & 2)) && !(mods & 4)) {
-            enqueue(() => onRemoteClipboardAction());
-          }
-          keyTap(code);
-        }
-      } else {
-        let chunk = '';
-        for (const character of value) {
-          if (chunk.length + character.length > 1024) {
-            send({ type: 'text', text: chunk });
-            chunk = '';
-          }
-          chunk += character;
-        }
-        if (chunk) send({ type: 'text', text: chunk });
-        if (latched.size) clearLatched?.();
-      }
-    }
-    resetField();
-  }
-  softKeyboard.addEventListener('beforeinput', (event) => {
-    if (event.isComposing) return;
-    const special = {
-      deleteContentBackward: 'Backspace',
-      deleteContentForward: 'Delete',
-      insertLineBreak: 'Enter',
-      insertParagraph: 'Enter',
-    }[event.inputType];
-    if (special && event.cancelable) {
-      event.preventDefault();
-      keyTap(special);
-    }
-  });
-  softKeyboard.addEventListener('focus', () => {
-    compositionCancelled = false;
-  });
-  softKeyboard.addEventListener('compositionstart', () => {
-    compositionCancelled = false;
-  });
-  softKeyboard.addEventListener('input', (event) => {
-    if (event.isComposing) return;
-    if (compositionCancelled) {
-      if (event.inputType === 'insertFromComposition' || event.inputType === 'insertCompositionText') {
-        resetField();
-        return;
-      }
-      compositionCancelled = false;
-    }
-    flushText();
-  });
-  softKeyboard.addEventListener('compositionend', () => {
-    if (compositionCancelled) {
-      resetField();
-      return;
-    }
-    if (compositionTimer) clearTimeout(compositionTimer);
-    compositionTimer = setTimeout(() => {
-      compositionTimer = 0;
-      if (compositionCancelled) resetField();
-      else flushText();
-    }, 0);
-  });
+  document.addEventListener?.('touchstart', (event) => {
+    if (event.target !== softKeyboard) clavier.oublier();
+  }, { capture: true, passive: true });
   softKeyboard.addEventListener('blur', cancelSoftKeyboard);
 
   return {
@@ -446,8 +398,7 @@ export function installTouchInput({
     cancelSoftKeyboard,
     isTouchGestureActive: () => Boolean(gesture),
     openSoftKeyboard() {
-      compositionCancelled = false;
-      resetField();
+      clavier.ouvrir();
       softKeyboard.focus({ preventScroll: true });
     },
     closeSoftKeyboard() {

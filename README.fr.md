@@ -34,7 +34,7 @@ dans la barre Omarchy.
 | Traçabilité | aucune | **journal** `~/.local/state/tailscaleconnect/journal.jsonl` |
 | Réseau local (HTTP en clair) | activable depuis le panneau | **refusé** tant que `reseau_local` n'est pas à `true` |
 | Appels vers tailremote.com | mises à jour + traductions | **aucun** (traductions servies par l'hôte, mises à jour coupées) |
-| Clavier du téléphone | ignoré par l'hôte Linux (seules les touches spéciales) | **texte tapé tel quel** (accents, €, emoji), quelle que soit la disposition du PC |
+| Clavier du téléphone | ignoré par l'hôte Linux (seules les touches spéciales) | **tapé en direct, lettre par lettre** (accents, €, emoji, correction automatique), avec la disposition du PC ; Ctrl+A reste Ctrl+A en AZERTY |
 | Écran du téléphone en session | se met en veille | **reste allumé** (Screen Wake Lock) jusqu'à la fin de la session |
 | Cadence sur un écran à 300 Hz | jusqu'à ~82 images/s pour 60 demandées | **calée sur le départ des captures** (58 à 62 images/s mesurées) |
 | Lancement | service activé à la connexion | **à la demande** par défaut ; interrupteur **Lancer au démarrage** dans le widget (éteint tant que tu ne l'allumes pas) |
@@ -267,7 +267,8 @@ TailRemote, surtout sur des hôtes macOS et Windows, et pas refaits sur cette co
 
 ```bash
 cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build linux/build
-ctest --test-dir linux/build                     # 22 tests (17 de TailRemote + bordure + texte + lien + appareils + relais HTTPS)
+ctest --test-dir linux/build                     # 23 tests (17 de TailRemote + bordure + texte + disposition + lien + appareils + relais HTTPS)
+node --test tests/*.test.mjs                     # la page, clavier tactile compris
 linux/tests/tailscaleconnect/banc_garde.sh       # 28 vérifications de la garde, sans navigateur ni écran
 linux/tests/tailscaleconnect/compare_encodeurs.sh nvenc 15   # banc de performance
 linux/tests/tailscaleconnect/verifier_image.sh   # l'image reçue est-elle bien l'écran ? (comparée en mémoire)
@@ -276,8 +277,9 @@ linux/tests/tailscaleconnect/headscale/banc_headscale.sh   # 22 vérifications s
 
 Vérifié aussi en réel : session depuis un téléphone Android sur le vrai tailnet (accord par la notification, HEVC
 2560×1600 à 60 images/s, son), NAS du même tailnet identifié et refusé, coupure en pleine session, lecture seule (le vrai
-curseur ne bouge jamais), bordure rouge posée puis remise à l'identique. Le texte du clavier du téléphone a été vérifié
-sur le PC (tapé dans un terminal), pas encore depuis un téléphone.
+curseur ne bouge jamais), bordure rouge posée puis remise à l'identique. Le clavier du téléphone a été
+vérifié avec le vrai Gboard (Android virtuel) et des saisies simulées, dans une session Hyprland isolée avec fcitx5 :
+foot, kitty (X11), Zen (Firefox), Chromium en Wayland et en X11.
 
 ## Limites connues
 
@@ -286,6 +288,8 @@ affichage : liste des écrans, flux à 30 images/s, texte du clavier, les 28 vé
 de bordure rouge (notifications seulement) ni d'écrans virtuels. GNOME, KDE, Windows et macOS sont prévus dans
 [`ROADMAP.md`](ROADMAP.md).
 
+- Les emoji tapés au téléphone sortent mal dans les applis Chromium sous Wayland (Chromium coupe le caractère) ; ils
+  passent ailleurs.
 - Le lien ne marche que dans ton tailnet ; on ne peut pas inviter quelqu'un qui n'en fait pas partie.
 - Si on répond avec `tailscaleconnect accepter`, la notification reste affichée jusqu'à son expiration.
 - Si TailscaleConnect est tué (SIGKILL) pendant une session, la bordure reste rouge : `hyprctl reload` la remet.

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { canSwapCtrlCmd, inputSender } from '../web/input.js';
 import { trackpadGain } from '../web/input-touch.js';
+import { GARDE } from '../web/tsconnect-clavier.js';
 import { installMobileUI } from '../web/mobile-ui.js';
 import { APPLE_NAV, createInputHarness as createStageHarness } from './input-harness.mjs';
 
@@ -91,7 +92,7 @@ test('hardwareKey forwards IME Process/229 and isComposing physical keys on #sta
 test('softKeyboard composition defers text until compositionend and cancels cleanly on blur', async () => {
   const skListeners = new Map();
   const softKeyboard = {
-    value: '\u200b',
+    value: GARDE,
     selectionStart: 1,
     selectionEnd: 1,
     addEventListener(type, fn) {
@@ -118,26 +119,26 @@ test('softKeyboard composition defers text until compositionend and cancels clea
     cancelable: true,
     preventDefault() { beforePrevented = true; },
   });
-  softKeyboard.value = '\u200bㄅ';
+  softKeyboard.value = GARDE + 'ㄅ';
   emitSK('input', { isComposing: true, inputType: 'insertCompositionText' });
   assert.equal(beforePrevented, false);
   assert.equal(sent.length, 0);
 
-  softKeyboard.value = '\u200b測試';
+  softKeyboard.value = GARDE + '測試';
   emitSK('compositionend');
   await new Promise((r) => setTimeout(r, 10));
   assert.deepEqual(sent, [{ type: 'text', text: '測試' }]);
-  assert.equal(softKeyboard.value, '\u200b');
+  assert.equal(softKeyboard.value, GARDE + '測試');   // TailscaleConnect : le champ garde le texte
 
   // Blur during composition cancels pending commit
   sent.length = 0;
   emitSK('compositionstart');
-  softKeyboard.value = '\u200bㄅ';
+  softKeyboard.value = GARDE + 'ㄅ';
   emitSK('blur');
   emitSK('compositionend');
   await new Promise((r) => setTimeout(r, 10));
   assert.equal(sent.length, 0);
-  assert.equal(softKeyboard.value, '\u200b');
+  assert.equal(softKeyboard.value, GARDE);
 });
 
 test('trackpadGain scales smoothly by frame width while preserving micro-move precision', () => {

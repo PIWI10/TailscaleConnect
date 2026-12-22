@@ -71,7 +71,7 @@ enough to compromise the PC. TailscaleConnect closes that door, and puts the who
 | Audit trail | none | **journal** in `~/.local/state/tailscaleconnect/journal.jsonl` |
 | LAN mode (plain HTTP) | can be switched on from the panel | **refused** until `reseau_local` is set to `true` |
 | Calls to tailremote.com | update check + translations | **none** (translations served by the host, update check off) |
-| Phone keyboard | ignored by the Linux host (only special keys) | **typed as-is** (accents, €, emoji), whatever the PC's layout |
+| Phone keyboard | ignored by the Linux host (only special keys) | **typed live, letter by letter** (accents, €, emoji, autocorrect), with the PC's own layout; Ctrl+A stays Ctrl+A on AZERTY |
 | Phone screen during a session | goes to sleep | **stays on** (Screen Wake Lock) until the session ends |
 | Frame rate on a 300 Hz screen | up to ~82 fps sent for 60 requested | **paced on capture start** (58–62 fps measured) |
 | Start | service enabled at login | **on demand** by default; **Start at login** switch in the widget (off until you turn it on) |
@@ -254,7 +254,9 @@ changes can be merged every week with `scripts/tailscaleconnect-amont.sh` (merge
 | Files | Role |
 |---|---|
 | `linux/src/host/tsconnect_garde.c/.h` | the guard: settings, `tailscale whois`, approvals, view-only, session watch, red border, journal, local `/api/tailscaleconnect/*` routes, sub-commands |
-| `linux/src/host/tsconnect_texte*.c` | phone keyboard text, typed by a second Wayland virtual keyboard with a generated XKB keymap |
+| `web/tsconnect-clavier.js` | reads the touch keyboard: sends the difference at every change (Backspaces, then letters) instead of waiting for whole words |
+| `linux/src/host/tsconnect_saisie.c`, `linux/src/input/tsconnect_disposition.c` | types that text with the keys of the PC's own layout, like a physical keyboard |
+| `linux/src/host/tsconnect_texte*.c` | characters the layout does not have on one key (ê, œ, emoji…): a fresh Wayland virtual keyboard with its own XKB keymap each time |
 | `linux/src/host/tsconnect_bordure.c` | Hyprland border colour conversion (tested alone, hex only) |
 | `linux/src/host/tsconnect_appareils.c/.h` | `appareils` sub-command: online computers of the tailnet, TCP probe of port 7443 (never reaches the other guard) |
 | `linux/src/host/tsconnect_tls.c/.h`, `tsconnect_publier.c/.h` | built-in HTTPS relay on the tailnet interface, and the choice between it and `tailscale serve` |
@@ -372,7 +374,8 @@ this fork**. Details, method and raw data:
 
 ```bash
 cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build linux/build
-ctest --test-dir linux/build                     # 22 tests (17 from TailRemote + border + text + link + devices + HTTPS relay)
+ctest --test-dir linux/build                     # 23 tests (17 from TailRemote + border + text + layout + link + devices + HTTPS relay)
+node --test tests/*.test.mjs                     # viewer page, touch keyboard included
 linux/tests/tailscaleconnect/banc_garde.sh       # 28 checks of the guard, no browser, nothing on screen
 linux/tests/tailscaleconnect/compare_encodeurs.sh nvenc 15   # performance bench
 linux/tests/tailscaleconnect/verifier_image.sh   # is the received image really the screen? (compared in memory)
@@ -381,8 +384,9 @@ linux/tests/tailscaleconnect/headscale/banc_headscale.sh   # 22 checks on a thro
 
 Also checked for real: a session from an Android phone over the actual tailnet (approval from the notification,
 HEVC 2560×1600 at 60 fps, sound), a NAS on the same tailnet identified and refused, cut-off in the middle of a session,
-view-only (the real cursor never moves), red border set and restored exactly. Phone keyboard text was checked on the PC
-(typed into a terminal), not yet from a phone.
+view-only (the real cursor never moves), red border set and restored exactly. The phone keyboard was
+checked with the real Gboard (Android emulator) and simulated composition, in an isolated Hyprland session running
+fcitx5: foot, kitty (X11), Zen (Firefox), Chromium on Wayland and X11.
 
 ## Known limits
 
@@ -390,6 +394,8 @@ TailscaleConnect runs on Omarchy (Hyprland) and on other wlroots compositors suc
 display list, 30 fps stream, keyboard text, the 28-check guard bench). Outside Hyprland there is no red window border
 (notifications only) and no virtual displays. GNOME, KDE, Windows and macOS hosts are planned in [`ROADMAP.md`](ROADMAP.md).
 
+- Emoji typed on the phone come out wrong in Chromium-based apps on Wayland (Chromium cuts the character); they are fine
+  elsewhere.
 - The link only works inside your tailnet; there is no way to invite someone outside it.
 - When answering with `tailscaleconnect accepter`, the notification stays until it times out.
 - If TailscaleConnect is killed (SIGKILL) during a session, the border stays red: `hyprctl reload` restores it.

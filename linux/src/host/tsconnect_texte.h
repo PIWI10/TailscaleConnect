@@ -5,19 +5,27 @@
  *
  * La page web envoie ce qu'on tape au clavier tactile sous forme {"type":"text","text":"…"}.
  * Les hôtes macOS et Windows de TailRemote savent le taper ; l'hôte Linux l'ignorait.
- * TailscaleConnect le tape par un second clavier virtuel Wayland dont la table de touches est générée
- * pour le texte à saisir (méthode de wtype) : n'importe quel caractère passe, quelle que soit
- * la disposition du clavier du PC, sans toucher au clavier virtuel principal.
+ * TailscaleConnect tape avec les touches de la disposition du PC (tsconnect_saisie.c). Ce fichier ne sert
+ * qu'aux caractères qu'elle n'a pas (emoji, autres alphabets) : un second clavier virtuel Wayland, neuf à chaque
+ * fois, dont la table est faite pour ce texte (méthode de wtype). Neuf, parce qu'une méthode de saisie comme fcitx5
+ * garde la première table d'un clavier et ignore les suivantes : chaque mot ressortait avec les lettres du premier.
  */
 
 #include <stddef.h>
 #include <stdint.h>
 
-/* Tape le texte UTF-8 dans la fenêtre qui a le focus. Renvoie 0, ou -1 si Wayland est indisponible. */
+/* Tape ce texte UTF-8 par un clavier virtuel neuf, puis le ferme. Renvoie 0, ou -1 si Wayland est indisponible. */
 int tsconnect_saisir_texte(const char *utf8);
 
-/* Ferme la connexion Wayland du clavier de texte (arrêt de l'hôte). */
-void tsconnect_texte_fermer(void);
+/* Nom donné à nos tables : l'hôte reconnaît ainsi la sienne quand le compositeur la lui renvoie. */
+#define TSCONNECT_TEXTE_MARQUE "tailscaleconnect_texte"
+
+/* Caractères distincts par table : autant que de touches d'écriture d'un clavier. */
+#define TSCONNECT_TEXTE_LOT 47
+
+/* Code evdev de la i-ème touche de la table. Que des touches d'écriture : le code 1 serait Échap pour certaines
+ * applis, le 14 Retour arrière, le 29 Ctrl. */
+uint32_t tsconnect_texte_touche(size_t i);
 
 /*
  * Exposé pour les tests : décode jusqu'à `max` caractères de `utf8` (contrôles ignorés sauf
@@ -26,7 +34,7 @@ void tsconnect_texte_fermer(void);
 size_t tsconnect_texte_decoder(const char *utf8, uint32_t *cps, size_t max);
 
 /*
- * Exposé pour les tests : table XKB où la touche i (code XKB 9 + i) produit le caractère
- * `symboles[i]`. Renvoie la longueur écrite, ou 0 si `cap` est trop petit.
+ * Exposé pour les tests : table XKB où la touche tsconnect_texte_touche(i) produit le caractère
+ * `symboles[i]` (n <= TSCONNECT_TEXTE_LOT). Renvoie la longueur écrite, ou 0 si `cap` est trop petit.
  */
 size_t tsconnect_texte_table(const uint32_t *symboles, size_t n, char *out, size_t cap);

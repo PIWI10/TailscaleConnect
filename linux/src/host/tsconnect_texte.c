@@ -1,9 +1,8 @@
 /*
  * TailscaleConnect — saisie de texte par un second clavier virtuel Wayland (voir tsconnect_texte.h).
  *
- * Connexion Wayland à part, ouverte à la première saisie et gardée ensuite. Pour chaque lot
- * d'au plus LOT caractères distincts : on envoie une table XKB où la touche i produit le
- * i-ème caractère, puis on appuie et relâche les touches dans l'ordre du texte.
+ * Pour chaque lot d'au plus LOT caractères distincts : une connexion et un clavier neufs, une table XKB où la
+ * touche i produit le i-ème caractère, puis les touches dans l'ordre du texte, et on ferme.
  */
 #include "tsconnect_texte.h"
 
@@ -20,7 +19,12 @@
 #include <unistd.h>
 #include <wayland-client.h>
 
-#define LOT        200     /* caractères distincts par table (codes XKB 9..208) */
+#define LOT        TSCONNECT_TEXTE_LOT
+/* Une appli X11 relit la table quand elle traite la touche, pas quand elle la reçoit : trop tôt remplacée, « œ »
+ * devient la lettre de la même touche dans la disposition du PC. Ces délais ne touchent que ces rares caractères. */
+#define DELAI_AVANT_MS 15
+#define DELAI_APRES_MS 45
+
 #define MAX_TEXTE  4096    /* caractères par message (la page en envoie au plus 1024) */
 
 static struct {
@@ -80,6 +84,11 @@ static bool ouvrir(void) {
     return T.clavier != NULL;
 }
 
+static void patienter(int ms) {
+    struct timespec t = { .tv_nsec = ms * 1000000L };
+    nanosleep(&t, NULL);
+}
+
 static uint32_t maintenant_ms(void) {
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);
@@ -118,12 +127,12 @@ int tsconnect_saisir_texte(const char *utf8) {
     size_t n = tsconnect_texte_decoder(utf8, cps, MAX_TEXTE);
     int rc = 0;
     pthread_mutex_lock(&T.mu);
-    if (!ouvrir()) {
-        rc = -1;
-        goto fin;
-    }
     size_t debut = 0;
     while (debut < n) {
+        if (!ouvrir()) {
+            rc = -1;
+            goto fin;
+        }
         /* Lot : on avance tant que le nombre de caractères distincts reste <= LOT. */
         uint32_t symboles[LOT];
         size_t nb = 0, fin_lot = debut;
@@ -142,26 +151,23 @@ int tsconnect_saisir_texte(const char *utf8) {
         }
         zwp_virtual_keyboard_v1_modifiers(T.clavier, 0, 0, 0, 0);
         wl_display_roundtrip(T.display);   /* le compositeur applique la table avant les touches */
+        patienter(DELAI_AVANT_MS);
         for (size_t i = debut; i < fin_lot; ++i) {
             size_t k = 0;
             while (symboles[k] != cps[i]) k++;
-            uint32_t touche = (uint32_t)k + 1;   /* code evdev = code XKB - 8 */
+            uint32_t touche = tsconnect_texte_touche(k);
             zwp_virtual_keyboard_v1_key(T.clavier, maintenant_ms(), touche, WL_KEYBOARD_KEY_STATE_PRESSED);
             zwp_virtual_keyboard_v1_key(T.clavier, maintenant_ms(), touche, WL_KEYBOARD_KEY_STATE_RELEASED);
             if ((i - debut) % 32 == 31) wl_display_flush(T.display);
         }
         wl_display_roundtrip(T.display);
+        patienter(DELAI_APRES_MS);
+        fermer();
         debut = fin_lot;
     }
 fin:
-    if (rc != 0 && T.display) fermer();
+    fermer();
     pthread_mutex_unlock(&T.mu);
     free(cps);
     return rc;
-}
-
-void tsconnect_texte_fermer(void) {
-    pthread_mutex_lock(&T.mu);
-    fermer();
-    pthread_mutex_unlock(&T.mu);
 }

@@ -1,7 +1,6 @@
 #include "tr_host_internal.h"
 #include "tsconnect_publier.h"
 #include "tsconnect_garde.h"
-#include "tsconnect_texte.h"
 #include "tr_serve_error_log.h"
 #include "tr_settings.h"
 
@@ -647,7 +646,6 @@ int tr_host_start(tr_host_t *host) {
 void tr_host_stop(tr_host_t *host) {
     if (!host) return;
     tsconnect_garde_arreter();   /* libère les attentes d'accord et remet la bordure */
-    tsconnect_texte_fermer();
     atomic_store(&host->update_stop, true);
     pthread_mutex_lock(&host->mu);
     host->stopping = true;

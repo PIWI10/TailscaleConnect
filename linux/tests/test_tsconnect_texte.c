@@ -30,12 +30,25 @@ int main(void) {
     char table[2048];
     size_t len = tsconnect_texte_table(sym, 4, table, sizeof(table));
     VERIFIE(len > 0 && len == strlen(table), "table vide ou longueur fausse");
-    VERIFIE(strstr(table, "maximum = 13;") != NULL, "plage de codes fausse");
-    VERIFIE(strstr(table, "<L0> = 9;") && strstr(table, "<L3> = 12;"), "codes de touches faux");
-    VERIFIE(strstr(table, "key <L0> { [ U0061 ] };") != NULL, "symbole de « a » faux");
-    VERIFIE(strstr(table, "key <L1> { [ U00E9 ] };") != NULL, "symbole de « é » faux");
-    VERIFIE(strstr(table, "key <L2> { [ Return ] };") != NULL, "Entrée absente");
-    VERIFIE(strstr(table, "key <L3> { [ U1F600 ] };") != NULL, "symbole de l'emoji faux");
+    VERIFIE(strstr(table, TSCONNECT_TEXTE_MARQUE) != NULL, "marque absente : l'hôte prendrait cette table pour celle du PC");
+    VERIFIE(strstr(table, "include \"pc+us\"") != NULL, "clavier incomplet : refusé par Xwayland");
+    VERIFIE(strstr(table, "replace key <AD01> { type = \"ONE_LEVEL\", [ U0061 ] };") != NULL, "symbole de « a » faux");
+    VERIFIE(strstr(table, "<AD02> { type = \"ONE_LEVEL\", [ U00E9 ] };") != NULL, "symbole de « é » faux");
+    VERIFIE(strstr(table, "<AD03> { type = \"ONE_LEVEL\", [ Return ] };") != NULL, "Entrée absente");
+    VERIFIE(strstr(table, "<AD04> { type = \"ONE_LEVEL\", [ U1F600 ] };") != NULL, "symbole de l'emoji faux");
+    VERIFIE(tsconnect_texte_touche(0) == 16 && tsconnect_texte_touche(3) == 19, "codes de touches faux");
+    /* Que des touches d'écriture, toutes différentes : jamais Échap, Retour arrière, Tab, Entrée ou Ctrl. */
+    for (size_t i = 0; i < TSCONNECT_TEXTE_LOT; ++i) {
+        uint32_t t = tsconnect_texte_touche(i);
+        VERIFIE(t != 0 && t != 1 && t != 14 && t != 15 && t != 28 && t != 29 && t != 42 && t != 54, "touche spéciale : %u", t);
+        for (size_t j = 0; j < i; ++j) VERIFIE(tsconnect_texte_touche(j) != t, "touche %u en double", t);
+    }
+    uint32_t trop[TSCONNECT_TEXTE_LOT + 1] = { 0 };
+    static char grande[8192];
+    for (size_t i = 0; i <= TSCONNECT_TEXTE_LOT; ++i) trop[i] = 0x1F600 + (uint32_t)i;
+    size_t pleine = tsconnect_texte_table(trop, TSCONNECT_TEXTE_LOT, grande, 512 + TSCONNECT_TEXTE_LOT * 64);
+    VERIFIE(pleine > 0, "table pleine : tampon de tsconnect_texte.c trop petit");
+    VERIFIE(tsconnect_texte_table(trop, TSCONNECT_TEXTE_LOT + 1, grande, sizeof(grande)) == 0, "lot trop grand accepté");
     VERIFIE(tsconnect_texte_table(sym, 4, table, 64) == 0, "dépassement de tampon non détecté");
 
     if (echecs) return 1;

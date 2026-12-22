@@ -1,6 +1,6 @@
 #include "tr_host_internal.h"
 #include "tsconnect_garde.h"
-#include "tsconnect_texte.h"
+#include "tsconnect_saisie.h"
 #include "transfer_pacer.h"
 
 #include <stdio.h>
@@ -238,9 +238,12 @@ static void handle_json_input(tr_session_t *s, const char *data, size_t len) {
     } else if (strcmp(type, "text") == 0 && in) {
         /* TailscaleConnect : texte du clavier tactile (l'hôte Linux de TailRemote l'ignorait). */
         const char *texte = tr_jv_str(tr_jv_get(root, "text"), "");
-        if (texte[0] && tsconnect_saisir_texte(texte) != 0) {
+        if (texte[0] && tsconnect_saisie(in, texte) != 0) {
             fprintf(stderr, "[tailscaleconnect] saisie de texte impossible\n");
         }
+    } else if (strcmp(type, "lettre") == 0 && in) {
+        /* TailscaleConnect : raccourci tapé au clavier tactile (Ctrl+A), par la lettre et non par sa place. */
+        (void)tsconnect_raccourci(in, tr_jv_str(tr_jv_get(root, "text"), ""));
     } else if (strcmp(type, "key") == 0 && in) {
         const char *action = tr_jv_str(tr_jv_get(root, "action"), "");
         const char *code = tr_jv_str(tr_jv_get(root, "code"), "");

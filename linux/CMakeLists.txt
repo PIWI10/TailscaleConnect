@@ -111,6 +111,8 @@ set(TR_LINUX_SOURCES
   src/host/tsconnect_garde.c
   src/host/tsconnect_bordure.c
   src/host/tsconnect_texte.c
+  src/host/tsconnect_saisie.c
+  src/input/tsconnect_disposition.c
   src/host/tsconnect_texte_table.c
   src/host/tsconnect_lien.c
   src/host/tsconnect_appareils.c
@@ -424,6 +426,13 @@ if(BUILD_TESTING)
   target_include_directories(test_tsconnect_texte PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/host")
   target_compile_options(test_tsconnect_texte PRIVATE -Wall -Wextra -Werror)
   add_test(NAME test_tsconnect_texte COMMAND test_tsconnect_texte)
+
+  add_executable(test_tsconnect_disposition tests/test_tsconnect_disposition.c src/input/tsconnect_disposition.c src/input/tr_input_xkb.c)
+  target_include_directories(test_tsconnect_disposition PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  target_compile_definitions(test_tsconnect_disposition PRIVATE _GNU_SOURCE)
+  target_compile_options(test_tsconnect_disposition PRIVATE -Wall -Wextra -Werror)
+  target_link_libraries(test_tsconnect_disposition PRIVATE dl)
+  add_test(NAME test_tsconnect_disposition COMMAND test_tsconnect_disposition)
 
   add_executable(test_tsconnect_lien
     tests/test_tsconnect_lien.c

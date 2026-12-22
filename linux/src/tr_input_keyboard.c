@@ -1,5 +1,6 @@
 #include "tr_input_keymap.h"
 #include "tr_input_wayland_internal.h"
+#include "host/tsconnect_texte.h"
 
 bool tr_input_key_bitset_get(const uint64_t bits[4], uint32_t keycode) {
     if (keycode >= 256) {
@@ -205,6 +206,12 @@ static void keyboard_handle_keymap(void *data, struct wl_keyboard *kbd,
         return;
     }
 
+    /* TailscaleConnect : le compositeur nous renvoie aussi la table de notre clavier de texte ; ce n'est pas la
+     * disposition du PC, et la prendre pour telle déréglait ensuite toutes les touches. */
+    if (memmem(mapped, size, TSCONNECT_TEXTE_MARQUE, sizeof(TSCONNECT_TEXTE_MARQUE) - 1)) {
+        munmap(mapped, size);
+        return;
+    }
     const int rc = tr_xkb_load_keymap(&in->xkb, (const char *)mapped, size, in->pressed_keys);
     munmap(mapped, size);
     if (rc > 0) {

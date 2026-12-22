@@ -661,6 +661,7 @@ export function installInput({ stage, zoom, touchViewer, touchCursor, softKeyboa
     releaseLatchedCodes,
     onBeforePaste,
     onRemoteClipboardAction,
+    getHost,
   });
 
   function releaseAll(emitWire = true) {
