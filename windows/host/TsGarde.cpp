@@ -1,5 +1,6 @@
 #include "TsGarde.h"
 #include "ProtectedFs.h"
+#include "SettingsStore.h"
 #include "WinFs.h"
 #include "tsc_garde.h"
 #include <windows.h>
@@ -19,7 +20,7 @@ std::string lire(const std::wstring& chemin) {
     std::string out;
     BY_HANDLE_FILE_INFORMATION info{};
     LARGE_INTEGER taille{};
-    if (GetFileInformationByHandle(f, &info) && !(info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) &&
+    if (settings::proprietaireDeConfiance(f) && GetFileInformationByHandle(f, &info) && !(info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) &&
         GetFileSizeEx(f, &taille) && taille.QuadPart > 0 && taille.QuadPart <= static_cast<LONGLONG>(kMaxReglages)) {
         out.resize(static_cast<size_t>(taille.QuadPart));
         DWORD lu = 0;

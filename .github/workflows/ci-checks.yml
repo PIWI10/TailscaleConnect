@@ -245,3 +245,17 @@ jobs:
 
       - name: Run macOS release contract tests
         run: python3 -m unittest -v tests/macos/test_release_contract.py
+
+      - name: Build unsigned macOS app
+        run: |
+          ./macos/build.sh --release
+          test -f macos/.build/TailRemote.app/Contents/Resources/Web/i18n/fr.json
+          macos/.build/TailRemote.app/Contents/MacOS/TailRemote --help | head -5
+          ditto -c -k --keepParent macos/.build/TailRemote.app "$RUNNER_TEMP/TailscaleConnect-macos-${{ runner.arch }}-unsigned.zip"
+
+      - name: Upload unsigned macOS app
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: macos-unsigned-app
+          path: ${{ runner.temp }}/TailscaleConnect-macos-*-unsigned.zip
+          if-no-files-found: error

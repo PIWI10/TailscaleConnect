@@ -570,7 +570,8 @@ void registerCommonRoutes(http::Server& srv, bool isDirect, HostState& state) {
             return replyError(res, "Invalid display dimensions", 400);
         bool hiDPI = body.boolean("hiDPI", false);
         if (!vdd::isDriverInstalled()) {
-            if (vdd::isProcessElevated()) {
+            // TailscaleConnect : télécharger et installer un pilote ne se décide que sur ce PC.
+            if (state.local(r) && vdd::isProcessElevated()) {
                 int pxW = std::clamp(reqW * (hiDPI ? 2 : 1), 640, 5120) & ~1;
                 int pxH = std::clamp(reqH * (hiDPI ? 2 : 1), 480, 2880) & ~1;
                 auto inst = vdd::downloadAndInstallDriverSilent(pxW, pxH, true);

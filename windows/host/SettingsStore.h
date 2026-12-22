@@ -27,5 +27,6 @@ std::string readLocalKey(const std::wstring& pathOverride = {});
 void removeLocalKey(std::string_view expectedKey = {}, const std::wstring& pathOverride = {});
 bool refreshLocalKeyAcl(const std::wstring& pathOverride = {}, bool onlyIfUserChanged = false);
 bool verifyLocalKeyAcl(const std::wstring& path, bool checkRead = true);
+bool proprietaireDeConfiance(void* fichier);      // TailscaleConnect ; HANDLE ouvert avec READ_CONTROL
 
 } // namespace tv::settings

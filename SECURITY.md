@@ -12,7 +12,14 @@ TailscaleConnect is a remote desktop: whoever gets in controls the computer. Its
 - **LAN mode** (plain HTTP + token, inherited from TailRemote) is refused until `reseau_local` is set to `true`.
 - **During a session**: red window border, notifications, journal (`~/.local/state/tailscaleconnect/journal.jsonl`),
   and `tailscaleconnect couper` closes everything and revokes approvals.
-- **No telemetry**: no calls to tailremote.com unless `verifier_maj` is turned on.
+- **Same guard on every host**: the decisions live in one C file (`shared/tsconnect/tsc_garde.c`), used by the Linux, Windows
+  and macOS hosts. The Windows and macOS hosts are tested by CI only, never on real hardware: see
+  [WINDOWS-MACOS.md](docs/tailscaleconnect/WINDOWS-MACOS.md).
+- **Reserved to the computer itself**, even for an approved device: updates, settings, LAN mode, peer list, guard commands,
+  and the first installation of the Windows virtual display driver.
+- **No telemetry**: no calls to tailremote.com on Linux unless `verifier_maj` is turned on. On Windows and macOS TailRemote's
+  updater is off (it would replace this host with one that has no guard). On Windows, installing the virtual display driver
+  from the panel downloads it from GitHub, then from dl.tailremote.com if GitHub fails (checked by SHA-256).
 
 ## Supported versions
 

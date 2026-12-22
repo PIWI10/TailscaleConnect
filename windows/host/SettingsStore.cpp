@@ -642,4 +642,17 @@ bool verifyLocalKeyAcl(const std::wstring& path, bool checkRead) {
     return verifyHandleSecurity(h, authorizedUserSidBytes(), checkRead);
 }
 
+// TailscaleConnect : le dossier est sous ProgramData ; un fichier déposé avant l'installation par un autre compte lui appartient.
+bool proprietaireDeConfiance(HANDLE fichier) {
+    PSID proprietaire = nullptr;
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    if (GetSecurityInfo(fichier, SE_FILE_OBJECT, OWNER_SECURITY_INFORMATION, &proprietaire, nullptr, nullptr, nullptr, &sd) !=
+            ERROR_SUCCESS || !sd) {
+        return false;
+    }
+    const bool ok = proprietaire && isTrustedSid(proprietaire, authorizedUserSidBytes());
+    LocalFree(sd);
+    return ok;
+}
+
 } // namespace tv::settings
