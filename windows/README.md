@@ -1,5 +1,8 @@
 # Windows host
 
+> TailscaleConnect: unsigned, never run on a real PC. Read [Windows and macOS hosts](../docs/tailscaleconnect/WINDOWS-MACOS.md)
+> first. The text below is TailRemote's; its signed installer has no guard.
+
 Install via the single-file `TailRemote-windows-x64-setup.exe` installer (or extract the portable `.zip` and run `TailRemote.exe` in the signed-in desktop session). Install Tailscale, connect it to the tailnet and enable HTTPS (or switch to LAN / VPN mode). The native Win32 panel uses the Windows system libraries. The tray menu opens the panel or quits the host. Use the HTTPS address shown in the panel on another tailnet device.
 
 ## Command-line build
