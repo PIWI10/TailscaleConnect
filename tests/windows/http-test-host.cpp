@@ -1,11 +1,31 @@
 #include "Host.h"
+#include "TsGarde.h"
 #include <windows.h>
 #include <roapi.h>
 #include <fstream>
 #include <iostream>
 #include <iterator>
 #include <thread>
+// TailscaleConnect : les vraies fenêtres de la garde, commandées ligne par ligne (test_fenetres.py).
+static int essaiFenetres() {
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    auto demander = tv::fenetreDemande();
+    auto montrer = tv::bandeauSession([] { std::cout << "couper" << std::endl; });
+    std::string ligne;
+    while (std::getline(std::cin, ligne)) {
+        if (ligne == "demande") {
+            demander("telephone", "100.64.0.9", true, [](std::optional<bool> r) {
+                std::cout << (!r ? "rien" : *r ? "oui" : "non") << std::endl;
+            });
+        } else if (ligne == "session") montrer({"telephone", "tablette"});
+        else if (ligne == "fin") montrer({});
+        else break;
+    }
+    tv::fermerBandeauSession();
+    return 0;
+}
 int wmain(int argc, wchar_t** argv) {
+    if (argc == 2 && std::wstring_view(argv[1]) == L"--fenetres") return essaiFenetres();
     if (argc != 3 && argc != 4 && argc != 6) return 2;
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     RoInitialize(RO_INIT_MULTITHREADED);
