@@ -200,6 +200,16 @@ class Garde(unittest.TestCase):
         self.assertEqual(self.distant(TEL)[0], 403)
         self.assertEqual(json.loads(self.reglages.read_text())['appareils'], {})
 
+    def test_langues_servies_par_ce_pc(self):
+        (self.d / 'Web/i18n').mkdir()
+        (self.d / 'Web/i18n/fr.json').write_text('{"a":"b"}')
+        c = http.client.HTTPConnection('127.0.0.1', self.port, timeout=10)
+        c.request('GET', '/i18n/fr.json?v=1', headers={'X-TailRemote-Local': self.cle.read_text().strip()})
+        r = c.getresponse()
+        self.assertEqual((r.status, r.getheader('Content-Type'), r.read()), (200, 'application/json', b'{"a":"b"}'))
+        c.close()
+        self.assertEqual(self.requete('GET', '/i18n/fr.json', {'Host': NOM, 'X-Forwarded-For': NAS})[0], 403)
+
     def test_reseau_local(self):
         with socket.socket() as s:
             s.bind(('127.0.0.1', 0))

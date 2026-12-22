@@ -693,6 +693,10 @@ actor HostHTTPServer {
         }
         // The bundle ships flat, read-only web assets.
         let file = String(path.dropFirst())
+        // TailscaleConnect : traductions servies par l'hôte (jamais par un serveur tiers), « i18n/fr.json » et rien d'autre.
+        if file.range(of: #"^i18n/[A-Za-z]{2,3}(-[A-Za-z]{2,4})?\.json$"#, options: .regularExpression) != nil {
+            return (file, "application/json")
+        }
         guard !file.contains("/") else { return nil }
         switch (file as NSString).pathExtension {
         case "js": return (file, "text/javascript")

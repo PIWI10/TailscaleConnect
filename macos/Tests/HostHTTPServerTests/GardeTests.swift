@@ -5,8 +5,10 @@ import XCTest
 extension Garde {
     /// Pour les tests d'origine, qui ne portent pas sur la garde : l'appareil est sur la liste, sans accord à donner.
     static func pourEssais() -> Garde {
-        Garde(
-            reglages: #"{"appareils":{"essai":{},"lan-127-0-0-1":{}},"accord_sur_le_pc":false,"reseau_local":true}"#,
+        let locales = (["127.0.0.1"] + DirectNetwork.interfaces().map(\.address))
+            .map { "\"lan-\($0.replacingOccurrences(of: ".", with: "-"))\":{}" }.joined(separator: ",")
+        return Garde(
+            reglages: "{\"appareils\":{\"essai\":{},\(locales)},\"accord_sur_le_pc\":false,\"reseau_local\":true}",
             identifier: { _ in Identite(nom: "essai.exemple.ts.net", id: "nESSAI") }
         )
     }
@@ -167,6 +169,21 @@ final class GardeTests: XCTestCase {
                        ("GET", "/api/tailscaleconnect/etat"), ("POST", "/api/tailscaleconnect/decision")] {
             let r = try await distant("100.64.0.9", c, m)
             XCTAssertEqual(r.0, 403, "\(m) \(c)")
+        }
+    }
+
+    func testLanguesServiesParCeMac() async throws {
+        let langues = web.appendingPathComponent("i18n")
+        try FileManager.default.createDirectory(at: langues, withIntermediateDirectories: true)
+        try Data(#"{"a":"b"}"#.utf8).write(to: langues.appendingPathComponent("fr.json"))
+        try Data("prive".utf8).write(to: dossier.appendingPathComponent("prive.json"))
+        try await accepter("100.64.0.9", "telephone")
+        let r = try await distant("100.64.0.9", "/i18n/fr.json?v=1")
+        XCTAssertEqual(r.0, 200)
+        XCTAssertEqual(r.1, #"{"a":"b"}"#)
+        for chemin in ["/i18n/../../prive.json", "/i18n/prive.json", "/i18n/%2e%2e/prive.json", "/garde.json"] {
+            let refus = try await distant("100.64.0.9", chemin)
+            XCTAssertEqual(refus.0, 404, chemin)
         }
     }
 

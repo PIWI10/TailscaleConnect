@@ -53,6 +53,25 @@ if grep -rnE "https?://[a-z0-9.-]*tailremote\.com" web/*.js | grep -v "SKILL.md"
     exit 3
 fi
 
+# Windows et macOS : mêmes portes, vérifiées ici par leur présence et dans la CI par leurs tests (test_garde.py, GardeTests).
+accroche() {  # fichier, nombre minimal, motif
+    [ "$(grep -cE "$3" "$1")" -ge "$2" ] || { echo "Point d'accroche perdu : $1 ($3)" >&2; exit 3; }
+}
+accroche windows/host/HostAuth.cpp 4 'gardeRefuse\('
+accroche windows/host/HostAuth.cpp 1 'garde\.reseauLocal\(\)'
+accroche windows/host/Host.cpp 2 'garde\.demarrer\('
+accroche windows/host/Host.cpp 1 'garde\.tour\('
+accroche windows/host/Host.cpp 1 'garde\.regarderSeulement\('
+accroche windows/host/HostSessionRoutes.cpp 1 'interdireSaisie\('
+accroche windows/host/updater/Updater.h 1 'kMisesAJourDeTailRemote = false'
+grep -q '^ *ensureDefaultLaunchAtLogin' windows/host/Main.cpp && { echo "Windows : lancement au démarrage de nouveau activé d'office" >&2; exit 3; }
+accroche macos/Sources/TailRemote/Server.swift 4 'gardeRefuse\('
+accroche macos/Sources/TailRemote/Server.swift 1 'guard garde\.reseauLocal'
+accroche macos/Sources/TailRemote/Media/MediaEngine.swift 1 'broadcastPressePapiers'
+accroche macos/Sources/TailRemote/Media/MediaEngine.swift 1 'saisieInterdite'
+accroche macos/Sources/TailRemote/Updater.swift 1 'misesAJourDeTailRemote: Bool = false'
+grep -q 'shutil.rmtree(i18n_dir)' scripts/minify-web.py && { echo "Les traductions seraient retirées des paquets : scripts/minify-web.py" >&2; exit 3; }
+
 cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null
 cmake --build linux/build
 ctest --test-dir linux/build --output-on-failure
