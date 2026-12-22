@@ -394,6 +394,8 @@ TailscaleConnect runs on Omarchy (Hyprland) and on other wlroots compositors suc
 display list, 30 fps stream, keyboard text, the 28-check guard bench). Outside Hyprland there is no red window border
 (notifications only) and no virtual displays. GNOME, KDE, Windows and macOS hosts are planned in [`ROADMAP.md`](ROADMAP.md).
 
+- When the desktop hides notifications (full-screen video or game, do not disturb), the access request does not show up:
+  it stays open for 50 s in the bar widget and for `tailscaleconnect accepter`.
 - Emoji typed on the phone come out wrong in Chromium-based apps on Wayland (Chromium cuts the character); they are fine
   elsewhere.
 - The link only works inside your tailnet; there is no way to invite someone outside it.

@@ -288,6 +288,8 @@ affichage : liste des écrans, flux à 30 images/s, texte du clavier, les 28 vé
 de bordure rouge (notifications seulement) ni d'écrans virtuels. GNOME, KDE, Windows et macOS sont prévus dans
 [`ROADMAP.md`](ROADMAP.md).
 
+- Quand le bureau masque les notifications (vidéo ou jeu en plein écran, ne pas déranger), la demande d'accès ne
+  s'affiche pas : elle reste ouverte 50 s dans le widget et pour `tailscaleconnect accepter`.
 - Les emoji tapés au téléphone sortent mal dans les applis Chromium sous Wayland (Chromium coupe le caractère) ; ils
   passent ailleurs.
 - Le lien ne marche que dans ton tailnet ; on ne peut pas inviter quelqu'un qui n'en fait pas partie.

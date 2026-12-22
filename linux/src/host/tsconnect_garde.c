@@ -30,6 +30,7 @@
 #define MAX_APPAREILS        32
 #define MAX_SUIVIS           32
 #define WHOIS_VALIDITE_MS    60000ULL
+#define NOTIFICATION_VUE_MS  1500ULL     /* fermée plus vite, sans choix : personne ne l'a vue */
 #define ATTENTE_ACCORD_MS    55000ULL
 #define DUREE_REFUS_MS       120000ULL
 #define JOURNAL_ANTI_REPET   60000ULL
@@ -487,12 +488,16 @@ static void *fil_notification(void *arg) {
     char *sortie = NULL;
     size_t len = 0;
     int code = -1;
+    uint64_t affichee = tr_host_now_ms();
     int rc = tr_proc_capture(banc_silencieux() ? argv_banc : argv, (int)ATTENTE_ACCORD_MS + 5000, 4096,
                              false, &sortie, &len, &code);
     const char *choix = (rc == 0 && sortie) ? sortie : "";
 
     pthread_mutex_lock(&G.mu);
-    if (rc != 0 || code != 0) attendre_autre_reponse(d->ip);   /* notification impossible, pas « ignorée » */
+    /* Notification impossible, ou refermée aussitôt sans qu'on ait pu la voir (plein écran, « ne pas déranger ») :
+     * ce n'est pas une absence de réponse. */
+    bool jamais_vue = rc != 0 || code != 0 || (!choix[0] && tr_host_now_ms() - affichee < NOTIFICATION_VUE_MS);
+    if (jamais_vue) attendre_autre_reponse(d->ip);
     for (int i = 0; i < MAX_SUIVIS; ++i) {
         suivi_t *s = &G.suivis[i];
         if (!s->utilise || strcmp(s->ip, d->ip) != 0 || s->etat != ACC_ATTENTE) continue;
