@@ -33,6 +33,9 @@ u.SendMessageW.argtypes = u.PostMessageW.argtypes = [wintypes.HWND, wintypes.UIN
 u.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
 u.IsWindowVisible.argtypes = [wintypes.HWND]
 u.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
+u.WindowFromPoint.restype = u.GetAncestor.restype = wintypes.HWND
+u.WindowFromPoint.argtypes = [wintypes.POINT]
+u.GetAncestor.argtypes = [wintypes.HWND, wintypes.UINT]
 OUI, NON = 6, 7
 WM_COMMAND, DM_GETDEFID, GWL_EXSTYLE, WS_EX_TOPMOST = 0x111, 0x400, -20, 8
 
@@ -65,6 +68,12 @@ class Fenetres(unittest.TestCase):
         self.assertTrue(u.GetWindowRect(w, ctypes.byref(r)))
         return r.left, r.top, r.right, r.bottom
 
+    def verifier_visible(self, w):
+        """Ce que l'utilisateur voit au centre de la fenêtre est bien elle, pas une autre posée devant."""
+        g, h, d, b = self.cadre(w)
+        vue = u.GetAncestor(u.WindowFromPoint(wintypes.POINT((g + d) // 2, (h + b) // 2)), 2)
+        self.assertEqual(vue, w, 'une autre fenêtre est devant')
+
     def test_demande(self):
         titre = "TailscaleConnect : demande d'accès"
         for bouton, reponse in ((OUI, 'oui'), (NON, 'non')):
@@ -74,6 +83,7 @@ class Fenetres(unittest.TestCase):
             ImageGrab.grab(self.cadre(w)).save(IMAGES / 'demande.png')
             self.assertEqual(u.SendMessageW(w, DM_GETDEFID, 0, 0) & 0xFFFF, NON, 'le bouton par défaut doit être Non')
             self.assertTrue(u.GetWindowLongW(w, GWL_EXSTYLE) & WS_EX_TOPMOST)
+            self.verifier_visible(w)
             self.assertTrue(self.lignes.empty())
             u.PostMessageW(w, WM_COMMAND, bouton, 0)
             self.assertEqual(self.lignes.get(timeout=5), reponse)
@@ -86,6 +96,7 @@ class Fenetres(unittest.TestCase):
         g, h, d, b = self.cadre(w)
         ImageGrab.grab((max(0, g - 60), 0, d + 60, b + 60)).save(IMAGES / 'bandeau.png')
         self.assertEqual(h, 0)
+        self.verifier_visible(w)
         self.assertTrue(u.GetWindowLongW(w, GWL_EXSTYLE) & WS_EX_TOPMOST)
         self.assertEqual(ImageGrab.grab((g + 3, h + 3, g + 4, h + 4)).convert('RGB').getpixel((0, 0)), (0xe5, 0x48, 0x4d))
         u.SetCursorPos((g + d) // 2, (h + b) // 2)          # un vrai clic

@@ -6,7 +6,6 @@
 #include <windowsx.h>
 #include <atomic>
 #include <mutex>
-#include <string_view>
 #include <thread>
 
 namespace tv {
@@ -20,18 +19,6 @@ HWND gFenetre = nullptr;
 std::wstring gTexte;
 std::function<void()> gCouper;
 constexpr UINT kMajTexte = WM_APP + 1;
-
-// MB_TOPMOST ne suffit pas : lancée depuis un programme en arrière-plan, la demande restait derrière la fenêtre active.
-void CALLBACK auPremierPlan(HWND, UINT, UINT_PTR, DWORD) {
-    EnumThreadWindows(GetCurrentThreadId(), [](HWND w, LPARAM) -> BOOL {
-        wchar_t classe[16]{};
-        if (GetClassNameW(w, classe, 16) && std::wstring_view(classe) == L"#32770" &&
-            !(GetWindowLongW(w, GWL_EXSTYLE) & WS_EX_TOPMOST)) {
-            SetWindowPos(w, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
-        }
-        return TRUE;
-    }, 0);
-}
 
 void placer(HWND w) {
     HDC dc = GetDC(w);
@@ -119,10 +106,14 @@ Garde::Demander fenetreDemande() {
             const UINT style = MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_TOPMOST | MB_SETFOREGROUND;
             const auto avecDelai = reinterpret_cast<MessageBoxTimeoutFn>(
                 reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"user32.dll"), "MessageBoxTimeoutW")));
-            const UINT_PTR minuteur = SetTimer(nullptr, 0, 100, auPremierPlan);
-            const int r = avecDelai ? avecDelai(nullptr, texte.c_str(), L"TailscaleConnect : demande d'accès", style, 0, kDelaiMs)
-                                    : MessageBoxW(nullptr, texte.c_str(), L"TailscaleConnect : demande d'accès", style);
-            KillTimer(nullptr, minuteur);
+            // MB_TOPMOST ne suffit pas : pour un programme en arrière-plan, Windows l'ignore sans le dire et la demande s'ouvre
+            // derrière la fenêtre active. Une boîte dont la propriétaire est née au premier plan y reste (test_fenetres.py).
+            HWND proprietaire = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"STATIC", L"", WS_POPUP,
+                                                GetSystemMetrics(SM_CXSCREEN) / 2, GetSystemMetrics(SM_CYSCREEN) / 2, 1, 1,
+                                                nullptr, nullptr, nullptr, nullptr);
+            const int r = avecDelai ? avecDelai(proprietaire, texte.c_str(), L"TailscaleConnect : demande d'accès", style, 0, kDelaiMs)
+                                    : MessageBoxW(proprietaire, texte.c_str(), L"TailscaleConnect : demande d'accès", style);
+            if (proprietaire) DestroyWindow(proprietaire);
             // Fenêtre impossible (0) : la demande reste ouverte pour la commande, jusqu'à son délai.
             if (r == IDYES) repondre(true);
             else if (r == IDNO) repondre(false);
