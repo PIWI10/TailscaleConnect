@@ -98,8 +98,12 @@ packageTargets.append(contentsOf: [
             .linkedFramework("CoreFoundation")
         ]
     ),
+    // TailscaleConnect : décisions de la garde, en C, communes aux trois systèmes.
+    .target(name: "CTsGarde", cSettings: [.unsafeFlags([
+        "-I\(tailrtcRoot)/../shared/tsconnect", "-I\(tailrtcRoot)/../linux/src", "-Wno-shorten-64-to-32"
+    ])]),
     .target(name: "VirtualDisplay", linkerSettings: [.linkedFramework("CoreGraphics"), .linkedFramework("Foundation")]),
-    .executableTarget(name: "TailRemote", dependencies: ["CTailRTC", "VirtualDisplay"]),
+    .executableTarget(name: "TailRemote", dependencies: ["CTailRTC", "CTsGarde", "VirtualDisplay"]),
     .testTarget(name: "HostHTTPServerTests", dependencies: ["TailRemote"])
 ])
 

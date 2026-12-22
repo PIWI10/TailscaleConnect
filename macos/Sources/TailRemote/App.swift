@@ -26,7 +26,17 @@ enum TailRemoteApp {
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private let host = HostController()
+    // TailscaleConnect
+    private let host: HostController = {
+        let identites = IdentitesTailnet()
+        return HostController(garde: Garde(
+            dossier: LocalKeyStore.defaultURL.deletingLastPathComponent(),
+            identifier: { await identites.identite($0) },
+            demander: { nom, ip, controle, repondre in
+                Task { @MainActor in GardeFenetres.demander(nom: nom, ip: ip, controle: controle, repondre: repondre) }
+            }
+        ))
+    }()
     private let updater: AppUpdater
     var statusItem: NSStatusItem!
 
@@ -84,24 +94,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         statusItem.menu = menu
 
-        let defaults = UserDefaults.standard
-        if !uiTestMode && !defaults.bool(forKey: "ConfiguredLoginItem") {
-            let loginItem = SMAppService.mainApp
-            do {
-                if loginItem.status != .enabled && loginItem.status != .requiresApproval {
-                    try loginItem.register()
-                }
-                defaults.set(true, forKey: "ConfiguredLoginItem")
-            } catch {
-                NSLog("TailRemote login item: %@", error.localizedDescription)
-            }
-        }
+        // TailscaleConnect : pas de lancement au démarrage d'office ; la case de la fenêtre reste disponible.
 
         let resources = Bundle.main.resourceURL!.appendingPathComponent("Web")
         let transfer = host.transfer
         server = HostHTTPServer(
             webRoot: resources,
             port: uiTestMode ? 0 : TSAccess.localPort,
+            garde: host.garde,
             handler: { [host] request in
                 await host.handle(request)
             },
@@ -181,6 +181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     catch { self.host.displayError = error.localizedDescription }
                     self.mainWindow?.model.refreshLocal()
                 }
+                self.host.surveillerSessions()
                 self.updater.startAutomaticChecks()
                 self.startTailnetObservers()
                 await self.connectTailnet()
@@ -241,6 +242,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !uiTestMode, let server {
             LocalKeyStore.remove(at: LocalKeyStore.defaultURL, matching: server.localKey)
         }
+        host.garde.arreter()
         tailnetRecovery.stop()
         menuDiscoveryGen &+= 1
         pathMonitor?.cancel()

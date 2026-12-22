@@ -27,7 +27,7 @@ final class HostHTTPServerServeAvailabilityTests: XCTestCase {
         server = HostHTTPServer(
             webRoot: webRoot,
             port: 0,
-            handler: { request in
+            garde: .pourEssais(), handler: { request in
                 try .json(["method": request.method, "path": request.path, "local": request.local])
             },
             createUpload: { name, destination, relPath, transferId, isDirectory, destinationPath in

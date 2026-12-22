@@ -50,7 +50,7 @@ final class LocalManagementAuthTests: XCTestCase {
         let server = HostHTTPServer(
             webRoot: webRoot,
             port: 0,
-            handler: { req in
+            garde: .pourEssais(), handler: { req in
                 try .json(["path": req.path, "local": req.local])
             },
             createUpload: { _, _, _, _, _, _ in throw SocketFailure("unused") },

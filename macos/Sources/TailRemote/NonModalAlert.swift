@@ -104,6 +104,11 @@ final class NonModalAlert: NSObject {
         window.makeKeyAndOrderFront(nil)
     }
 
+    /// TailscaleConnect : ferme cette alerte si elle est encore affichée ; `onResponse` reçoit `.cancel`.
+    static func fermer(tag: String, si alerte: NSAlert) {
+        active.first(where: { $0.tag == tag && $0.alert === alerte })?.finish(.cancel)
+    }
+
     @objc private func buttonClicked(_ sender: NSButton) {
         let response = NSApplication.ModalResponse(rawValue: sender.tag)
         if onButton?(response, sender) == true {

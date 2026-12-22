@@ -113,7 +113,7 @@ final class UpdaterMenuTests: XCTestCase {
         defaultExecutableURL = defaultApp.appendingPathComponent("Contents/MacOS/TailRemote")
         let execURL = defaultExecutableURL!
         updater = AppUpdater(
-            makeSessionConfiguration: {
+            misesAJourDeTailRemote: true, makeSessionConfiguration: {
                 let config = URLSessionConfiguration.ephemeral
                 config.protocolClasses = [StubUpdaterURLProtocol.self]
                 return config
@@ -189,7 +189,7 @@ final class UpdaterMenuTests: XCTestCase {
 
     func makeTestUpdater(executableURL: URL?) -> AppUpdater {
         AppUpdater(
-            makeSessionConfiguration: {
+            misesAJourDeTailRemote: true, makeSessionConfiguration: {
                 let config = URLSessionConfiguration.ephemeral
                 config.protocolClasses = [StubUpdaterURLProtocol.self]
                 return config

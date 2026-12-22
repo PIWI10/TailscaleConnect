@@ -19,7 +19,7 @@ final class DirectShortTokenTests: XCTestCase {
         server = HostHTTPServer(
             webRoot: webRoot,
             port: 0,
-            handler: { req in
+            garde: .pourEssais(), handler: { req in
                 try .json(["ok": true, "direct": req.direct, "token": req.directToken ?? ""])
             },
             createUpload: { _, _, _, _, _, _ in

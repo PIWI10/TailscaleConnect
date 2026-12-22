@@ -40,7 +40,7 @@ final class HostHTTPServerTests: XCTestCase {
         let directory = uploads!
         let download = root.appendingPathComponent("download.bin")
         let transfer = await MainActor.run { PlatformTransfer() }
-        server = HostHTTPServer(webRoot: webRoot, port: 0, handler: { request in
+        server = HostHTTPServer(webRoot: webRoot, port: 0, garde: .pourEssais(), handler: { request in
             try .json([
                 "method": request.method, "path": request.path, "size": request.body.count,
                 "sha256": digest(request.body), "local": request.local, "direct": request.direct,
@@ -136,7 +136,7 @@ final class HostHTTPServerTests: XCTestCase {
         let instance = HostHTTPServer(
             webRoot: root.appendingPathComponent("Web"),
             port: 0,
-            handler: { _ in try .json(["ok": true]) },
+            garde: .pourEssais(), handler: { _ in try .json(["ok": true]) },
             createUpload: { name, destination, relPath, transferId, isDirectory, destinationPath in
                 try await HTTPFileIO.run {
                     try transfer.createUploadFileWithLease(
@@ -384,7 +384,7 @@ final class HostHTTPServerTests: XCTestCase {
         let webRoot = root.appendingPathComponent("Web")
         let strictServer = HostHTTPServer(
             webRoot: webRoot, port: 0,
-            handler: { try .json(["path": $0.path, "local": $0.local, "clientIP": $0.clientIP ?? ""]) },
+            garde: .pourEssais(), handler: { try .json(["path": $0.path, "local": $0.local, "clientIP": $0.clientIP ?? ""]) },
             createUpload: { _, _, _, _, _, _ in throw SocketFailure("unused") },
             downloadLookup: { _ in nil }
         )
@@ -419,7 +419,7 @@ final class HostHTTPServerTests: XCTestCase {
         var observed: (String, UInt16, UInt16)?
         let verifiedServer = HostHTTPServer(
             webRoot: webRoot, port: 0,
-            handler: { try .json(["path": $0.path, "local": $0.local, "clientIP": $0.clientIP ?? ""]) },
+            garde: .pourEssais(), handler: { try .json(["path": $0.path, "local": $0.local, "clientIP": $0.clientIP ?? ""]) },
             createUpload: { _, _, _, _, _, _ in throw SocketFailure("unused") },
             downloadLookup: { _ in nil },
             tailscaleProxyVerifier: { clientIP, clientPort, serverPort in

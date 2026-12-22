@@ -173,7 +173,7 @@ final class DirectSameDeviceTests: XCTestCase {
         let srv = HostHTTPServer(
             webRoot: webRoot,
             port: 0,
-            handler: { req in await host.handle(req) },
+            garde: .pourEssais(), handler: { req in await host.handle(req) },
             createUpload: { _, _, _, _, _, _ in throw PlatformError("unused", status: 500) },
             downloadLookup: { _ in nil }
         )
