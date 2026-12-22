@@ -52,7 +52,7 @@ vérification ici.**
 | | **TailscaleConnect** | TailRemote | TeamViewer / AnyDesk | RustDesk | Parsec | Moonlight + Sunshine |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Visualiseur dans le navigateur** | **Oui (tout navigateur)** | **Yes (any browser)** | Web (account / cloud) | Web (Pro / preview) | No | No |
-| **Taille du paquet hôte** | **424 Ko** `.pkg.tar.zst` Arch x86_64 (v0.1.0) | **0.54 MB** macOS / **0.52 MB** Win / **272 KB** Omarchy | ~100-200 MB+ | ~20-40 MB | ~25-70 MB | ~40-100+ MB |
+| **Taille du paquet hôte** | **444 Ko** `.pkg.tar.zst` Arch x86_64 (v0.2.0) | **0.54 MB** macOS / **0.52 MB** Win / **272 KB** Omarchy | ~100-200 MB+ | ~20-40 MB | ~25-70 MB | ~40-100+ MB |
 | **Sans cloud d'éditeur ni abonnement** | **Oui** (AGPL-3.0, tailnet seulement, aucun appel à tailremote.com) | **Yes** (AGPL-3.0, Tailscale / LAN) | No (paid / popups) | Self-host or relay | Account / Warp paid | **Yes** (LAN / VPN) |
 | **HEVC matériel jusqu'à 120 i/s** | **Oui** (moteur de TailRemote ; 60 i/s en 2560×1600 mesurées ici, 120 non testé) | **Yes** | No (office FPS) | Partial | **Yes** | **Yes** |
 | **Écran virtuel + Match screen** | écrans sans affichage de Hyprland (ceux de TailRemote, Hyprland seulement) | **Yes** (native / 1-click VDD) | Limited / paid | Manual setup | Paid (Warp) | Manual setup |
