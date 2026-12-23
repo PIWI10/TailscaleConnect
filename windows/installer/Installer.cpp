@@ -39,7 +39,7 @@ enum class State { Ready, Working, Done, Error };
 
 Mode gMode = Mode::Install;
 State gState = State::Ready;
-bool gOptRemoteUnlock = true;
+bool gOptRemoteUnlock = false;     // TailscaleConnect : installe un service Système lancé au démarrage, donc à choisir
 bool gOptDesktopShortcut = false;
 bool gWasUserHostRunning = false;
 bool gAutoRelaunched = false;

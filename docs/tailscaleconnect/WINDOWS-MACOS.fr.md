@@ -27,9 +27,11 @@ Un Mac mini sans écran, joint depuis Linux par Tailscale :
 - un appareil absent de la liste est refusé partout (page, scripts, API), et le port interne de l'appli est injoignable
   depuis le réseau ;
 - même pour l'appareil accepté, réglages, réseau local, appareils, mises à jour et commandes de la garde sont refusés, y
-  compris avec un en-tête falsifié.
+  compris avec un en-tête falsifié ;
+- le son ; « regarder seulement » pendant une session (touches, clics et texte copié bloqués) ; la fenêtre d'accord à l'écran,
+  avec une réponse par `tailremote accepter`.
 
-Pas vérifié dessus : le son, « regarder seulement » pendant une vraie session, et répondre à la main à la fenêtre d'accord.
+Pas vérifié dessus : cliquer à la main dans la fenêtre d'accord.
 
 ## Ce qui a été vérifié dans une machine virtuelle Windows 11
 
@@ -44,9 +46,14 @@ Windows 11 Pro en français, sans carte graphique, joint par le réseau local (m
 - « regarder seulement », activé en pleine session : clics, touches, texte injecté et routes interdites ne font rien, et le
   texte copié n'est pas envoyé ;
 - un clic sur le bandeau rouge ferme la session et retire l'accord ;
-- `tailremote accepter` répond à la place de la fenêtre, qui se ferme alors.
+- `tailremote accepter` répond à la place de la fenêtre, qui se ferme alors ;
+- installeur et désinstalleur : SmartScreen prévient d'abord ; la désinstallation retire le service, les règles de pare-feu
+  et les raccourcis, et garde `garde.json` et le journal dans `C:\ProgramData\TailRemote` ;
+- avec le déverrouillage à distance : une demande sur un PC verrouillé n'affiche rien sur l'écran de verrouillage et est
+  refusée au bout de 50 s ; un appareil déjà accepté voit cet écran et peut y taper ; un redémarrage retire tous les accords.
+  Un programme lancé dans ta session ne peut pas cliquer **Oui** à ta place.
 
-Pas vérifié : Tailscale sous Windows, une carte graphique, le son, l'écran verrouillé, l'installeur. L'antivirus de Microsoft
+Pas vérifié : Tailscale sous Windows, une carte graphique, le son (la machine n'a pas de carte son). L'antivirus de Microsoft
 n'a rien reproché au programme.
 
 ## Le récupérer
@@ -94,7 +101,8 @@ Pendant une session, un bandeau rouge nomme l'appareil ; un clic dessus coupe to
 - Un ordinateur verrouillé ne peut pas afficher la demande : personne de nouveau n'entre. Un appareil accepté depuis moins
   de `duree_accord_min` entre encore.
 - Les mises à jour de TailRemote sont coupées : elles installeraient l'original, sans garde. Mets à jour à la main.
-- L'hôte ne s'ajoute plus tout seul au démarrage ; ça s'active dans ses réglages.
+- L'hôte ne s'ajoute plus tout seul au démarrage ; ça s'active dans ses réglages. Sous Windows, le **déverrouillage à
+  distance** installe un service système qui démarre aussi avec le PC : il reste éteint si tu ne coches pas la case.
 - Un appareil qui regarde seulement ne reçoit pas le presse-papiers.
 - Windows : installer le pilote d'écran virtuel le télécharge depuis GitHub, ou depuis dl.tailremote.com si GitHub échoue,
   et vérifie son SHA-256. La première installation ne peut se lancer que sur le PC.

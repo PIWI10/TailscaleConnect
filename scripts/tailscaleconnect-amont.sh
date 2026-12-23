@@ -65,6 +65,7 @@ accroche windows/host/Host.cpp 1 'garde\.regarderSeulement\('
 accroche windows/host/HostSessionRoutes.cpp 1 'interdireSaisie\('
 accroche windows/host/HostRoutes.cpp 1 'state\.local\(r\) && vdd::isProcessElevated'
 accroche windows/host/VirtualDisplayPackage.cpp 1 'if constexpr \(updater::kMisesAJourDeTailRemote\)'
+accroche windows/installer/Installer.cpp 1 'gOptRemoteUnlock = false'
 accroche windows/host/TsGarde.cpp 1 'proprietaireDeConfiance'
 accroche windows/host/updater/Updater.h 1 'kMisesAJourDeTailRemote = false'
 grep -q '^ *ensureDefaultLaunchAtLogin' windows/host/Main.cpp && { echo "Windows : lancement au démarrage de nouveau activé d'office" >&2; exit 3; }
