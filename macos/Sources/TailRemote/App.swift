@@ -37,8 +37,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return HostController(garde: Garde(
             dossier: LocalKeyStore.defaultURL.deletingLastPathComponent(),
             identifier: { await identites.identite($0) },
-            demander: { nom, ip, controle, repondre in
-                Task { @MainActor in GardeFenetres.demander(nom: nom, ip: ip, controle: controle, repondre: repondre) }
+            demander: { nom, ip, controle, repondre, attendue in
+                Task { @MainActor in
+                    GardeFenetres.demander(nom: nom, ip: ip, controle: controle, attendue: attendue, repondre: repondre)
+                }
             }
         ))
     }()

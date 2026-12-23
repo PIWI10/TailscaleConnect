@@ -6,6 +6,7 @@
 #include <windowsx.h>
 #include <atomic>
 #include <mutex>
+#include <string_view>
 #include <thread>
 
 namespace tv {
@@ -97,9 +98,20 @@ void filBandeau() {
 }
 } // namespace
 
+// La demande de ce fil, si on y a déjà répondu ailleurs (`tailremote accepter`) : la fenêtre n'a plus rien à demander.
+static thread_local const std::function<bool()>* tAttendue = nullptr;
+static void CALLBACK fermerSiRepondue(HWND, UINT, UINT_PTR, DWORD) {
+    if (!tAttendue || !*tAttendue || (*tAttendue)()) return;
+    EnumThreadWindows(GetCurrentThreadId(), [](HWND w, LPARAM) -> BOOL {
+        wchar_t classe[16]{};
+        if (GetClassNameW(w, classe, 16) && std::wstring_view(classe) == L"#32770") EndDialog(w, kExpiree);
+        return TRUE;
+    }, 0);
+}
+
 Garde::Demander fenetreDemande() {
-    return [](const std::string& nom, const std::string& ip, bool controle, Garde::Repondre repondre) {
-        std::thread([nom, ip, controle, repondre = std::move(repondre)] {
+    return [](const std::string& nom, const std::string& ip, bool controle, Garde::Repondre repondre, std::function<bool()> attendue) {
+        std::thread([nom, ip, controle, repondre = std::move(repondre), attendue = std::move(attendue)] {
             const std::wstring texte = i18n::toWide(nom) + L" (" + i18n::toWide(ip) + L")\n" +
                 (controle ? L"veut voir et contrôler ce PC." : L"veut voir ce PC (sans le contrôler).") + L"\n\nAccepter ?";
             // « Non » par défaut : une touche Entrée ou Espace tapée au même moment ne doit ouvrir à personne.
@@ -111,8 +123,12 @@ Garde::Demander fenetreDemande() {
             HWND proprietaire = CreateWindowExW(WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, L"STATIC", L"", WS_POPUP,
                                                 GetSystemMetrics(SM_CXSCREEN) / 2, GetSystemMetrics(SM_CYSCREEN) / 2, 1, 1,
                                                 nullptr, nullptr, nullptr, nullptr);
+            tAttendue = &attendue;
+            const UINT_PTR minuteur = SetTimer(nullptr, 0, 400, fermerSiRepondue);
             const int r = avecDelai ? avecDelai(proprietaire, texte.c_str(), L"TailscaleConnect : demande d'accès", style, 0, kDelaiMs)
                                     : MessageBoxW(proprietaire, texte.c_str(), L"TailscaleConnect : demande d'accès", style);
+            KillTimer(nullptr, minuteur);
+            tAttendue = nullptr;
             if (proprietaire) DestroyWindow(proprietaire);
             // Fenêtre impossible (0) : la demande reste ouverte pour la commande, jusqu'à son délai.
             if (r == IDYES) repondre(true);

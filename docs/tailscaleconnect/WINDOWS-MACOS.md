@@ -1,8 +1,8 @@
 # Windows and macOS hosts
 
-> **macOS: runs on a real Mac** (Apple Silicon, macOS 27, 2026-12-22). **Windows: built and tested by CI, never run on a
-> real PC.** Neither is signed. Do not rely on the Windows host to protect a computer until you have checked it yourself. If
-> you try one, an issue saying what worked is very welcome.
+> **macOS: runs on a real Mac** (Apple Silicon, macOS 27, 2026-12-22). **Windows: runs in a real Windows 11
+> virtual machine** (2026-12-23), not yet on a physical PC. Neither is signed. If you try one, an issue saying what worked is
+> very welcome.
 
 The Linux, Windows and macOS hosts take their decisions in the same C file, `shared/tsconnect/tsc_garde.c`. Allow-list,
 approval on the computer, pinned Tailscale identity, view-only devices, LAN mode closed and journal work the same way.
@@ -15,7 +15,7 @@ approval on the computer, pinned Tailscale identity, view-only devices, LAN mode
 | Real HTTP server of the host, made-up tailnet | `tests/windows/test_garde.py` | `GardeTests.swift` |
 | TailRemote's own tests, guard running | yes | yes |
 | Prompt and red banner | visible on screen and clicked (`tests/windows/test_fenetres.py`) | opened and answered by code (`GardeTests.swift`) |
-| Real session: Tailscale, capture, keyboard, sound | **no** | not by CI, see below |
+| Real session: capture, keyboard, clipboard | not by CI, see below | not by CI, see below |
 
 ## What was checked on a real Mac
 
@@ -25,9 +25,33 @@ A Mac mini with no monitor, reached from Linux over Tailscale:
   display with nothing plugged in; red banner; clean cut-off;
 - a device missing from the list is refused everywhere (page, scripts, API), and the app's own port cannot be reached from
   the network;
-- for the approved device too, settings, LAN mode, peers, updates and guard commands are refused, even with a forged header.
+- for the approved device too, settings, LAN mode, peers, updates and guard commands are refused, even with a forged header;
+- sound; view-only during a session (keys, clicks and copied text blocked); the approval window on screen, answered with
+  `tailremote accepter`.
 
-Not checked on it: sound, view-only during a real session, and answering the approval window by hand.
+Not checked on it: clicking the approval window by hand.
+
+## What was checked in a Windows 11 virtual machine
+
+Windows 11 Pro in French, no graphics card, reached over the local network (LAN mode, opened on purpose for the test):
+
+- the host starts with an empty list, approval required and LAN mode closed; a device off the list is refused even with the
+  right token, and the refusal is in the journal;
+- the request opens in front of the active window with **No** as the default, closes by itself after 50 s, and names what is
+  asked (control, or view only);
+- picture, mouse, French keyboard (accents, `@`, `€`, dead keys), phone keyboard with corrections and emoji, clipboard;
+- view-only, switched on during a session: clicks, keys, injected text and forbidden routes do nothing, and copied text is not
+  sent;
+- one click on the red banner closes the session and withdraws the approval;
+- `tailremote accepter` answers instead of the window, which then closes;
+- installer and uninstaller: SmartScreen warns first; removing takes away the service, firewall rules and shortcuts, and
+  keeps `garde.json` and the journal in `C:\ProgramData\TailRemote`;
+- with remote unlock turned on: a request on a locked PC shows nothing on the lock screen and is refused after 50 s; an
+  already approved device sees the lock screen and can type there; a restart withdraws every approval. A program running in
+  your session cannot click **Yes** for you.
+
+Not checked: Tailscale on Windows, a graphics card, sound (the machine had no sound card). Microsoft Defender did not object
+to the program.
 
 ## Get it
 
@@ -72,7 +96,8 @@ red banner names the device; clicking it closes everything. In a terminal:
 - A locked computer cannot show the request, so nobody new gets in. A device approved less than `duree_accord_min` ago
   still does.
 - TailRemote's updater is turned off: it would install the original, which has no guard. Update by hand.
-- The host no longer adds itself to startup; turn that on in its settings.
+- The host no longer adds itself to startup; turn that on in its settings. On Windows, **remote unlock** installs a system
+  service that also starts with the PC: it is off unless you tick it.
 - A view-only device does not receive the clipboard.
 - Windows: installing the virtual display driver downloads it from GitHub, or from dl.tailremote.com if GitHub fails, and
   checks its SHA-256. The first installation can only be started on the PC.

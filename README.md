@@ -401,8 +401,8 @@ TailscaleConnect runs on Omarchy (Hyprland) and on other wlroots compositors suc
 display list, 30 fps stream, keyboard text, the 28-check guard bench). Outside Hyprland there is no red window border
 (notifications only) and no virtual displays. GNOME and KDE are planned in [`ROADMAP.md`](ROADMAP.md).
 
-**Windows and macOS hosts exist with the same guard.** The macOS host has been checked on a real Mac; the Windows host has
-only been built and tested by CI. Both are unsigned and published as CI artifacts, not as releases. Read
+**Windows and macOS hosts exist with the same guard.** The macOS host has been checked on a real Mac, the Windows host in
+a Windows 11 virtual machine. Both are unsigned and published as CI artifacts, not as releases. Read
 [Windows and macOS hosts](docs/tailscaleconnect/WINDOWS-MACOS.md) first.
 
 - When the desktop hides notifications (full-screen video or game, do not disturb), the access request does not show up:

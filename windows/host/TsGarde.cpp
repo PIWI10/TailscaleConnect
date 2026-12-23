@@ -166,6 +166,9 @@ std::optional<GardeRefus> Garde::filtrer(const Appelant& qui, const std::string&
                 else tsc_garde_sans_reponse(impl->g, Impl::maintenant(), ip.c_str());
             }
             impl->cv.notify_all();
+        }, [impl, ip] {
+            std::lock_guard l(impl->mutex);
+            return !impl->arret && tsc_garde_etat(impl->g, Impl::maintenant(), ip.c_str()) == TSC_EN_ATTENTE;
         });
         lock.lock();
     }

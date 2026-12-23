@@ -296,8 +296,8 @@ affichage : liste des écrans, flux à 30 images/s, texte du clavier, les 28 vé
 de bordure rouge (notifications seulement) ni d'écrans virtuels. GNOME et KDE sont prévus dans
 [`ROADMAP.md`](ROADMAP.md).
 
-**Les hôtes Windows et macOS existent avec la même garde.** L'hôte macOS a été vérifié sur un vrai Mac ; l'hôte Windows n'a
-été que compilé et testé par la CI. Aucun n'est signé : ce sont des fichiers de CI, pas des versions publiées. À lire
+**Les hôtes Windows et macOS existent avec la même garde.** L'hôte macOS a été vérifié sur un vrai Mac, l'hôte Windows dans
+une machine virtuelle Windows 11. Aucun n'est signé : ce sont des fichiers de CI, pas des versions publiées. À lire
 d'abord : [Hôtes Windows et macOS](docs/tailscaleconnect/WINDOWS-MACOS.fr.md).
 
 - Quand le bureau masque les notifications (vidéo ou jeu en plein écran, ne pas déranger), la demande d'accès ne

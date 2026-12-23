@@ -13,8 +13,12 @@ final class Garde: @unchecked Sendable {
         let message: String
     }
     typealias Identifier = @Sendable (_ ip: String) async -> Identite?
-    /// Affiche la demande ; rappelle avec vrai, faux, ou nil si elle s'est fermée sans réponse.
-    typealias Demander = @Sendable (_ nom: String, _ ip: String, _ controle: Bool, _ repondre: @escaping @Sendable (Bool?) -> Void) -> Void
+    /// Affiche la demande ; rappelle avec vrai, faux, ou nil si elle s'est fermée sans réponse. `attendue` devient faux quand
+    /// elle n'a plus d'objet (réponse par la commande, délai, arrêt) : la fenêtre doit alors se fermer.
+    typealias Demander = @Sendable (
+        _ nom: String, _ ip: String, _ controle: Bool,
+        _ repondre: @escaping @Sendable (Bool?) -> Void, _ attendue: @escaping @Sendable () -> Bool
+    ) -> Void
 
     private let verrou = NSLock()
     private let g: OpaquePointer
@@ -139,7 +143,7 @@ final class Garde: @unchecked Sendable {
         if decision.demander, let demander {
             var copie = decision.nom
             let nom = withUnsafeBytes(of: &copie) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
-            demander(nom, adresse, decision.controle) { [weak self] reponse in
+            demander(nom, adresse, decision.controle, { [weak self] reponse in
                 guard let self else { return }
                 self.verrou.withLock {
                     if let reponse {
@@ -148,7 +152,10 @@ final class Garde: @unchecked Sendable {
                         tsc_garde_sans_reponse(self.g, Self.maintenant(), adresse)
                     }
                 }
-            }
+            }, { [weak self] in
+                guard let self else { return false }
+                return self.verrou.withLock { !self.arret && tsc_garde_etat(self.g, Self.maintenant(), adresse) == TSC_EN_ATTENTE }
+            })
         }
         while true {
             let (etat, fini) = verrou.withLock { (tsc_garde_etat(g, Self.maintenant(), adresse), arret) }

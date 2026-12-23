@@ -89,6 +89,14 @@ class Fenetres(unittest.TestCase):
             self.assertEqual(self.lignes.get(timeout=5), reponse)
             self.trouver(None, titre, False)
 
+    def test_repondu_par_la_commande(self):
+        titre = "TailscaleConnect : demande d'accès"
+        self.dire('demande')
+        self.trouver(None, titre)
+        self.dire('repondu')
+        self.trouver(None, titre, False)
+        self.assertEqual(self.lignes.get(timeout=5), 'rien')
+
     def test_bandeau(self):
         self.dire('session')
         w = self.trouver('TailscaleConnectBandeau', None)
