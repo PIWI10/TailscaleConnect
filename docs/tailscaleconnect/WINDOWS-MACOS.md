@@ -40,7 +40,8 @@ Windows 11 Pro in French, no graphics card, reached over the local network (LAN 
 - picture, mouse, French keyboard (accents, `@`, `€`, dead keys), phone keyboard with corrections and emoji, clipboard;
 - view-only, switched on during a session: clicks, keys, injected text and forbidden routes do nothing, and copied text is not
   sent;
-- one click on the red banner closes the session and withdraws the approval.
+- one click on the red banner closes the session and withdraws the approval;
+- `tailremote accepter` answers instead of the window, which then closes.
 
 Not checked: Tailscale on Windows, a graphics card, sound, the lock screen, the installer. Microsoft Defender did not object
 to the program.

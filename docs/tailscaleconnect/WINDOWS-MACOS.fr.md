@@ -43,7 +43,8 @@ Windows 11 Pro en français, sans carte graphique, joint par le réseau local (m
   presse-papiers ;
 - « regarder seulement », activé en pleine session : clics, touches, texte injecté et routes interdites ne font rien, et le
   texte copié n'est pas envoyé ;
-- un clic sur le bandeau rouge ferme la session et retire l'accord.
+- un clic sur le bandeau rouge ferme la session et retire l'accord ;
+- `tailremote accepter` répond à la place de la fenêtre, qui se ferme alors.
 
 Pas vérifié : Tailscale sous Windows, une carte graphique, le son, l'écran verrouillé, l'installeur. L'antivirus de Microsoft
 n'a rien reproché au programme.
