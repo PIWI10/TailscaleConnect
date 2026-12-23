@@ -7,7 +7,10 @@ enum GardeFenetres {
     private static var panneau: NSPanel?
     private static var couper: (() -> Void)?
 
-    static func demander(nom: String, ip: String, controle: Bool, repondre: @escaping @Sendable (Bool?) -> Void) {
+    static func demander(
+        nom: String, ip: String, controle: Bool,
+        attendue: @escaping @Sendable () -> Bool, repondre: @escaping @Sendable (Bool?) -> Void
+    ) {
         let etiquette = "tailscaleconnect-" + ip
         let alerte = NSAlert()
         alerte.alertStyle = .warning
@@ -24,7 +27,8 @@ enum GardeFenetres {
             }
         }
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(50))
+            // 50 s au plus ; tout de suite si on a répondu ailleurs (`tailremote accepter`).
+            for _ in 0..<100 where attendue() { try? await Task.sleep(for: .milliseconds(500)) }
             NonModalAlert.fermer(tag: etiquette, si: alerte)
         }
     }

@@ -24,8 +24,10 @@ public:
     };
     // Réponse de l'utilisateur : vrai, faux, ou rien (fenêtre fermée ou jamais vue).
     using Repondre = std::function<void(std::optional<bool>)>;
-    // Affiche la demande et rappelle Repondre quand il y a une réponse ; ne doit pas bloquer.
-    using Demander = std::function<void(const std::string& nom, const std::string& ip, bool controle, Repondre)>;
+    // Affiche la demande et rappelle Repondre quand il y a une réponse ; ne doit pas bloquer. `attendue` devient faux quand
+    // elle n'a plus d'objet (réponse par la commande, délai, arrêt) : la fenêtre doit alors se fermer.
+    using Demander = std::function<void(const std::string& nom, const std::string& ip, bool controle, Repondre,
+                                        std::function<bool()> attendue)>;
     // Appareils en session (vide : plus personne). Appelé à chaque changement.
     using Montrer = std::function<void(const std::vector<std::string>& noms)>;
 

@@ -10,6 +10,7 @@
 #include <shellapi.h>
 #include <winhttp.h>
 #include <charconv>
+#include <cstdarg>
 #include <cstdio>
 
 namespace tv {
@@ -77,8 +78,32 @@ HttpResult localApi(const wchar_t* method, const wchar_t* path, const std::strin
     return res;
 }
 
+// TailscaleConnect : texte français dans la page de codes du terminal (850 en France), sinon « Réseau » devient « R├®seau ».
+void dire(const char* format, ...) {
+    va_list a, b;
+    va_start(a, format);
+    va_copy(b, a);
+    const int n = std::vsnprintf(nullptr, 0, format, a);
+    va_end(a);
+    std::string texte(n > 0 ? static_cast<size_t>(n) + 1 : 1, '\0');
+    std::vsnprintf(texte.data(), texte.size(), format, b);
+    va_end(b);
+    texte.pop_back();
+    const UINT page = GetConsoleOutputCP();
+    if (page != 0 && page != CP_UTF8) {
+        const std::wstring large = i18n::toWide(texte);
+        const int t = WideCharToMultiByte(page, 0, large.data(), static_cast<int>(large.size()), nullptr, 0, nullptr, nullptr);
+        if (t > 0) {
+            texte.resize(static_cast<size_t>(t));
+            WideCharToMultiByte(page, 0, large.data(), static_cast<int>(large.size()), texte.data(), t, nullptr, nullptr);
+        }
+    }
+    std::fwrite(texte.data(), 1, texte.size(), stdout);
+    std::fflush(stdout);
+}
+
 void printHelp() {
-    std::fputs(
+    dire("%s",
         "TailRemote - Remote desktop over Tailscale\n"
         "\n"
         "Usage:\n"
@@ -99,9 +124,7 @@ void printHelp() {
         "  tailremote wake <peer|mac>         Send Wake-on-LAN packet to an offline peer or MAC\n"
         "  tailremote --help                  Show this help message\n"
         "\n"
-        "Troubleshooting & agent guide: https://tailremote.com/SKILL.md\n",
-        stdout);
-    std::fflush(stdout);
+        "Troubleshooting & agent guide: https://tailremote.com/SKILL.md\n");
 }
 
 int runUrl() {
@@ -187,15 +210,15 @@ int runGarde(const std::vector<std::string>& args) {
             return 0;
         }
         auto root = doc.root();
-        std::fprintf(stdout, "Accord sur le PC : %s\nRéseau local : %s\nSessions en cours : %d\nAppareils autorisés :\n",
+        dire("Accord sur le PC : %s\nRéseau local : %s\nSessions en cours : %d\nAppareils autorisés :\n",
                      root.boolean("accord_sur_le_pc", true) ? "oui" : "non", root.boolean("reseau_local", false) ? "autorisé" : "fermé",
                      static_cast<int>(root.i64("sessions", 0)));
         root["appareils"].forEachArray([](JsonVal a) {
-            std::fprintf(stdout, "  - %s%s\n", a.str("nom").c_str(), a.boolean("controle", false) ? "" : " (regarder seulement)");
+            dire("  - %s%s\n", a.str("nom").c_str(), a.boolean("controle", false) ? "" : " (regarder seulement)");
         });
-        std::fputs("Appareils vus :\n", stdout);
+        dire("Appareils vus :\n");
         root["vus"].forEachArray([](JsonVal a) {
-            std::fprintf(stdout, "  - %s (%s) : %s%s%s\n", a.str("nom").c_str(), a.str("ip").c_str(), a.str("etat").c_str(),
+            dire("  - %s (%s) : %s%s%s\n", a.str("nom").c_str(), a.str("ip").c_str(), a.str("etat").c_str(),
                          a.boolean("autorise", false) ? "" : ", pas sur la liste", a.boolean("connecte", false) ? ", connecté" : "");
         });
         return 0;
@@ -203,7 +226,7 @@ int runGarde(const std::vector<std::string>& args) {
     if (cmd == "couper") {
         auto r = localApi(L"POST", L"/api/tailscaleconnect/couper", "{}");
         if (r.status != 200) return fail("TailscaleConnect ne tourne pas.");
-        std::fputs("Tout est coupé, les accords en cours sont retirés.\n", stdout);
+        dire("Tout est coupé, les accords en cours sont retirés.\n");
         return 0;
     }
     if (args.size() < 3) return fail("Usage : tailremote accepter|refuser <nom-de-l-appareil>");
@@ -213,7 +236,7 @@ int runGarde(const std::vector<std::string>& args) {
     if (r.status != 200) return fail("TailscaleConnect ne tourne pas.");
     auto doc = JsonDoc::parse(r.body);
     if (!doc.isObject() || doc.root().i64("appareils_modifies", 0) == 0) return fail("Aucune demande en cours pour cet appareil.");
-    std::fputs(cmd == "accepter" ? "Accès accordé.\n" : "Accès refusé.\n", stdout);
+    dire("%s", cmd == "accepter" ? "Accès accordé.\n" : "Accès refusé.\n");
     return 0;
 }
 

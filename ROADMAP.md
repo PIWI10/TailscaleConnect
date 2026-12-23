@@ -10,13 +10,13 @@ below bring the same guard (allow-list, approval on the PC, view-only, journal, 
 | 2 | **Demo video** | **done** | a ~45 s video (widget + browser view on an Android emulator), demo data only, every frame reviewed; GIF/WebP in the README, MP4 on the release |
 | 3 | **Other wlroots compositors** (sway, river…) | **done** (tested under headless sway) | the host captures, injects input and runs the guard under headless sway with no `hyprctl`: every Hyprland-only feature (display list, border, drop target) has a fallback; `banc_garde.sh` passes there |
 | 4 | **GNOME and KDE** | in progress | capture and input through the desktop portals (ScreenCast + RemoteDesktop, with the portal's own consent dialog) and the guard on top; tested in a nested session |
-| 5 | **Windows host** | **built and tested by CI**, never run on a real PC | the guard's decision logic lives in shared C with unit tests run by CI on Windows; the Windows host calls it at every entry point (Tailscale and Direct mode), shows the approval prompt, and CI publishes an **unsigned, untested-on-hardware** build, labelled as such |
+| 5 | **Windows host** | **works in a Windows 11 virtual machine** (2026-12-23), unsigned | the guard's decision logic lives in shared C with unit tests run by CI on Windows; the Windows host calls it at every entry point (Tailscale and Direct mode), shows the approval prompt, and CI publishes an **unsigned, untested-on-hardware** build, labelled as such |
 | 6 | **macOS host** | **works on a real Mac** (2026-12-22), unsigned | same as Windows, for the Swift host, built by CI on macOS; unsigned, labelled as such |
 
 Also done on 2026-12-22, outside the targets: watching another computer without touching it, a mode that does not need Tailscale Inc.
 ([Headscale](docs/tailscaleconnect/HEADSCALE.md)) and capture that stays on the NVIDIA card.
 
-Target 5 cannot be run on real hardware here yet: see [Windows and macOS hosts](docs/tailscaleconnect/WINDOWS-MACOS.md)
+Target 5 has not been run on a physical PC yet: see [Windows and macOS hosts](docs/tailscaleconnect/WINDOWS-MACOS.md)
 for what CI checks and what nobody has tried yet. Both stay CI artifacts, not releases.
 
 ## Notes for target 4 (GNOME and KDE)

@@ -1,8 +1,8 @@
 # Windows and macOS hosts
 
-> **macOS: runs on a real Mac** (Apple Silicon, macOS 27, 2026-12-22). **Windows: built and tested by CI, never run on a
-> real PC.** Neither is signed. Do not rely on the Windows host to protect a computer until you have checked it yourself. If
-> you try one, an issue saying what worked is very welcome.
+> **macOS: runs on a real Mac** (Apple Silicon, macOS 27, 2026-12-22). **Windows: runs in a real Windows 11
+> virtual machine** (2026-12-23), not yet on a physical PC. Neither is signed. If you try one, an issue saying what worked is
+> very welcome.
 
 The Linux, Windows and macOS hosts take their decisions in the same C file, `shared/tsconnect/tsc_garde.c`. Allow-list,
 approval on the computer, pinned Tailscale identity, view-only devices, LAN mode closed and journal work the same way.
@@ -15,7 +15,7 @@ approval on the computer, pinned Tailscale identity, view-only devices, LAN mode
 | Real HTTP server of the host, made-up tailnet | `tests/windows/test_garde.py` | `GardeTests.swift` |
 | TailRemote's own tests, guard running | yes | yes |
 | Prompt and red banner | visible on screen and clicked (`tests/windows/test_fenetres.py`) | opened and answered by code (`GardeTests.swift`) |
-| Real session: Tailscale, capture, keyboard, sound | **no** | not by CI, see below |
+| Real session: capture, keyboard, clipboard | not by CI, see below | not by CI, see below |
 
 ## What was checked on a real Mac
 
@@ -28,6 +28,22 @@ A Mac mini with no monitor, reached from Linux over Tailscale:
 - for the approved device too, settings, LAN mode, peers, updates and guard commands are refused, even with a forged header.
 
 Not checked on it: sound, view-only during a real session, and answering the approval window by hand.
+
+## What was checked in a Windows 11 virtual machine
+
+Windows 11 Pro in French, no graphics card, reached over the local network (LAN mode, opened on purpose for the test):
+
+- the host starts with an empty list, approval required and LAN mode closed; a device off the list is refused even with the
+  right token, and the refusal is in the journal;
+- the request opens in front of the active window with **No** as the default, closes by itself after 50 s, and names what is
+  asked (control, or view only);
+- picture, mouse, French keyboard (accents, `@`, `€`, dead keys), phone keyboard with corrections and emoji, clipboard;
+- view-only, switched on during a session: clicks, keys, injected text and forbidden routes do nothing, and copied text is not
+  sent;
+- one click on the red banner closes the session and withdraws the approval.
+
+Not checked: Tailscale on Windows, a graphics card, sound, the lock screen, the installer. Microsoft Defender did not object
+to the program.
 
 ## Get it
 

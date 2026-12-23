@@ -132,7 +132,7 @@ final class GardeTests: XCTestCase {
 
     func testFenetre() async throws {
         await fermer()
-        try await lancer(demander: { _, _, controle, repondre in repondre(controle) })
+        try await lancer(demander: { _, _, controle, repondre, _ in repondre(controle) })
         let oui = try await distant("100.64.0.9")
         XCTAssertEqual(oui.0, 200)
         let non = try await distant("100.64.0.10")
@@ -282,7 +282,7 @@ final class GardeFenetresTests: XCTestCase {
         _ = NSApplication.shared
         let recu = Reponses()
         for (bouton, attendu) in [(0, false), (1, true)] {
-            GardeFenetres.demander(nom: "telephone", ip: "100.64.0.9", controle: true) { recu.liste.append($0) }
+            GardeFenetres.demander(nom: "telephone", ip: "100.64.0.9", controle: true, attendue: { true }) { recu.liste.append($0) }
             let alerte = try XCTUnwrap(NonModalAlert.activeAlert(tag: "tailscaleconnect-100.64.0.9"))
             XCTAssertTrue(alerte.window.isVisible)
             XCTAssertGreaterThanOrEqual(alerte.window.level.rawValue, NSWindow.Level.floating.rawValue)
@@ -293,6 +293,16 @@ final class GardeFenetresTests: XCTestCase {
             XCTAssertEqual(recu.liste.last, .some(.some(attendu)))
             XCTAssertFalse(alerte.window.isVisible)
         }
+    }
+
+    func testReponduParLaCommande() async throws {
+        _ = NSApplication.shared
+        let recu = Reponses()
+        GardeFenetres.demander(nom: "telephone", ip: "100.64.0.10", controle: true, attendue: { false }) { recu.liste.append($0) }
+        XCTAssertNotNil(NonModalAlert.activeAlert(tag: "tailscaleconnect-100.64.0.10"))
+        for _ in 0..<50 where !recu.liste.contains(where: { $0 == nil }) { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertNil(NonModalAlert.activeAlert(tag: "tailscaleconnect-100.64.0.10"))
+        XCTAssertEqual(recu.liste, [nil])
     }
 
     func testBandeau() throws {

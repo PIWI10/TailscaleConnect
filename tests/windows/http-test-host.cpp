@@ -2,11 +2,13 @@
 #include "TsGarde.h"
 #include <windows.h>
 #include <roapi.h>
+#include <atomic>
 #include <fstream>
 #include <iostream>
 #include <iterator>
 #include <thread>
 // TailscaleConnect : les vraies fenêtres de la garde, commandées ligne par ligne (test_fenetres.py).
+static std::atomic_bool attendue = false;
 static int essaiFenetres() {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     auto demander = tv::fenetreDemande();
@@ -14,9 +16,12 @@ static int essaiFenetres() {
     std::string ligne;
     while (std::getline(std::cin, ligne)) {
         if (ligne == "demande") {
+            attendue = true;
             demander("telephone", "100.64.0.9", true, [](std::optional<bool> r) {
                 std::cout << (!r ? "rien" : *r ? "oui" : "non") << std::endl;
-            });
+            }, [] { return attendue.load(); });
+        } else if (ligne == "repondu") {
+            attendue = false;
         } else if (ligne == "session") montrer({"telephone", "tablette"});
         else if (ligne == "fin") montrer({});
         else break;
