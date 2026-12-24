@@ -234,7 +234,104 @@ static void sessions(void) {
     tsc_liberer(l);
 }
 
+/* Une durée choisie arrête la session ; la durée des réglages ne vaut que pour se connecter. */
+static void accords_limites(void) {
+    tsc_garde_t *g = neuve(REGLAGES);
+    const char *ips[] = { tel.ip };
+    const uint64_t MIN = 60000;
+    accorder(g, 1, &tel);
+    tsc_garde_tour(g, 1, ips, 1);
+    tsc_garde_tour(g, 241 * MIN, ips, 1);
+    VERIFIE(tsc_garde_etat(g, 241 * MIN, tel.ip) == TSC_AUCUN && tsc_garde_session_permise(g, tel.ip));
+    tsc_accord_t quart = { 15, false }, fou = { 1 << 30, false }, negatif = { -5, false };
+    uint64_t t = 300 * MIN;
+    VERIFIE(v(g, t, &tel, "GET", "/") == TSC_ATTENDRE && tsc_garde_accorder(g, t, tel.ip, &quart, "test"));
+    tsc_garde_tour(g, t + 14 * MIN, ips, 1);
+    VERIFIE(tsc_garde_session_permise(g, tel.ip) && v(g, t + 14 * MIN, &tel, "GET", "/") == TSC_LAISSER);
+    tsc_garde_tour(g, t + 15 * MIN, ips, 1);
+    VERIFIE(!tsc_garde_session_permise(g, tel.ip));
+    /* Redemander ne rouvre rien ; un nouvel accord, si. */
+    VERIFIE(v(g, t + 16 * MIN, &tel, "GET", "/") == TSC_ATTENDRE && !tsc_garde_session_permise(g, tel.ip));
+    VERIFIE(tsc_garde_repondre(g, t + 16 * MIN, tel.ip, true, "test") && tsc_garde_session_permise(g, tel.ip));
+    tsc_garde_detruire(g);
+    g = neuve(REGLAGES);
+    VERIFIE(v(g, 1, &tel, "GET", "/") == TSC_ATTENDRE && tsc_garde_accorder(g, 1, tel.ip, &fou, "test"));
+    VERIFIE(tsc_garde_etat(g, 7 * 24 * 60 * MIN, tel.ip) == TSC_ACCORDE && tsc_garde_etat(g, 7 * 24 * 60 * MIN + 1, tel.ip) == TSC_AUCUN);
+    t = 8 * 24 * 60 * MIN;
+    VERIFIE(v(g, t, &tel, "GET", "/") == TSC_ATTENDRE && tsc_garde_accorder_nom(g, t, "TEL", &negatif, "test") == 1);
+    VERIFIE(tsc_garde_etat(g, t + 239 * MIN, tel.ip) == TSC_ACCORDE);      /* absurde : la durée des réglages */
+    tsc_garde_detruire(g);
+}
+
+static void regarder_cette_fois(void) {
+    tsc_garde_t *g = neuve(REGLAGES);
+    tsc_accord_t voir = { 0, true };
+    tsc_decision_t d = tsc_garde_examiner(g, 1, &tel, "GET", "/");
+    VERIFIE(d.demander && d.controle && tsc_garde_accorder(g, 1, tel.ip, &voir, "test"));
+    d = tsc_garde_examiner(g, 2, &tel, "GET", "/");
+    VERIFIE(d.verdict == TSC_LAISSER && !d.controle && tsc_garde_regarder_seulement(g, tel.ip));
+    VERIFIE(v(g, 2, &tel, "GET", "/api/clipboard") == TSC_REFUSER && v(g, 2, &tel, "POST", "/api/offer") == TSC_LAISSER);
+    VERIFIE(v(g, 2, &tel, "POST", "/api/files/upload") == TSC_REFUSER && v(g, 2, &tel, "GET", "/api/drop-target") == TSC_REFUSER);
+    /* L'autre adresse du même appareil n'en a pas plus. */
+    VERIFIE(v(g, 3, &tel6, "GET", "/") == TSC_LAISSER && tsc_garde_regarder_seulement(g, tel6.ip));
+    VERIFIE(v(g, 3, &tel6, "GET", "/api/clipboard") == TSC_REFUSER);
+    /* L'accord expire, la session dure : elle ne gagne pas le contrôle, pas même pendant la demande suivante. */
+    uint64_t t = 241 * 60000;
+    VERIFIE(tsc_garde_etat(g, t, tel.ip) == TSC_AUCUN && tsc_garde_regarder_seulement(g, tel.ip));
+    VERIFIE(v(g, t, &tel, "GET", "/") == TSC_ATTENDRE && tsc_garde_regarder_seulement(g, tel.ip));
+    VERIFIE(tsc_garde_repondre(g, t, tel.ip, true, "test") && !tsc_garde_regarder_seulement(g, tel.ip));
+    /* Accepter « avec contrôle » n'élève jamais un appareil qui regarde seulement. */
+    tsc_accord_t plein = { 60, false };
+    VERIFIE(v(g, t, &tablette, "GET", "/") == TSC_ATTENDRE && tsc_garde_accorder(g, t, tablette.ip, &plein, "test"));
+    VERIFIE(tsc_garde_regarder_seulement(g, tablette.ip) && v(g, t, &tablette, "GET", "/api/clipboard") == TSC_REFUSER);
+    /* L'adresse passe à un autre appareil : ni l'accord ni sa restriction ne suivent. */
+    tsc_garde_detruire(g);
+    g = neuve(REGLAGES);
+    tsc_appelant_t fixe = { "100.64.0.9", "fixe.exemple.ts.net", "nFIXE", false };
+    VERIFIE(v(g, 1, &tel, "GET", "/") == TSC_ATTENDRE && tsc_garde_accorder(g, 1, tel.ip, &voir, "test"));
+    VERIFIE(v(g, 2, &fixe, "GET", "/") == TSC_ATTENDRE && tsc_garde_repondre(g, 2, fixe.ip, true, "test"));
+    VERIFIE(!tsc_garde_regarder_seulement(g, fixe.ip));
+    tsc_garde_detruire(g);
+}
+
+static void sessions_a_fermer(void) {
+    tsc_garde_t *g = neuve(REGLAGES);
+    VERIFIE(tsc_garde_session_permise(g, "127.0.0.1") && !tsc_garde_session_permise(g, "100.64.0.99") && !tsc_garde_session_permise(g, NULL));
+    accorder(g, 1, &tel);
+    VERIFIE(tsc_garde_session_permise(g, tel.ip));
+    VERIFIE(tsc_garde_repondre_nom(g, 2, "tel", false, "test") == 1 && !tsc_garde_session_permise(g, tel.ip));      /* refusé pendant la session */
+    tsc_garde_detruire(g);
+    g = neuve(REGLAGES);
+    accorder(g, 1, &tel);
+    const char *sans = "{\"appareils\":{\"tablette\":{}}}";
+    VERIFIE(tsc_garde_regler(g, sans, strlen(sans)) && !tsc_garde_session_permise(g, tel.ip));      /* retiré de la liste */
+    VERIFIE(tsc_garde_regler(g, REGLAGES, strlen(REGLAGES)) && tsc_garde_session_permise(g, tel.ip));
+    tsc_garde_detruire(g);
+    const char *lan = "{\"appareils\":{\"lan-192-0-2-7\":{}},\"reseau_local\":true,\"accord_sur_le_pc\":false}", *ferme = "{\"appareils\":{\"lan-192-0-2-7\":{}},\"accord_sur_le_pc\":false}";
+    tsc_appelant_t voisin = { "192.0.2.7", "", "", true };
+    g = neuve(lan);
+    VERIFIE(v(g, 1, &voisin, "GET", "/") == TSC_LAISSER && tsc_garde_session_permise(g, voisin.ip));
+    VERIFIE(tsc_garde_regler(g, ferme, strlen(ferme)) && !tsc_garde_session_permise(g, voisin.ip));
+    tsc_garde_detruire(g);
+}
+
+static void demandes_numerotees(void) {
+    tsc_garde_t *g = neuve(REGLAGES);
+    uint32_t une = tsc_garde_examiner(g, 1, &tel, "GET", "/").demande;
+    VERIFIE(une && tsc_garde_demande_en_cours(g, 2, tel.ip, une) && tsc_garde_examiner(g, 2, &tel6, "GET", "/").demande == une);
+    uint64_t t = 1 + TSC_ATTENTE_ACCORD_MS;
+    VERIFIE(!tsc_garde_demande_en_cours(g, t, tel.ip, une));
+    uint32_t deux = tsc_garde_examiner(g, t, &tel, "GET", "/").demande;
+    VERIFIE(deux != une && tsc_garde_demande_en_cours(g, t, tel.ip, deux) && !tsc_garde_demande_en_cours(g, t, tel.ip, une));
+    VERIFIE(tsc_garde_repondre(g, t, tel.ip, true, "test") && !tsc_garde_demande_en_cours(g, t, tel.ip, deux));
+    tsc_garde_detruire(g);
+}
+
 int main(void) {
+    accords_limites();
+    regarder_cette_fois();
+    sessions_a_fermer();
+    demandes_numerotees();
     fermee_par_defaut();
     reglages_douteux();
     identite();

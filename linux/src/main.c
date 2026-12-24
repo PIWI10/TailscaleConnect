@@ -4,6 +4,7 @@
 #include "host/tsconnect_garde.h"
 #include "host/tsconnect_lien.h"
 #include "host/tsconnect_appareils.h"
+#include "host/tsconnect_reglages.h"
 #include "host/tsconnect_regarder.h"
 #include "tr_json.h"
 #include "tr_omarchy.h"
@@ -90,9 +91,13 @@ static void print_help(void) {
         "  tailscaleconnect up [options]     Start the TailRemote host server\n"
         "  tailscaleconnect status           Show Tailscale, display, encoder, and Omarchy status\n"
         "  tailscaleconnect garde            TailscaleConnect : appareils autorisés, demandes, sessions\n"
-        "  tailscaleconnect accepter <nom>   TailscaleConnect : accepter la demande d'accès en cours\n"
+        "  tailscaleconnect accepter <nom>   TailscaleConnect : accepter la demande en cours [--duree minutes] [--regarder]\n"
         "  tailscaleconnect refuser <nom>    TailscaleConnect : refuser la demande d'accès en cours\n"
         "  tailscaleconnect couper           TailscaleConnect : fermer toutes les sessions tout de suite\n"
+        "  tailscaleconnect liste            TailscaleConnect : les appareils de ton tailnet, autorisés ou non\n"
+        "  tailscaleconnect autoriser <nom>  TailscaleConnect : ajouter un appareil [--regarder : sans rien toucher]\n"
+        "  tailscaleconnect retirer <nom>    TailscaleConnect : le retirer, et fermer sa session\n"
+        "  tailscaleconnect historique [n]   TailscaleConnect : les dernières connexions et refus\n"
         "  tailscaleconnect lien [--qr]      TailscaleConnect : lien de connexion (et QR code) pour tes appareils\n"
         "  tailscaleconnect appareils        TailscaleConnect : tes autres ordinateurs et ceux où il tourne\n"
         "  tailscaleconnect regarder <nom>   TailscaleConnect : voir l'écran d'un autre ordinateur sans rien toucher\n"
@@ -701,6 +706,8 @@ int main(int argc, char **argv) {
     if (code_lien >= 0) return code_lien;
     int code_appareils = tsconnect_appareils_cli(argc, argv);   /* appareils [--json] */
     if (code_appareils >= 0) return code_appareils;
+    int code_reglages = tsconnect_reglages_cli(argc, argv);   /* liste, autoriser, retirer, historique */
+    if (code_reglages >= 0) return code_reglages;
     int code_regarder = tsconnect_regarder_cli(argc, argv);   /* regarder <ordinateur> */
     if (code_regarder >= 0) return code_regarder;
     if (strcmp(argv[1], "status") == 0) {

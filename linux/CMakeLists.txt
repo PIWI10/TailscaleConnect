@@ -146,6 +146,8 @@ set(TR_LINUX_SOURCES
   src/host/tsconnect_texte_table.c
   src/host/tsconnect_lien.c
   src/host/tsconnect_appareils.c
+  src/host/tsconnect_fichiers.c
+  src/host/tsconnect_reglages.c
   src/host/tsconnect_regarder.c
   src/host/tsconnect_tls.c
   src/host/tsconnect_publier.c
@@ -521,6 +523,30 @@ if(BUILD_TESTING)
     $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
   )
   add_test(NAME test_tsconnect_appareils COMMAND test_tsconnect_appareils)
+
+  add_executable(test_tsconnect_reglages
+    tests/test_tsconnect_reglages.c
+    src/host/tsconnect_reglages.c
+    src/host/tsconnect_fichiers.c
+    "${TR_SHARED_DIR}/tsconnect/tsc_garde.c"
+    src/tr_tailscale.c
+    src/tr_json.c
+    src/tr_proc.c
+    src/util/tr_proc_spawn.c
+  )
+  target_include_directories(test_tsconnect_reglages PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src/host"
+    "${TR_SHARED_DIR}"
+    "${TR_SHARED_DIR}/tsconnect"
+  )
+  target_compile_definitions(test_tsconnect_reglages PRIVATE _GNU_SOURCE)
+  target_compile_options(test_tsconnect_reglages PRIVATE
+    -Wall -Wextra -Werror
+    $<$<C_COMPILER_ID:GNU>:-Wno-format-truncation>
+  )
+  add_test(NAME test_tsconnect_reglages COMMAND test_tsconnect_reglages)
 
   add_executable(test_tsconnect_regarder
     tests/test_tsconnect_regarder.c
