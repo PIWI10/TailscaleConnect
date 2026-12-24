@@ -73,6 +73,7 @@ typedef struct {
     bool demander;         /* première requête de cet appareil : afficher la demande */
     bool controle;         /* l'appareil aura le contrôle (sinon : regarder seulement) */
     char nom[64];          /* nom court, à afficher */
+    uint32_t demande;      /* numéro de la demande en attente : une vieille fenêtre ne répond pas à la suivante */
 } tsc_decision_t;
 
 tsc_decision_t tsc_garde_examiner(tsc_garde_t *g, uint64_t maintenant_ms, const tsc_appelant_t *qui,
@@ -87,6 +88,15 @@ tsc_etat_t tsc_garde_etat(tsc_garde_t *g, uint64_t maintenant_ms, const char *ip
 /* Réponse à la fenêtre affichée pour cette adresse (source : « notification », « fenêtre »…). Sans effet si la demande
  * n'est plus en attente. */
 bool tsc_garde_repondre(tsc_garde_t *g, uint64_t maintenant_ms, const char *ip, bool accepter, const char *source);
+/* Les conditions choisies en acceptant. Elles ne peuvent que restreindre : un appareil qui regarde seulement ne gagne rien. */
+typedef struct {
+    int duree_min;         /* 0 : durée des réglages, pour se connecter ; sinon l'accès s'arrête au bout de ces minutes */
+    bool regarder;         /* regarder seulement, pour cet accord */
+} tsc_accord_t;
+bool tsc_garde_accorder(tsc_garde_t *g, uint64_t maintenant_ms, const char *ip, const tsc_accord_t *accord, const char *source);
+int tsc_garde_accorder_nom(tsc_garde_t *g, uint64_t maintenant_ms, const char *nom, const tsc_accord_t *accord, const char *source);
+/* La demande portant ce numéro attend-elle encore ? */
+bool tsc_garde_demande_en_cours(tsc_garde_t *g, uint64_t maintenant_ms, const char *ip, uint32_t demande);
 /* La fenêtre s'est fermée sans choix. */
 void tsc_garde_sans_reponse(tsc_garde_t *g, uint64_t maintenant_ms, const char *ip);
 /* Réponse par le nom (commande, widget). On n'accorde qu'une demande en cours ; renvoie le nombre d'appareils changés. */
@@ -100,6 +110,12 @@ bool tsc_garde_regarder_seulement(const tsc_garde_t *g, const char *ip);
 /* À appeler environ une fois par seconde avec les adresses des sessions ouvertes : expirations, ouvertures, fermetures. */
 void tsc_garde_tour(tsc_garde_t *g, uint64_t maintenant_ms, const char *const *ips, int n);
 int tsc_garde_nb_sessions(const tsc_garde_t *g);
+
+/* Faux si la session ouverte depuis cette adresse doit être fermée : appareil retiré de la liste ou refusé, accès limité arrivé
+ * à son terme, réseau local refermé. L'hôte pose la question à chaque tour, et ferme. */
+bool tsc_garde_session_permise(const tsc_garde_t *g, const char *ip);
+/* L'hôte vient de la fermer : le journal dit pourquoi. */
+void tsc_garde_noter_arret(tsc_garde_t *g, const char *ip);
 
 /* « Tout couper » : retire tous les accords. L'hôte ferme lui-même ses sessions et en donne le nombre. */
 void tsc_garde_couper(tsc_garde_t *g, uint64_t maintenant_ms, int sessions_fermees);

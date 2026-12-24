@@ -7,6 +7,7 @@
  * l'hôte prévues pour ça.
  */
 #include "tsconnect_garde.h"
+#include "tsconnect_fichiers.h"
 #include "capture/tr_portal_session.h"
 #include "x11/tsconnect_x11.h"
 
@@ -21,12 +22,17 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <pthread.h>
+#include <signal.h>
+#include <spawn.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
+#include <termios.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -69,35 +75,6 @@ static struct {
 
 /* ------------------------------------------------------------------ outils */
 
-static void dossier_xdg(const char *var, const char *defaut, const char *sous, char *out, size_t cap) {
-    const char *xdg = getenv(var);
-    if (xdg && xdg[0] == '/') {
-        snprintf(out, cap, "%s/%s", xdg, sous);
-    } else {
-        const char *home = getenv("HOME");
-        snprintf(out, cap, "%s/%s/%s", home ? home : "/tmp", defaut, sous);
-    }
-}
-
-static void creer_parents(const char *chemin) {
-    char tmp[PATH_MAX];
-    snprintf(tmp, sizeof(tmp), "%s", chemin);
-    for (char *p = tmp + 1; *p; ++p) {
-        if (*p == '/') {
-            *p = '\0';
-            (void)mkdir(tmp, 0700);
-            *p = '/';
-        }
-    }
-}
-
-static void maintenant_iso(char *out, size_t cap) {
-    time_t t = time(NULL);
-    struct tm tmv;
-    localtime_r(&t, &tmv);
-    strftime(out, cap, "%Y-%m-%dT%H:%M:%S%z", &tmv);
-}
-
 /* Banc d'essai : TSCONNECT_BANC_SILENCE=1 n'affiche rien sur l'écran (ni notification ni bordure). */
 static bool banc_silencieux(void) {
 #ifdef TSCONNECT_BANC_ESSAI
@@ -130,11 +107,11 @@ static void journal(void *donnees, const char *evenement, const char *appareil, 
         notifier("TailscaleConnect : session terminée", appareil, false);
     }
     if (!G.chemin_journal[0]) return;
-    creer_parents(G.chemin_journal);
+    tsconnect_creer_parents(G.chemin_journal);
     FILE *f = fopen(G.chemin_journal, "a");
     if (!f) return;
     char quand[40];
-    maintenant_iso(quand, sizeof(quand));
+    tsconnect_maintenant_iso(quand, sizeof(quand));
     char *ligne = tsc_ligne_journal(quand, evenement, appareil, ip, detail);
     if (ligne) fprintf(f, "%s\n", ligne);
     tsc_liberer(ligne);
@@ -159,7 +136,7 @@ static void recharger_si_besoin(void) {
     if (!G.chemin_config[0]) return;
     struct stat st;
     if (stat(G.chemin_config, &st) != 0) {
-        creer_parents(G.chemin_config);
+        tsconnect_creer_parents(G.chemin_config);
         FILE *f = fopen(G.chemin_config, "wx");
         if (f) {
             fputs(tsc_reglages_defaut(), f);
@@ -211,7 +188,7 @@ static void charger_empreintes(void) {
 static void sauver_empreintes(void) {
     char *json = tsc_garde_empreintes_a_ecrire(G.g);
     if (!json) return;
-    creer_parents(G.chemin_empreintes);
+    tsconnect_creer_parents(G.chemin_empreintes);
     char tmp[PATH_MAX + 8];
     snprintf(tmp, sizeof(tmp), "%s.tmp", G.chemin_empreintes);
     FILE *f = fopen(tmp, "w");
@@ -307,38 +284,133 @@ typedef struct {
     char ip[64];
     char nom[64];
     bool controle;
+    uint32_t numero;
 } demande_t;
+
+extern char **environ;
+
+/* La demande attend-elle encore une réponse ? */
+static bool demande_ouverte(const demande_t *d) {
+    pthread_mutex_lock(&G.mu);
+    bool oui = !G.arret && tsc_garde_demande_en_cours(G.g, tr_host_now_ms(), d->ip, d->numero);
+    pthread_mutex_unlock(&G.mu);
+    return oui;
+}
+
+static void fermer_notification(const char *numero) {
+    if (!numero[0] || strspn(numero, "0123456789") != strlen(numero)) return;
+    const char *argv[] = { "busctl", "--user", "call", "org.freedesktop.Notifications", "/org/freedesktop/Notifications",
+                           "org.freedesktop.Notifications", "CloseNotification", "u", numero, NULL };
+    (void)tr_proc_spawn_detached(argv, NULL);
+}
+
+static bool ouvrir_terminal(int *maitre, int *esclave) {
+    char nom[64];
+    *maitre = posix_openpt(O_RDWR | O_NOCTTY | O_CLOEXEC);
+    if (*maitre < 0) return false;
+    *esclave = grantpt(*maitre) == 0 && unlockpt(*maitre) == 0 && ptsname_r(*maitre, nom, sizeof(nom)) == 0
+        ? open(nom, O_RDWR | O_NOCTTY | O_CLOEXEC) : -1;
+    struct termios t;
+    if (*esclave >= 0 && tcgetattr(*esclave, &t) == 0) {
+        cfmakeraw(&t);      /* pas de \r ajouté */
+        if (tcsetattr(*esclave, TCSANOW, &t) == 0) return true;
+    }
+    if (*esclave >= 0) close(*esclave);
+    close(*maitre);
+    return false;
+}
+
+/* Lance la notification et attend un choix. Répondu ailleurs (widget, commande) ou demande dépassée : elle se ferme.
+ * `choix` reçoit l'action cliquée, vide sinon. Faux si la notification n'a pas pu s'afficher. */
+static bool demander_par_notification(const demande_t *d, const char *const *argv, char *choix, size_t cap) {
+    choix[0] = '\0';
+    /* Pseudo-terminal plutôt que tube : sinon la version de notify-send d'Ubuntu et de Mint garde le numéro pour la fin. */
+    int maitre = -1, esclave = -1;
+    if (!ouvrir_terminal(&maitre, &esclave)) return false;
+    posix_spawn_file_actions_t actions;
+    posix_spawn_file_actions_init(&actions);
+    posix_spawn_file_actions_adddup2(&actions, esclave, STDOUT_FILENO);
+    posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
+    posix_spawn_file_actions_addclosefrom_np(&actions, 3);      /* ni nos ports ni nos sessions */
+    pid_t pid = -1;
+    int rc = posix_spawnp(&pid, argv[0], &actions, NULL, (char *const *)(uintptr_t)argv, environ);
+    posix_spawn_file_actions_destroy(&actions);
+    close(esclave);
+    if (rc != 0) {
+        close(maitre);
+        return false;
+    }
+    /* notify-send écrit d'abord le numéro de la notification (-p), puis l'action choisie. */
+    char sortie[256];
+    size_t n = 0;
+    bool fermee = false;
+    int tours_apres = 0;
+    for (;;) {
+        struct pollfd p = { .fd = maitre, .events = POLLIN };
+        int r = poll(&p, 1, 200);
+        if (r > 0) {
+            ssize_t lu = read(maitre, sortie + n, sizeof(sortie) - 1 - n);
+            if (lu <= 0) break;      /* EIO : le programme est parti */
+            n += (size_t)lu;
+            if (n == sizeof(sortie) - 1) break;
+        }
+        sortie[n] = '\0';
+        if (!fermee && !demande_ouverte(d)) {
+            fermee = true;
+            char *ligne = strchr(sortie, '\n');
+            if (ligne) {
+                *ligne = '\0';
+                fermer_notification(sortie);
+                *ligne = '\n';
+            }
+        }
+        if (fermee && ++tours_apres > 10) {      /* le bureau ne l'a pas fermée : ne pas attendre plus */
+            kill(pid, SIGTERM);
+            break;
+        }
+    }
+    close(maitre);
+    int etat = 0;
+    while (waitpid(pid, &etat, 0) < 0 && errno == EINTR) { }
+    sortie[n] = '\0';
+    char *suite = strchr(sortie, '\n');
+    if (suite) snprintf(choix, cap, "%.*s", (int)strcspn(suite + 1, "\n"), suite + 1);
+    return WIFEXITED(etat) && WEXITSTATUS(etat) == 0 && suite != NULL;
+}
 
 static void *fil_notification(void *arg) {
     demande_t *d = (demande_t *)arg;
-    char corps[256];
+    char corps[256], choix[32];
     snprintf(corps, sizeof(corps), "%s (%s) veut %s ce PC.", d->nom, d->ip,
              d->controle ? "voir et contrôler" : "voir");
+    /* GNOME n'affiche que les trois premiers boutons. */
     const char *argv[] = {
-        "notify-send", "-a", "TailscaleConnect", "-u", "critical", "-t", "50000",
-        "-A", "accepter=Accepter", "-A", "refuser=Refuser",
-        "--", "TailscaleConnect : demande d'accès", corps, NULL
+        "notify-send", "-p", "-a", "TailscaleConnect", "-u", "critical", "-t", "50000",
+        "-A", "accepter=Accepter", "-A", "refuser=Refuser", "-A", "quart=15 min",
+        d->controle ? "-A" : "--", d->controle ? "regarder=Regarder" : "TailscaleConnect : demande d'accès",
+        d->controle ? "--" : corps, d->controle ? "TailscaleConnect : demande d'accès" : NULL, corps, NULL
     };
-    const char *argv_banc[] = { "sleep", "50", NULL };
-    char *sortie = NULL;
-    size_t len = 0;
-    int code = -1;
+    const char *argv_banc[] = { "sh", "-c", "echo 0; exec sleep 50", NULL };
     uint64_t affichee = tr_host_now_ms();
-    int rc = tr_proc_capture(banc_silencieux() ? argv_banc : argv, TSC_ATTENTE_ACCORD_MS + 5000, 4096,
-                             false, &sortie, &len, &code);
-    const char *choix = (rc == 0 && sortie) ? sortie : "";
+    bool montree = demander_par_notification(d, banc_silencieux() ? argv_banc : argv, choix, sizeof(choix));
     /* Notification impossible (aucun service), ou refermée aussitôt sans qu'on ait pu la voir (plein écran, « ne pas
      * déranger ») : ce n'est pas une absence de réponse. La demande reste ouverte jusqu'à son échéance, pour la
      * commande et le widget. */
-    bool jamais_vue = rc != 0 || code != 0 || (!choix[0] && tr_host_now_ms() - affichee < NOTIFICATION_VUE_MS);
+    bool jamais_vue = !montree || (!choix[0] && tr_host_now_ms() - affichee < NOTIFICATION_VUE_MS);
 
     pthread_mutex_lock(&G.mu);
-    if (strncmp(choix, "accepter", 8) == 0) tsc_garde_repondre(G.g, tr_host_now_ms(), d->ip, true, "notification");
-    else if (strncmp(choix, "refuser", 7) == 0) tsc_garde_repondre(G.g, tr_host_now_ms(), d->ip, false, "notification");
-    else if (!jamais_vue) tsc_garde_sans_reponse(G.g, tr_host_now_ms(), d->ip);
+    uint64_t t = tr_host_now_ms();
+    /* Une notification attardée ne répond pas à la demande suivante du même appareil. */
+    if (tsc_garde_demande_en_cours(G.g, t, d->ip, d->numero)) {
+        const tsc_accord_t quart = { 15, false }, regarder = { 0, true };
+        if (strcmp(choix, "accepter") == 0) tsc_garde_repondre(G.g, t, d->ip, true, "notification");
+        else if (strcmp(choix, "quart") == 0) tsc_garde_accorder(G.g, t, d->ip, &quart, "notification");
+        else if (strcmp(choix, "regarder") == 0) tsc_garde_accorder(G.g, t, d->ip, &regarder, "notification");
+        else if (strcmp(choix, "refuser") == 0) tsc_garde_repondre(G.g, t, d->ip, false, "notification");
+        else if (!jamais_vue) tsc_garde_sans_reponse(G.g, t, d->ip);
+    }
     pthread_cond_broadcast(&G.cv);
     pthread_mutex_unlock(&G.mu);
-    free(sortie);
     free(d);
     return NULL;
 }
@@ -350,6 +422,7 @@ static void demander_accord(const char *ip, const tsc_decision_t *decision) {
     snprintf(d->ip, sizeof(d->ip), "%s", ip);
     snprintf(d->nom, sizeof(d->nom), "%s", decision->nom);
     d->controle = decision->controle;
+    d->numero = decision->demande;
     pthread_t th;
     pthread_attr_t attr;
     pthread_attr_init(&attr);
@@ -397,6 +470,9 @@ static void appliquer_bordure(const char *table_lua) {
 
 static void bordure_session(bool active) {
     if (banc_silencieux()) return;
+#ifdef TSCONNECT_BANC_ESSAI
+    if (getenv("TSCONNECT_BANC_SANS_BORDURE")) return;      /* notifications essayées sur un bus à part, écran intact */
+#endif
     if (active && !G.bordure_changee) {
         const char *argv[] = { "hyprctl", "getoption", "general:col.active_border", "-j", NULL };
         char *sortie = NULL;
@@ -421,6 +497,30 @@ static void bordure_session(bool active) {
     }
 }
 
+/* Ferme les sessions de cette adresse, ou toutes si ip est NULL. Renvoie leur nombre. */
+static int fermer_sessions(tr_host_t *host, const char *ip) {
+    tr_session_t *a_fermer[TR_MAX_SESSIONS];
+    int n = 0;
+    bool reveil = false;
+    pthread_mutex_lock(&host->mu);
+    for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
+        tr_session_t *s = host->sessions[i];
+        if (s && (!ip || strcmp(s->owner, ip) == 0)) {
+            tr_host_detach_session_locked(host, s);
+            a_fermer[n++] = s;
+        }
+    }
+    if (n > 0) {
+        tr_host_refresh_idle_inhibit_locked(host);
+        reveil = tr_host_update_idle_state_locked(host);
+    }
+    pthread_mutex_unlock(&host->mu);
+    if (n > 0) tr_host_sync_sleep_inhibit(host);
+    for (int i = 0; i < n; ++i) tr_host_teardown_session_resources(a_fermer[i]);
+    if (reveil) tr_host_wake_reaper(host);
+    return n;
+}
+
 /* Un tour de veille : expirations, sessions ouvertes / fermées, bordure. */
 static void tour_de_veille(void) {
     char actuelles[TR_MAX_SESSIONS][64];
@@ -442,8 +542,19 @@ static void tour_de_veille(void) {
     recharger_si_besoin();
     bool avant = tsc_garde_nb_sessions(G.g) > 0;
     tsc_garde_tour(G.g, tr_host_now_ms(), ips, n);
+    /* Retiré de la liste, refusé, ou accès limité arrivé à son terme : la session s'arrête, l'image aussi. */
+    char a_fermer[TR_MAX_SESSIONS][64];
+    int nf = 0;
+    for (int i = 0; i < n; ++i) if (!tsc_garde_session_permise(G.g, ips[i])) memcpy(a_fermer[nf++], actuelles[i], sizeof(a_fermer[0]));
     pthread_cond_broadcast(&G.cv);       /* une demande vient peut-être d'expirer */
     pthread_mutex_unlock(&G.mu);
+
+    for (int i = 0; i < nf; ++i) {
+        if (fermer_sessions(host, a_fermer[i]) == 0) continue;      /* deux sessions de la même adresse : déjà fait */
+        pthread_mutex_lock(&G.mu);
+        tsc_garde_noter_arret(G.g, a_fermer[i]);
+        pthread_mutex_unlock(&G.mu);
+    }
 
     /* La bordure se change hors du verrou (hyprctl peut prendre un moment). */
 #ifdef TSCONNECT_X11
@@ -468,26 +579,7 @@ static void *fil_veilleur(void *arg) {
 
 static int couper_tout(tr_host_t *host) {
     tsconnect_portail_renoncer();
-    tr_session_t *a_fermer[TR_MAX_SESSIONS];
-    int n = 0;
-    bool reveil = false;
-    pthread_mutex_lock(&host->mu);
-    for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
-        tr_session_t *s = host->sessions[i];
-        if (s) {
-            tr_host_detach_session_locked(host, s);
-            a_fermer[n++] = s;
-        }
-    }
-    if (n > 0) {
-        tr_host_refresh_idle_inhibit_locked(host);
-        reveil = tr_host_update_idle_state_locked(host);
-    }
-    pthread_mutex_unlock(&host->mu);
-    if (n > 0) tr_host_sync_sleep_inhibit(host);
-    for (int i = 0; i < n; ++i) tr_host_teardown_session_resources(a_fermer[i]);
-    if (reveil) tr_host_wake_reaper(host);
-
+    int n = fermer_sessions(host, NULL);
     pthread_mutex_lock(&G.mu);
     recharger_si_besoin();
     tsc_garde_couper(G.g, tr_host_now_ms(), n);
@@ -526,7 +618,9 @@ static void route_locale(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_
         if (accepter || strcmp(decision, "refuser") == 0) {
             pthread_mutex_lock(&G.mu);
             recharger_si_besoin();
-            n = tsc_garde_repondre_nom(G.g, tr_host_now_ms(), nom, accepter, "commande");
+            const tsc_accord_t accord = { (int)tr_jv_i64(tr_jv_get(corps, "duree_min"), 0), tr_jv_bool(tr_jv_get(corps, "regarder"), false) };
+            n = accepter ? tsc_garde_accorder_nom(G.g, tr_host_now_ms(), nom, &accord, "commande")
+                         : tsc_garde_repondre_nom(G.g, tr_host_now_ms(), nom, false, "commande");
             pthread_cond_broadcast(&G.cv);
             pthread_mutex_unlock(&G.mu);
         }
@@ -613,9 +707,9 @@ bool tsconnect_garde_verifier_maj(void) {
 
 void tsconnect_garde_demarrer(tr_host_t *host) {
     pthread_mutex_lock(&G.mu);
-    dossier_xdg("XDG_CONFIG_HOME", ".config", "tailscaleconnect/garde.json", G.chemin_config, sizeof(G.chemin_config));
-    dossier_xdg("XDG_STATE_HOME", ".local/state", "tailscaleconnect/journal.jsonl", G.chemin_journal, sizeof(G.chemin_journal));
-    dossier_xdg("XDG_STATE_HOME", ".local/state", "tailscaleconnect/empreintes.json", G.chemin_empreintes, sizeof(G.chemin_empreintes));
+    tsconnect_dossier_xdg("XDG_CONFIG_HOME", ".config", "tailscaleconnect/garde.json", G.chemin_config, sizeof(G.chemin_config));
+    tsconnect_dossier_xdg("XDG_STATE_HOME", ".local/state", "tailscaleconnect/journal.jsonl", G.chemin_journal, sizeof(G.chemin_journal));
+    tsconnect_dossier_xdg("XDG_STATE_HOME", ".local/state", "tailscaleconnect/empreintes.json", G.chemin_empreintes, sizeof(G.chemin_empreintes));
     recharger_si_besoin();
     charger_empreintes();
     G.host = host;
@@ -724,10 +818,24 @@ int tsconnect_cli(int argc, char **argv) {
     if (!connue) return -1;
     uint16_t port = 7442;
     const char *nom = NULL;
+    long duree = 0;
+    bool regarder = false, accepter = strcmp(cmd, "accepter") == 0;
     for (int i = 2; i < argc; ++i) {
         if (strcmp(argv[i], "--port") == 0 && i + 1 < argc) {
             long p = strtol(argv[++i], NULL, 10);
             if (p > 0 && p < 65536) port = (uint16_t)p;
+        } else if (accepter && strcmp(argv[i], "--regarder") == 0) {
+            regarder = true;
+        } else if (accepter && strcmp(argv[i], "--duree") == 0) {
+            char *fin = NULL;
+            duree = i + 1 < argc ? strtol(argv[++i], &fin, 10) : 0;
+            if (!fin || *fin || duree < 1 || duree > 10080) {
+                fprintf(stderr, "--duree : un nombre de minutes, de 1 à 10080 (7 jours).\n");
+                return 2;
+            }
+        } else if (argv[i][0] == '-' && strcmp(argv[i], "--json") != 0) {
+            fprintf(stderr, "Option inconnue : %s\n", argv[i]);      /* ne pas accorder plus que demandé */
+            return 2;
         } else if (!nom && strcmp(argv[i], "--json") != 0) {
             nom = argv[i];
         }
@@ -773,11 +881,11 @@ int tsconnect_cli(int argc, char **argv) {
         return 0;
     }
     if (!nom || !nom[0] || strlen(nom) > 63 || strchr(nom, '"') || strchr(nom, '\\')) {
-        fprintf(stderr, "Usage : %s %s <nom-de-l-appareil>\n", argv[0], cmd);
+        fprintf(stderr, "Usage : %s %s <nom-de-l-appareil>%s\n", argv[0], cmd, accepter ? " [--duree minutes] [--regarder]" : "");
         return 2;
     }
-    char corps[160];
-    snprintf(corps, sizeof(corps), "{\"appareil\":\"%s\",\"decision\":\"%s\"}", nom, cmd);
+    char corps[224];
+    snprintf(corps, sizeof(corps), "{\"appareil\":\"%s\",\"decision\":\"%s\",\"duree_min\":%ld,\"regarder\":%s}", nom, cmd, duree, regarder ? "true" : "false");
     statut = appel_local(port, "POST", "/api/tailscaleconnect/decision", corps, reponse, sizeof(reponse));
     if (statut != 200) return 1;
     tr_jv_t *r = tr_json_parse(reponse, strlen(reponse));
@@ -787,6 +895,8 @@ int tsconnect_cli(int argc, char **argv) {
         printf("Aucune demande en cours pour « %s ».\n", nom);
         return 1;
     }
-    printf("%s : %s.\n", nom, strcmp(cmd, "accepter") == 0 ? "accès accordé" : "accès refusé");
+    printf("%s : %s", nom, accepter ? "accès accordé" : "accès refusé");
+    if (duree) printf(" pour %ld min", duree);
+    puts(regarder ? ", pour regarder seulement." : ".");
     return 0;
 }

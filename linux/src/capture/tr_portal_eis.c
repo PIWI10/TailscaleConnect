@@ -217,7 +217,7 @@ static int caractere_absent(tr_portal_session_t *ps, struct ei_device *device, u
     clock_gettime(CLOCK_MONOTONIC, &t);
     const bool premier = t.tv_sec - ps->eis_dernier_unicode > 2;
     ei_dispatch(ps->eis);
-    nanosleep(&(struct timespec){ .tv_nsec = premier ? 250000000 : 80000000 }, NULL);
+    nanosleep(&(struct timespec){ .tv_nsec = premier ? 450000000 : 80000000 }, NULL);
     ps->eis_dernier_unicode = t.tv_sec;
     return 0;
 }

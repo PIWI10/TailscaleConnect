@@ -130,6 +130,15 @@ final class GardeTests: XCTestCase {
         XCTAssertEqual(apres.0, 403)
     }
 
+    func testRefuserPendantUneSession() async throws {
+        try await accepter("100.64.0.9", "telephone")
+        XCTAssertEqual(garde.aFermer(["100.64.0.9", "127.0.0.1"]), [])
+        XCTAssertEqual(garde.decider(nom: "telephone", accepter: false), 1)
+        XCTAssertEqual(garde.aFermer(["100.64.0.9", "100.64.0.9", "127.0.0.1"]), ["100.64.0.9"])
+        let journal = try String(contentsOf: dossier.appendingPathComponent("journal.jsonl"), encoding: .utf8)
+        XCTAssertTrue(journal.contains(#""evenement":"session_arretee","appareil":"telephone""#))
+    }
+
     func testFenetre() async throws {
         await fermer()
         try await lancer(demander: { _, _, controle, repondre, _ in repondre(controle) })

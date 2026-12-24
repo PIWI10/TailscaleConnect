@@ -262,22 +262,42 @@ async def regarder(nav):
     await ctx.close()
 
 
-async def accord(nav):
-    print("Accord sur le PC, par la notification de Cinnamon", flush=True)
-    hote(True, True); await pret()
+async def demande_affichee(nav, image):
+    """Ouvre la page et attend la notification ; renvoie le masque de ce qui a changé à l'écran."""
+    hote(True, True); await pret(); await asyncio.sleep(1)
     avant = ecran()
     ctx, pg = await ouvrir(nav, attendre=False); await asyncio.sleep(9)
-    dit("rien n'est servi avant l'accord", pg.url == "about:blank", pg.url)
-    im = ecran(); im.save(f"{SORTIE}/demande.png")
+    im = ecran(); im.save(f"{SORTIE}/{image}")
     d = np.abs(np.asarray(im, np.int16) - np.asarray(avant, np.int16)).max(axis=2) > 24
-    d[:, :10] = d[:, -10:] = False; ys, xs = np.nonzero(d[:760])
-    dit("une notification s'affiche", xs.size > 3000, xs.size)
+    d[:, :10] = d[:, -10:] = False
+    return ctx, pg, d[:760]
+
+
+def lu(im):
+    """Le texte visible à l'écran, relu dans l'image."""
+    im.convert("L").resize((L * 3, H * 3)).save("/tmp/ocr.png")
+    return dans("tesseract /tmp/ocr.png - --psm 11 2>/dev/null")
+
+
+async def accord(nav):
+    print("Accord sur le PC, par la notification de Cinnamon", flush=True)
+    ctx, pg, d = await demande_affichee(nav, "demande.png")
+    dit("rien n'est servi avant l'accord", pg.url == "about:blank", pg.url)
+    ys, xs = np.nonzero(d); dit("une notification s'affiche", xs.size > 3000, xs.size)
     if xs.size:      # « Accepter » est le premier bouton, dans le bas à gauche de la notification
         x1, x2, y2 = np.percentile(xs, 1), np.percentile(xs, 99), np.percentile(ys, 99)
         dans(f"xdotool mousemove {int(x1 + (x2 - x1) * .18)} {int(y2 - 18)}; sleep 0.4; import -window root /out/demande2.png; xdotool click 1")
         await asyncio.sleep(3)
         dit("« Accepter » ouvre la session", await video(pg, 40) is not None)
         ecran().save(f"{SORTIE}/acceptee.png")
+    await ctx.close(); await asyncio.sleep(8)
+    ctx, pg, d = await demande_affichee(nav, "demande3.png")
+    dans("xdotool mousemove 100 700"); await asyncio.sleep(0.5)      # Cinnamon garde une notification tant que la souris est dessus
+    avant = lu(ecran())
+    r = dans("/out/tailscaleconnect-banc accepter telephone-test --duree 15 --port 17472"); await asyncio.sleep(2.5)
+    im = ecran(); im.save(f"{SORTIE}/repondue.png")
+    dit("répondu par la commande : la demande disparaît", "Refuser" in avant and "15 min" in r and "Refuser" not in lu(im), (r, "Refuser" in avant))
+    dit("et la session s'ouvre", await video(pg, 40) is not None)
     await ctx.close()
 
 

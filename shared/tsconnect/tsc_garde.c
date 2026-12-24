@@ -10,6 +10,7 @@
 #define MAX_SUIVIS         32
 #define MAX_SESSIONS       16
 #define JOURNAL_REPET_MS   60000
+#define DUREE_MAX_MIN      (7 * 24 * 60)
 
 typedef struct {
     char nom[64];
@@ -31,6 +32,11 @@ typedef struct {
     tsc_etat_t etat;
     uint64_t echeance_ms;
     uint64_t journal_ms;       /* anti-répétition des refus */
+    uint32_t demande;
+    bool reseau_local;
+    bool regarder;             /* accord donné pour regarder seulement ; vaut jusqu'au prochain accord */
+    bool limite;               /* accord d'une durée choisie : la session s'arrête avec lui */
+    bool termine;              /* cette durée est passée */
 } suivi_t;
 
 struct tsc_garde {
@@ -47,6 +53,7 @@ struct tsc_garde {
     bool empreintes_changees;
 
     suivi_t suivis[MAX_SUIVIS];
+    uint32_t derniere_demande;
     char en_session[MAX_SESSIONS][64];
     int n_en_session;
 
@@ -151,7 +158,7 @@ bool tsc_garde_regler(tsc_garde_t *g, const char *json, size_t longueur) {
     }
     g->accord_sur_le_pc = tr_jv_bool(tr_jv_get(r, "accord_sur_le_pc"), true);
     int64_t d = tr_jv_i64(tr_jv_get(r, "duree_accord_min"), 240);
-    g->duree_accord_min = (int)(d < 1 ? 1 : d > 7 * 24 * 60 ? 7 * 24 * 60 : d);
+    g->duree_accord_min = (int)(d < 1 ? 1 : d > DUREE_MAX_MIN ? DUREE_MAX_MIN : d);
     g->reseau_local = tr_jv_bool(tr_jv_get(r, "reseau_local"), false);
     g->verifier_maj = tr_jv_bool(tr_jv_get(r, "verifier_maj"), false);
     g->regle = true;
@@ -238,6 +245,7 @@ static void vieillir(tsc_garde_t *g, suivi_t *s, uint64_t t) {
     if (s->etat == TSC_AUCUN || t < s->echeance_ms) return;
     if (s->etat == TSC_ACCORDE) noter(g, "accord_expire", s->nom, s->ip, NULL);
     else if (s->etat == TSC_EN_ATTENTE) noter(g, "sans_reponse", s->nom, s->ip, NULL);
+    if (s->etat == TSC_ACCORDE && s->limite) s->termine = true;
     s->etat = TSC_AUCUN;
     s->echeance_ms = 0;
 }
@@ -332,6 +340,9 @@ static void noter_refus(tsc_garde_t *g, suivi_t *s, uint64_t t, const char *even
     noter(g, evenement, s->nom, s->ip, detail);
 }
 
+/* L'accord en cours est-il « regarder seulement » ? Sans objet quand le PC ne demande pas d'accord. */
+static bool regarde(const tsc_garde_t *g, const suivi_t *s) { return s->regarder && g->accord_sur_le_pc; }
+
 tsc_decision_t tsc_garde_examiner(tsc_garde_t *g, uint64_t t, const tsc_appelant_t *q, const char *methode, const char *chemin) {
     tsc_decision_t d;
     memset(&d, 0, sizeof(d));
@@ -359,7 +370,9 @@ tsc_decision_t tsc_garde_examiner(tsc_garde_t *g, uint64_t t, const tsc_appelant
     if (s->nom[0] && (strcmp(s->id, id) != 0 || !meme_nom(s->nom, nom)) && s->etat != TSC_REFUSE) {
         s->etat = TSC_AUCUN;
         s->echeance_ms = 0;
+        s->regarder = s->limite = s->termine = false;
     }
+    s->reseau_local = q->reseau_local;
     copier(s->nom, sizeof(s->nom), nom);
     copier(s->id, sizeof(s->id), id);
     /* Le même appareil déjà connu par son autre adresse (IPv4 et IPv6) : une seule demande, un seul accord. */
@@ -369,6 +382,9 @@ tsc_decision_t tsc_garde_examiner(tsc_garde_t *g, uint64_t t, const tsc_appelant
         vieillir(g, j, t);
         s->etat = j->etat;
         s->echeance_ms = j->echeance_ms;
+        s->demande = j->demande;
+        s->regarder = j->regarder;
+        s->limite = j->limite;
     }
     copier(d.nom, sizeof(d.nom), s->nom);
 
@@ -381,9 +397,9 @@ tsc_decision_t tsc_garde_examiner(tsc_garde_t *g, uint64_t t, const tsc_appelant
         noter_refus(g, s, t, "empreinte_differente", s->id);
         return refus(d, 403, "Cet appareil porte le nom d'un appareil autorisé, mais ce n'est pas lui.");
     }
-    d.controle = a->controle;
+    d.controle = a->controle && !(s->etat == TSC_ACCORDE && regarde(g, s));
     if (est_code_de_la_page(methode, chemin)) return d;
-    if (!a->controle && !permis_pour_regarder(methode, chemin)) return refus(d, 403, "Cet appareil peut seulement regarder ce PC.");
+    if (!d.controle && !permis_pour_regarder(methode, chemin)) return refus(d, 403, "Cet appareil peut seulement regarder ce PC.");
     if (!g->accord_sur_le_pc || s->etat == TSC_ACCORDE) return d;
     if (s->etat == TSC_REFUSE) return refus(d, 403, "Accès refusé sur le PC. Réessayez dans deux minutes.");
     d.verdict = TSC_ATTENDRE;
@@ -391,8 +407,10 @@ tsc_decision_t tsc_garde_examiner(tsc_garde_t *g, uint64_t t, const tsc_appelant
         s->etat = TSC_EN_ATTENTE;
         s->echeance_ms = t + TSC_ATTENTE_ACCORD_MS;
         d.demander = true;
+        s->demande = ++g->derniere_demande;
         noter(g, "accord_demande", s->nom, s->ip, NULL);
     }
+    d.demande = s->demande;
     return d;
 }
 
@@ -403,21 +421,43 @@ tsc_etat_t tsc_garde_etat(tsc_garde_t *g, uint64_t t, const char *ip) {
     return s->etat;
 }
 
-static void decider(tsc_garde_t *g, suivi_t *s, uint64_t t, bool accepter, const char *source) {
-    uint64_t echeance = t + (accepter ? (uint64_t)g->duree_accord_min * 60000U : TSC_DUREE_REFUS_MS);
+static void decider(tsc_garde_t *g, suivi_t *s, uint64_t t, bool accepter, const tsc_accord_t *accord, const char *source) {
+    int choisie = accord && accord->duree_min > 0 ? accord->duree_min : 0;
+    if (choisie > DUREE_MAX_MIN) choisie = DUREE_MAX_MIN;
+    bool regarder = accord && accord->regarder;
+    uint64_t echeance = t + (accepter ? (uint64_t)(choisie ? choisie : g->duree_accord_min) * 60000U : TSC_DUREE_REFUS_MS);
     for (int i = 0; i < MAX_SUIVIS; ++i) {
         suivi_t *j = &g->suivis[i];
         if (j != s && !jumeaux(j, s)) continue;
         j->etat = accepter ? TSC_ACCORDE : TSC_REFUSE;
         j->echeance_ms = echeance;
+        if (!accepter) continue;
+        j->regarder = regarder;
+        j->limite = choisie > 0;
+        j->termine = false;
     }
-    noter(g, accepter ? "accorde" : "refuse", s->nom, s->ip, source);
+    char detail[96], duree[24] = "";
+    if (choisie) snprintf(duree, sizeof(duree), ", %d min", choisie);
+    snprintf(detail, sizeof(detail), "%s%s%s", source ? source : "", accepter ? duree : "", accepter && regarder ? ", regarder seulement" : "");
+    noter(g, accepter ? "accorde" : "refuse", s->nom, s->ip, detail);
+}
+
+static bool repondre(tsc_garde_t *g, uint64_t t, const char *ip, bool accepter, const tsc_accord_t *accord, const char *source) {
+    if (tsc_garde_etat(g, t, ip) != TSC_EN_ATTENTE) return false;
+    decider(g, suivi_par_ip(g, ip), t, accepter, accord, source);
+    return true;
 }
 
 bool tsc_garde_repondre(tsc_garde_t *g, uint64_t t, const char *ip, bool accepter, const char *source) {
-    if (tsc_garde_etat(g, t, ip) != TSC_EN_ATTENTE) return false;
-    decider(g, suivi_par_ip(g, ip), t, accepter, source);
-    return true;
+    return repondre(g, t, ip, accepter, NULL, source);
+}
+
+bool tsc_garde_accorder(tsc_garde_t *g, uint64_t t, const char *ip, const tsc_accord_t *accord, const char *source) {
+    return repondre(g, t, ip, true, accord, source);
+}
+
+bool tsc_garde_demande_en_cours(tsc_garde_t *g, uint64_t t, const char *ip, uint32_t demande) {
+    return tsc_garde_etat(g, t, ip) == TSC_EN_ATTENTE && suivi_par_ip(g, ip)->demande == demande;
 }
 
 void tsc_garde_sans_reponse(tsc_garde_t *g, uint64_t t, const char *ip) {
@@ -428,7 +468,7 @@ void tsc_garde_sans_reponse(tsc_garde_t *g, uint64_t t, const char *ip) {
     vieillir(g, s, t);
 }
 
-int tsc_garde_repondre_nom(tsc_garde_t *g, uint64_t t, const char *nom, bool accepter, const char *source) {
+static int repondre_nom(tsc_garde_t *g, uint64_t t, const char *nom, bool accepter, const tsc_accord_t *accord, const char *source) {
     int n = 0;
     for (int i = 0; nom && nom[0] && i < MAX_SUIVIS; ++i) {
         suivi_t *s = &g->suivis[i];
@@ -438,10 +478,18 @@ int tsc_garde_repondre_nom(tsc_garde_t *g, uint64_t t, const char *nom, bool acc
         bool deja = false;
         for (int j = 0; j < i; ++j) if (jumeaux(&g->suivis[j], s) && g->suivis[j].etat == (accepter ? TSC_ACCORDE : TSC_REFUSE)) deja = true;
         if (deja && s->etat == (accepter ? TSC_ACCORDE : TSC_REFUSE)) continue;
-        decider(g, s, t, accepter, source);
+        decider(g, s, t, accepter, accord, source);
         n++;
     }
     return n;
+}
+
+int tsc_garde_repondre_nom(tsc_garde_t *g, uint64_t t, const char *nom, bool accepter, const char *source) {
+    return repondre_nom(g, t, nom, accepter, NULL, source);
+}
+
+int tsc_garde_accorder_nom(tsc_garde_t *g, uint64_t t, const char *nom, const tsc_accord_t *accord, const char *source) {
+    return repondre_nom(g, t, nom, true, accord, source);
 }
 
 bool tsc_garde_regarder_seulement(const tsc_garde_t *g, const char *ip) {
@@ -449,7 +497,7 @@ bool tsc_garde_regarder_seulement(const tsc_garde_t *g, const char *ip) {
     if (est_ce_pc(ip)) return false;
     const suivi_t *s = suivi_par_ip((tsc_garde_t *)g, ip);
     const appareil_t *a = s ? appareil_par_nom(g, s->nom) : NULL;
-    return !a || !a->controle;
+    return !a || !a->controle || regarde(g, s);
 }
 
 /* ------------------------------------------------------------------ sessions */
@@ -476,6 +524,20 @@ void tsc_garde_tour(tsc_garde_t *g, uint64_t t, const char *const *ips, int n) {
     }
     if (m) memcpy(g->en_session, actuelles, (size_t)m * sizeof(actuelles[0]));
     g->n_en_session = m;
+}
+
+bool tsc_garde_session_permise(const tsc_garde_t *g, const char *ip) {
+    if (!ip || !ip[0]) return false;
+    if (est_ce_pc(ip)) return true;
+    const suivi_t *s = suivi_par_ip((tsc_garde_t *)g, ip);
+    if (!s || !appareil_par_nom(g, s->nom) || (s->reseau_local && !g->reseau_local)) return false;
+    return !g->accord_sur_le_pc || (s->etat != TSC_REFUSE && !s->termine);
+}
+
+void tsc_garde_noter_arret(tsc_garde_t *g, const char *ip) {
+    const suivi_t *s = suivi_par_ip(g, ip);
+    noter(g, "session_arretee", nom_de(g, ip), ip, !s || !appareil_par_nom(g, s->nom) ? "plus sur la liste" : s->etat == TSC_REFUSE ? "refusé sur le PC"
+          : s->termine ? "durée écoulée" : "réseau local fermé");
 }
 
 int tsc_garde_nb_sessions(const tsc_garde_t *g) { return g->n_en_session; }
@@ -522,6 +584,8 @@ char *tsc_garde_etat_json(tsc_garde_t *g, uint64_t t) {
         tr_jb_kv_bool(&jb, "autorise", appareil_par_nom(g, s->nom) != NULL);
         tr_jb_kv_int(&jb, "reste_s", s->echeance_ms > t ? (int64_t)((s->echeance_ms - t) / 1000U) : 0);
         tr_jb_kv_bool(&jb, "connecte", en_session(g, s->ip));
+        tr_jb_kv_bool(&jb, "regarder", regarde(g, s));
+        tr_jb_kv_bool(&jb, "limite", s->etat == TSC_ACCORDE && s->limite);
         tr_jb_obj_end(&jb);
     }
     tr_jb_arr_end(&jb);

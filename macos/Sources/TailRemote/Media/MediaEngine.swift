@@ -354,6 +354,11 @@ final class MediaEngine {
         return ids.count
     }
 
+    func fermer(adresse: String) {
+        let ids = sessions.filter { $0.value.ownerClientIP == adresse }.map(\.key)
+        for id in ids { close(sessionID: id) }
+    }
+
     func broadcast(_ text: String) {
         for session in sessions.values {
             session.sendMessage(text)

@@ -196,6 +196,17 @@ final class Garde: @unchecked Sendable {
         }
     }
 
+    /// Sessions à fermer parmi ces adresses : appareil retiré de la liste ou refusé, réseau local refermé. Déjà notées au journal.
+    func aFermer(_ ips: [String]) -> [String] {
+        verrou.withLock {
+            Set(ips).filter { ip in
+                guard !tsc_garde_session_permise(g, ip) else { return false }
+                tsc_garde_noter_arret(g, ip)
+                return true
+            }.sorted()
+        }
+    }
+
     func decider(nom: String, accepter: Bool) -> Int {
         verrou.withLock {
             recharger()

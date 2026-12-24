@@ -3,6 +3,7 @@
 #include "SettingsStore.h"
 #include "WinFs.h"
 #include "tsc_garde.h"
+#include <algorithm>
 #include <windows.h>
 #include <chrono>
 #include <condition_variable>
@@ -240,5 +241,16 @@ void Garde::tour(const std::vector<std::string>& ips) {
     }
     impl_->cv.notify_all();
     if (montrer) montrer(noms);
+}
+
+std::vector<std::string> Garde::aFermer(const std::vector<std::string>& ips) {
+    std::vector<std::string> out;
+    std::lock_guard lock(impl_->mutex);
+    for (const auto& ip : ips) {
+        if (tsc_garde_session_permise(impl_->g, ip.c_str()) || std::find(out.begin(), out.end(), ip) != out.end()) continue;
+        tsc_garde_noter_arret(impl_->g, ip.c_str());
+        out.push_back(ip);
+    }
+    return out;
 }
 } // namespace tv

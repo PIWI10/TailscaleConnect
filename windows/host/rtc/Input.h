@@ -15,6 +15,8 @@ public:
     explicit Input(RECT bounds, InputSink sink = nullptr, void* sinkCtx = nullptr)
         : bounds_(bounds), sink_(sink), sinkCtx_(sinkCtx) {}
     ~Input() { fermerFile(); }
+    void essayerLaFile() { fileEssayee_ = true; }      // tests : passer par le fil même avec un récepteur factice
+    bool fileOccupee() { std::lock_guard file(mutexFile_); return filActif_; }
     void setBounds(RECT bounds) { std::lock_guard lock(mutex_); bounds_ = bounds; }
     void receiveBinary(const uint8_t* data, size_t len);
     void release();
@@ -31,6 +33,7 @@ private:
     std::thread fil_;
     bool filActif_ = false;
     bool fileFermee_ = false;
+    bool fileEssayee_ = false;
 
     void sendInputs(UINT count, INPUT* events);
     void mouse(DWORD flags, LONG x = 0, LONG y = 0, DWORD data = 0);

@@ -720,6 +720,32 @@ void testBinaryText() {
     }
 }
 
+void testFileDeTexte() {      // TailscaleConnect : le texte se tape dans un fil à part, le reste attend son tour
+    RecordedSink sink;
+    Input input(RECT{0, 0, 1920, 1080}, &RecordedSink::callback, &sink);
+    input.essayerLaFile();
+    auto texte = makeBinaryText("ab");
+    input.receiveBinary(texte.data(), texte.size());
+    sendBinKey(input, true, "KeyC");
+    sendBinKey(input, false, "KeyC");
+    for (int i = 0; i < 200 && input.fileOccupee(); ++i) Sleep(5);
+    CHECK(!input.fileOccupee() && sink.events.size() == 6);
+    CHECK(sink.events[0].ki.wScan == L'a' && sink.events[2].ki.wScan == L'b' && (sink.events[2].ki.dwFlags & KEYEVENTF_UNICODE));
+    CHECK((sink.events[4].ki.dwFlags & KEYEVENTF_SCANCODE) && (sink.events[5].ki.dwFlags & KEYEVENTF_KEYUP));
+    // Session coupée au milieu d'un long texte : il s'arrête tout de suite, et plus rien n'entre.
+    const std::string longTexte(1000, 'x');
+    auto l = makeBinaryText(longTexte);
+    const ULONGLONG debut = GetTickCount64();
+    input.receiveBinary(l.data(), l.size());
+    Sleep(60);
+    input.close();
+    CHECK(GetTickCount64() - debut < 1000 && sink.events.size() < 400);
+    const size_t fige = sink.events.size();
+    input.receiveBinary(texte.data(), texte.size());
+    Sleep(40);
+    CHECK(sink.events.size() == fige);
+}
+
 void testMagnify() {
     RecordedSink sink;
     Input input(RECT{0, 0, 1920, 1080}, &RecordedSink::callback, &sink);
@@ -779,6 +805,7 @@ int main(int argc, char** argv) {
     testLayoutTranslationMatrix();
     testFractionalWheelAndClose();
     testBinaryText();
+    testFileDeTexte();
     testMagnify();
     if (argc > 1 && std::strcmp(argv[1], "--live") == 0) {
         testLiveSendInput();

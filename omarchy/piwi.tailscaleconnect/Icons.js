@@ -18,6 +18,12 @@ var link = String.fromCodePoint(0xF0339)
 var openNew = String.fromCodePoint(0xF03CC)
 var eye = String.fromCodePoint(0xF06D0)
 
+var back = String.fromCodePoint(0xF004D)
+var devices = String.fromCodePoint(0xF0FB0)
+var history = String.fromCodePoint(0xF02DA)
+var cursor = String.fromCodePoint(0xF01C0)
+var chevron = String.fromCodePoint(0xF0142)
+
 function osIcon(os) {
   var v = String(os || "").toLowerCase()
   if (v === "linux") return String.fromCodePoint(0xF033D)

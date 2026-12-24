@@ -1,0 +1,36 @@
+name: Desktop benches (Linux Mint, GNOME)
+
+# The full session bench on real desktops, in containers with no network. KDE needs a graphics card: run it locally.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['confort-*']
+    paths: ['linux/**', 'shared/**', 'web/**', '.github/workflows/bancs-bureaux.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  banc:
+    name: ${{ matrix.bureau }}
+    strategy:
+      fail-fast: false
+      matrix:
+        bureau: [mint, gnome]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Bench
+        run: |
+          mkdir -p sortie && chmod 777 sortie
+          T=linux/tests/tailscaleconnect
+          if [ "${{ matrix.bureau }}" = mint ]; then VERSION=0.0.0 $T/mint/banc_mint.sh sortie
+          else $T/wayland/compiler.sh sortie && BINAIRE=sortie/binaire $T/wayland/banc_wayland.sh gnome sortie; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: banc-${{ matrix.bureau }}
+          path: |
+            sortie/*.png
+            sortie/*.log
