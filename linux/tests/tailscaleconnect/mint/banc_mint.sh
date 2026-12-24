@@ -9,4 +9,4 @@ SORTIE=$(realpath -m "${1:-$(mktemp -d)}"); mkdir -p "$SORTIE"
 docker build -q -t tsc-mint -f "$ICI/Dockerfile" "$ICI/.." >/dev/null
 MONTE=(--rm --init -v "$RACINE:/src:ro" -v "$SORTIE:/out")
 [[ -n "${DEJA:-}" ]] || docker run "${MONTE[@]}" --user 1000:1000 -e HOME=/tmp -e VERSION tsc-mint bash /src/linux/tests/tailscaleconnect/mint/compiler.sh
-timeout -k 5 300 docker run "${MONTE[@]}" --network none --cap-add NET_ADMIN --shm-size 1g tsc-mint bash /src/linux/tests/tailscaleconnect/mint/dedans.sh
+timeout -k 5 300 docker run "${MONTE[@]}" --network none --cap-add NET_ADMIN --security-opt seccomp=unconfined --shm-size 1g tsc-mint bash /src/linux/tests/tailscaleconnect/mint/dedans.sh

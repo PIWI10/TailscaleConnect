@@ -3,6 +3,9 @@
 > **macOS: runs on a real Mac** (Apple Silicon, macOS 27, 2026-12-22). **Windows: runs in a real Windows 11
 > virtual machine** (2026-12-23), not yet on a physical PC. Neither is signed. If you try one, an issue saying what worked is
 > very welcome.
+>
+> **With v0.3.0** (TailRemote 2.4): the Windows host was tried again in the virtual machine on 2026-12-24 (approval, picture, keys,
+> phone text in bursts, clipboard, view-only, cut-off). The macOS host was only built and unit-tested on the real Mac: no session yet.
 
 The Linux, Windows and macOS hosts take their decisions in the same C file, `shared/tsconnect/tsc_garde.c`. Allow-list,
 approval on the computer, pinned Tailscale identity, view-only devices, LAN mode closed and journal work the same way.

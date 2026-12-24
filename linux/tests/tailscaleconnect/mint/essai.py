@@ -239,6 +239,29 @@ async def regarder_seulement(nav):
         await ctx.close(); await asyncio.sleep(1)
 
 
+async def regarder(nav):
+    """La commande « regarder » : une fenêtre à part, sans couper celui qui pilote, et qui n'envoie rien."""
+    print("tailscaleconnect regarder", flush=True)
+    hote(True, False); await pret(); vider()
+    ctx, pg = await ouvrir(nav); await video(pg); await pg.wait_for_timeout(1000)
+    r = subprocess.Popen(["/out/tailscaleconnect-banc", "regarder", URL], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    for _ in range(40):
+        await asyncio.sleep(0.5); f = dans("xdotool search --onlyvisible --class chrom | tail -1").strip()
+        if f: break
+    dit("la fenêtre s'ouvre", bool(f))
+    if f:
+        await asyncio.sleep(5); im = ecran(); im.save(f"{SORTIE}/regarder.png")
+        g = dict(re.findall(r"(X|Y|WIDTH|HEIGHT)=(\d+)", dans(f"xdotool getwindowgeometry --shell {f}"))); x, y, l, h = (int(g[k]) for k in ("X", "Y", "WIDTH", "HEIGHT"))
+        dit("elle montre l'écran", np.asarray(im.crop((x + 20, y + 60, x + l - 20, y + h - 20)).convert("L"), np.float32).std() > 15)
+        dans(f"xdotool windowactivate --sync {f}; xdotool mousemove {x + l // 2} {y + h // 2} click 1; xdotool type --delay 40 PIRATE; sleep 0.5")
+        t0 = await pg.evaluate("document.querySelector('video').currentTime"); dans("xdotool mousemove_relative 5 5"); await pg.wait_for_timeout(1200)
+        dit("celui qui pilote reste connecté", await pg.evaluate("document.querySelector('video').currentTime") > t0)
+        dans(f"xdotool windowclose {f}"); await asyncio.sleep(1); t = lire(); dit("rien n'est tapé sur le PC regardé", t == "VIDE", repr(t))
+    r.terminate(); s = r.communicate(timeout=10)[0].decode()
+    if not f: print(s[-600:])
+    await ctx.close()
+
+
 async def accord(nav):
     print("Accord sur le PC, par la notification de Cinnamon", flush=True)
     hote(True, True); await pret()
@@ -258,7 +281,7 @@ async def accord(nav):
     await ctx.close()
 
 
-async def principal(etapes=(sur_pc, sur_telephone, regarder_seulement, accord)):
+async def principal(etapes=(sur_pc, sur_telephone, regarder_seulement, regarder, accord)):
     async with async_playwright() as p:
         nav = await p.chromium.launch(executable_path="/usr/bin/chromium", headless=True, args=["--no-sandbox", "--disable-features=WebRtcHideLocalIpsWithMdns"])
         for etape in etapes:

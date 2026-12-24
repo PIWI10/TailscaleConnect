@@ -3,6 +3,10 @@
 > **macOS : marche sur un vrai Mac** (Apple Silicon, macOS 27, le 2026-12-22). **Windows : marche dans une vraie machine
 > virtuelle Windows 11** (le 2026-12-23), pas encore sur un PC physique. Aucun n'est signé. Si tu en essaies un, dis dans une
 > issue ce qui marche.
+>
+> **Avec la v0.3.0** (TailRemote 2.4) : l'hôte Windows a été réessayé dans la machine virtuelle le 2026-12-24 (accord, image, touches,
+> texte du téléphone en rafale, presse-papiers, regarder seulement, tout couper). L'hôte macOS a seulement été compilé et testé par
+> morceaux sur le vrai Mac : pas encore de session.
 
 Les hôtes Linux, Windows et macOS prennent leurs décisions dans le même fichier C, `shared/tsconnect/tsc_garde.c`. Liste
 blanche, accord sur l'ordinateur, identité Tailscale épinglée, appareils qui regardent seulement, réseau local fermé et
