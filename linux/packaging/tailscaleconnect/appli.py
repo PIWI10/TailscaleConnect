@@ -32,6 +32,7 @@ window.tsc { background: #131316; }
 .tsc .vert { color: #5ccf99; } .tsc .ambre { color: #f6cf8f; font-weight: 600; } .tsc .alerte { color: #ff9a9c; }
 .tsc .section { font-size: 11px; font-weight: 600; letter-spacing: 1.5px; color: rgba(255,255,255,.45); }
 .tsc button { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); border-radius: 999px; box-shadow: none; padding: 5px 13px; min-height: 20px; outline-color: rgba(255,255,255,.5); }
+.tsc .demande button { padding: 5px 6px; }
 .tsc button label { font-size: 12px; font-weight: 600; }
 .tsc button:hover { background: rgba(255,255,255,.13); }
 .tsc button:disabled { opacity: .45; }

@@ -329,12 +329,12 @@ def chercher_texte(im, mot):
     return None
 
 
-def cliquer_dans(fenetre, mot):
+def cliquer_dans(fenetre, mot, decalage=0):
     """Clique sur un bouton de cette fenêtre, trouvé par son texte, comme une personne."""
     dans(f"xdotool windowactivate --sync {fenetre}; sleep 0.4")
     g = dict(re.findall(r"(X|Y|WIDTH|HEIGHT)=(\d+)", dans(f"xdotool getwindowgeometry --shell {fenetre}"))); x, y, l, h = (int(g[k]) for k in ("X", "Y", "WIDTH", "HEIGHT"))
     p = chercher_texte(ecran().crop((x, y, x + l, min(H, y + h))), mot)
-    if p: dans(f"xdotool mousemove {x + p[0]} {y + p[1]} sleep 0.2 click 1 sleep 0.5 mousemove 1270 700")
+    if p: dans(f"xdotool mousemove {x + p[0] + decalage} {y + p[1]} sleep 0.2 click 1 sleep 0.5 mousemove 1270 700")
     return p is not None
 
 
@@ -354,7 +354,8 @@ async def appli(nav):
     t = dans("timeout 3 xclip -selection clipboard -o"); dit("« Copier le lien » le met dans le presse-papiers", ok and t == "https://atelier.exemple.ts.net:7443", (ok, t))
     ctx, pg = await ouvrir(nav, attendre=False); await asyncio.sleep(7)
     ecran().save(f"{SORTIE}/appli-demande.png")
-    ok = cliquer_dans(f, "1h"); await asyncio.sleep(0.6); ok = cliquer_dans(f, "Accepter") and ok
+    ok = cliquer_dans(f, "Sans", -115);      # « 1 h » est juste à gauche de « Sans limite »
+    await asyncio.sleep(0.6); ok = cliquer_dans(f, "Accepter") and ok
     dit("« 1 h » puis « Accepter » ouvrent la session", await video(pg, 60) is not None and ok, ok)
     e = json.loads(dans("/tmp/tsc garde --json")); v = next((v for v in e["etat"]["vus"] if v["etat"] == "accorde"), {}); dit("pour la durée choisie", v.get("limite") is True and 3400 < v.get("reste_s", 0) <= 3600, v)
     await asyncio.sleep(3); ecran().save(f"{SORTIE}/appli-session.png")
