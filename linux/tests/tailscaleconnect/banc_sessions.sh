@@ -7,9 +7,12 @@ ICI=$(cd "$(dirname "$0")" && pwd); RACINE=$(cd "$ICI/../../.." && pwd)
 B=$(mktemp -d); trap 'rm -r "$B"' EXIT
 export BANC=${BINAIRE:-$RACINE/linux/build-banc/tailscaleconnect-banc} ICI RACINE TSCONNECT_BANC_SANS_BORDURE=1
 export TSCONNECT_BANC_WHOIS="100.64.0.9=telephone-test/id-tel" TSCONNECT_BANC_SELF="atelier|atelier.exemple.ts.net"
+# Bus sans aucun service à réveiller (portails, trousseau…).
+printf '%s\n' '<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">' \
+    '<busconfig><type>session</type><listen>unix:tmpdir=/tmp</listen><policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>' > "$B/bus.conf"
 moitie() {
     mkdir -p "$B/$1/cfg/tailscaleconnect" "$B/$1/state"
-    XDG_CONFIG_HOME=$B/$1/cfg XDG_STATE_HOME=$B/$1/state timeout 120 dbus-run-session -- \
+    XDG_CONFIG_HOME=$B/$1/cfg XDG_STATE_HOME=$B/$1/state timeout 120 dbus-run-session --config-file="$B/bus.conf" -- \
         uv run -q --with playwright python -I "$ICI/banc_sessions.py" "$1" > "$B/$1.res" 2> "$B/$1.err"
 }
 moitie reponses & R=$!; moitie minute & M=$!

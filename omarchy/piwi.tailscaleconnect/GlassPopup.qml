@@ -98,7 +98,7 @@ PopupWindow {
   }
   function eventText(e) {
     if (e.en_cours) return e.texte + " en ce moment"
-    if (e.duree_s < 0) return e.texte
+    if (e.duree_s < 0) return e.texte + (e.fois > 1 ? "  ·  " + e.fois + " fois" : "")
     return e.texte + " " + (e.duree_s < 60 ? e.duree_s + " s" : minutesText(Math.round(e.duree_s / 60)))
   }
   function eventDate(q) {

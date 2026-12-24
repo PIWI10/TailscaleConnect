@@ -21,7 +21,7 @@ char *tsconnect_reglages_retirer(const char *json, const char *nom, tsc_liste_t 
 /* {"appareils":[{nom, os, ip, en_ligne, connu, autorise, controle}]} ; autorisés d'abord. st peut être NULL. À libérer par free. */
 char *tsconnect_liste_json(const char *reglages, const tr_ts_status_t *st);
 
-/* {"evenements":[{quand, genre, appareil, texte, duree_s}]}, du plus récent au plus ancien. À libérer par free. */
+/* {"evenements":[{quand, genre, appareil, texte, duree_s, fois}]}, du plus récent au plus ancien. À libérer par free. */
 char *tsconnect_historique_json(const char *journal, size_t max);
 
 int tsconnect_reglages_cli(int argc, char **argv);

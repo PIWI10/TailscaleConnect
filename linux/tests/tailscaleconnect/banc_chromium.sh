@@ -16,10 +16,13 @@ exec sleep 1 && chromium --user-data-dir=$E/chr --no-first-run --password-store=
 exec $BANC up --no-serve --port 17492 --web-dir $RACINE/web > $E/hote.log 2>&1
 exec python3 -I $ICI/faux_serve.py atelier.exemple.ts.net:7443 100.64.0.9 18692 17492
 FIN
+# Bus sans aucun service à réveiller (portails, trousseau…).
+printf '%s\n' '<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">' \
+    '<busconfig><type>session</type><listen>unix:tmpdir=/tmp</listen><policy context="default"><allow send_destination="*" eavesdrop="true"/><allow eavesdrop="true"/><allow own="*"/></policy></busconfig>' > "$E/bus.conf"
 env -u HYPRLAND_INSTANCE_SIGNATURE -u WAYLAND_DISPLAY -u DISPLAY -u SWAYSOCK -u DBUS_SESSION_BUS_ADDRESS XDG_RUNTIME_DIR="$E/rt" XDG_CONFIG_HOME="$E/cfg" \
     XDG_STATE_HOME="$E/st" WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman LIBGL_ALWAYS_SOFTWARE=1 \
     TSCONNECT_BANC_CHROMIUM=1 TSCONNECT_BANC_SILENCE=1 TSCONNECT_BANC_WHOIS=100.64.0.9=telephone-test TSCONNECT_BANC_SELF="atelier|atelier.exemple.ts.net" \
-    setsid dbus-run-session sway -c "$E/sway.conf" > "$E/sway.log" 2>&1 &
+    setsid dbus-run-session --config-file="$E/bus.conf" -- sway -c "$E/sway.conf" > "$E/sway.log" 2>&1 &
 G=$!
 finir() {      # tout ce qui a été lancé ici porte le dossier d'essai ou les ports du banc dans sa ligne de commande
     pkill -f -- "$E" || true; pkill -f -- "--port 17492" || true; pkill -f -- "18692 17492" || true

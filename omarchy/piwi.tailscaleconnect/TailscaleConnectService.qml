@@ -179,7 +179,7 @@ Item {
       var e = list[i] || {}, quand = String(e.quand || "")
       if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(quand)) continue
       out.push({ quand: quand.slice(0, 16), genre: clean(e.genre, 12), appareil: clean(e.appareil), texte: clean(e.texte, 90),
-                 en_cours: e.en_cours === true, duree_s: e.duree_s === undefined ? -1 : Math.max(0, parseInt(e.duree_s) || 0) })
+                 en_cours: e.en_cours === true, fois: Math.max(1, parseInt(e.fois) || 1), duree_s: e.duree_s === undefined ? -1 : Math.max(0, parseInt(e.duree_s) || 0) })
     }
     events = out
   }

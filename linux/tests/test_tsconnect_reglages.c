@@ -101,6 +101,21 @@ static void historique(void) {
     VERIF(tr_jv_i64(tr_jv_get(tr_jv_at(l, 3), "duree_s"), 0) == 605);
     tr_json_free(r);
     free(j);
+    /* Un refus répété compte pour une ligne par jour, à sa dernière heure ; les autres événements ne bougent pas. */
+    char gros[8192] = "", ligne[200];
+    for (int i = 0; i < 40; ++i) {
+        snprintf(ligne, sizeof(ligne), "{\"quand\":\"2026-12-%02dT10:%02d:00+0100\",\"evenement\":\"%s\",\"appareil\":\"%s\",\"ip\":\"100.64.0.2\"}\n",
+                 i < 20 ? 23 : 24, i, i == 30 ? "session_ouverte" : "refuse_inconnu", i == 30 ? "tel" : "nas");
+        strcat(gros, ligne);
+    }
+    j = tsconnect_historique_json(gros, 50);
+    r = j ? tr_json_parse(j, strlen(j)) : NULL;
+    l = tr_jv_get(r, "evenements");
+    VERIF(tr_jv_len(l) == 3);
+    VERIF(tr_jv_i64(tr_jv_get(tr_jv_at(l, 0), "fois"), 0) == 19 && strstr(tr_jv_str(tr_jv_get(tr_jv_at(l, 0), "quand"), ""), "24T10:39"));
+    VERIF(strcmp(tr_jv_str(tr_jv_get(tr_jv_at(l, 1), "genre"), ""), "session") == 0 && tr_jv_i64(tr_jv_get(tr_jv_at(l, 2), "fois"), 0) == 20);
+    tr_json_free(r);
+    free(j);
     j = tsconnect_historique_json(NULL, 5);
     VERIF(j && strcmp(j, "{\"evenements\":[]}") == 0);
     free(j);

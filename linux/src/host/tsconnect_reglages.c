@@ -219,6 +219,7 @@ typedef struct {
     char quand[40], appareil[64], ip[64], texte[160];
     const char *genre;      /* session, refus, alerte, liste */
     long long duree;        /* s ; -1 : sans objet ou inconnue ; -2 : en cours */
+    int fois;
     time_t debut;
 } fait_t;
 
@@ -256,7 +257,7 @@ char *tsconnect_historique_json(const char *journal, size_t max) {
         }
         /* Relancé sans avoir pu noter la fin des sessions : durée inconnue. */
         if (strcmp(e, "demarrage") == 0) for (size_t i = 0; i < n; ++i) if (faits[i].duree == -2) faits[i].duree = -1;
-        fait_t f = { .duree = -1 };
+        fait_t f = { .duree = -1, .fois = 1 };
         snprintf(f.quand, sizeof(f.quand), "%s", quand);
         snprintf(f.appareil, sizeof(f.appareil), "%s", appareil);
         snprintf(f.ip, sizeof(f.ip), "%s", ip);
@@ -274,6 +275,17 @@ char *tsconnect_historique_json(const char *journal, size_t max) {
         else if (strcmp(e, "appareil_retire") == 0) phrase(&f, "liste", "retiré de la liste%s%s", "", "");
         tr_json_free(r);
         if (!f.genre) continue;
+        /* Le même refus en boucle (un appareil hors liste qui interroge ce PC chaque minute) : une seule ligne par jour, comptée. */
+        if (strcmp(f.genre, "refus") == 0) {
+            size_t i = n;
+            while (i-- > 0 && strncmp(faits[i].quand, f.quand, 10) == 0)
+                if (strcmp(faits[i].appareil, f.appareil) == 0 && strcmp(faits[i].texte, f.texte) == 0) break;
+            if (i < n && strncmp(faits[i].quand, f.quand, 10) == 0) {
+                f.fois += faits[i].fois;
+                memmove(&faits[i], &faits[i + 1], (n - i - 1) * sizeof(*faits));
+                n--;
+            }
+        }
         if (n == cap) {
             fait_t *plus = realloc(faits, (cap = cap ? cap * 2 : 64) * sizeof(*faits));
             if (!plus) break;
@@ -292,6 +304,7 @@ char *tsconnect_historique_json(const char *journal, size_t max) {
         tr_jb_kv_str(&jb, "appareil", faits[i].appareil);
         tr_jb_kv_str(&jb, "texte", faits[i].texte);
         tr_jb_kv_bool(&jb, "en_cours", faits[i].duree == -2);
+        if (faits[i].fois > 1) tr_jb_kv_int(&jb, "fois", faits[i].fois);
         if (faits[i].duree >= 0) tr_jb_kv_int(&jb, "duree_s", faits[i].duree);
         tr_jb_obj_end(&jb);
     }
@@ -422,6 +435,7 @@ int tsconnect_reglages_cli(int argc, char **argv) {
                        tr_jv_str(tr_jv_get(e, "appareil"), ""), tr_jv_str(tr_jv_get(e, "texte"), ""));
                 if (tr_jv_bool(tr_jv_get(e, "en_cours"), false)) printf(", en ce moment");
                 else if (tr_jv_get(e, "duree_s")) ecrire_duree(tr_jv_i64(tr_jv_get(e, "duree_s"), 0));
+                if (tr_jv_get(e, "fois")) printf(", %d fois", (int)tr_jv_i64(tr_jv_get(e, "fois"), 1));
                 putchar('\n');
             }
             tr_json_free(r);
