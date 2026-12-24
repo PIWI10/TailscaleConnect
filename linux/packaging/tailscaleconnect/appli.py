@@ -127,7 +127,7 @@ class Fenetre(Gtk.ApplicationWindow):
         self.get_style_context().add_class("tsc")
         self.set_default_size(400, -1)
         barre = Gtk.HeaderBar(title="TailscaleConnect", show_close_button=True)
-        self.set_titlebar(barre)
+        self.set_titlebar(barre); barre.show()
         self.fond = boite(True, 12, "fond"); self.fond.set_border_width(0)
         corps = boite(True, 12); corps.set_border_width(16); corps.set_size_request(384, -1)
         self.fond.pack_start(corps, True, True, 0); self.add(self.fond)
