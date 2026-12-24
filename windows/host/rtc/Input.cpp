@@ -235,7 +235,7 @@ void Input::handleMagnify(uint8_t phase, bool hasPos, double x, double y, double
 }
 void Input::receiveBinary(const uint8_t* data, size_t len) {
     if (!data || len == 0) return;
-    if (!sink_ && data[0] != 0x01) {      // les déplacements de souris n'attendent pas
+    if ((!sink_ || fileEssayee_) && data[0] != 0x01) {      // les déplacements de souris n'attendent pas
         std::lock_guard file(mutexFile_);
         if (fileFermee_) return;
         if (filActif_ || data[0] == 0x07) {
@@ -297,7 +297,7 @@ void Input::taperTexte(const uint8_t* data, size_t len) { // text: type(u8=7), b
             sendInputs(2, pair);
         }
         // Le Bloc-notes de Windows 11 lit chaque caractère après coup : en rafale, il répète le dernier. 15 ms suffisent.
-        if (!sink_ && !(c >= 0xD800 && c <= 0xDBFF)) Sleep(15);
+        if ((!sink_ || fileEssayee_) && !(c >= 0xD800 && c <= 0xDBFF)) Sleep(15);
     }
 }
 void Input::traiter(const uint8_t* data, size_t len) {

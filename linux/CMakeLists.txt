@@ -146,6 +146,7 @@ set(TR_LINUX_SOURCES
   src/host/tsconnect_texte_table.c
   src/host/tsconnect_lien.c
   src/host/tsconnect_appareils.c
+  src/host/tsconnect_chromium.c
   src/host/tsconnect_fichiers.c
   src/host/tsconnect_reglages.c
   src/host/tsconnect_regarder.c
