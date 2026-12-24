@@ -24,7 +24,7 @@ En mode Tailscale, TailRemote ne demande **aucune authentification** : toute mac
 qu'une seule machine soit compromise pour que le PC le soit aussi. TailscaleConnect ferme cette porte, et met le tout
 dans la barre Omarchy.
 
-| | TailRemote 2.3 | TailscaleConnect |
+| | TailRemote 2.4 | TailscaleConnect |
 |---|---|---|
 | Qui peut se connecter | tout appareil du tailnet | **liste blanche d'appareils**, vérifiés par `tailscale whois` et **épinglés à leur identifiant stable** au premier contact |
 | À chaque nouvelle connexion | rien | **Accepter / Refuser sur le PC** (accord valable 4 h par défaut) |
@@ -32,13 +32,14 @@ dans la barre Omarchy.
 | Pendant une session | rien de visible | **bordure rouge** des fenêtres, notifications, pastille rouge dans la barre |
 | Arrêt d'urgence | quitter l'appli | **`tailscaleconnect couper`** ou **Super+Ctrl+Alt+Échap** : tout fermé, accords retirés |
 | Traçabilité | aucune | **journal** `~/.local/state/tailscaleconnect/journal.jsonl` |
-| Réseau local (HTTP en clair) | activable depuis le panneau | **refusé** tant que `reseau_local` n'est pas à `true` |
-| Appels vers tailremote.com | mises à jour + traductions | **aucun** (traductions servies par l'hôte, mises à jour coupées) |
-| Clavier du téléphone | ignoré par l'hôte Linux (seules les touches spéciales) | **tapé en direct, lettre par lettre** (accents, €, emoji, correction automatique), avec la disposition du PC ; Ctrl+A reste Ctrl+A en AZERTY |
+| Réseau local (HTTP en clair) | s'active tout seul sans Tailscale, et s'annonce sur le réseau | **refusé** tant que `reseau_local` n'est pas à `true`, jamais annoncé |
+| Appels vers tailremote.com | mises à jour + traductions ; installe ses propres mises à jour | **aucun** (traductions servies par l'hôte, mises à jour coupées : elles retireraient la garde) |
+| Clavier du téléphone | envoyé mot par mot | **tapé en direct, lettre par lettre** (accents, €, emoji, correction automatique), avec la disposition du PC ; Ctrl+A reste Ctrl+A en AZERTY |
 | Écran du téléphone en session | se met en veille | **reste allumé** (Screen Wake Lock) jusqu'à la fin de la session |
 | Cadence sur un écran à 300 Hz | jusqu'à ~82 images/s pour 60 demandées | **calée sur le départ des captures** (58 à 62 images/s mesurées) |
 | Lancement | service activé à la connexion | **à la demande** par défaut ; interrupteur **Lancer au démarrage** dans le widget (éteint tant que tu ne l'allumes pas) |
 | Sans Tailscale Inc. | il faut `tailscale serve` et un certificat `ts.net` | marche aussi avec un **[Headscale](docs/tailscaleconnect/HEADSCALE.fr.md)** hébergé chez toi et ton propre certificat |
+| Bureaux | Hyprland, sway, GNOME, KDE | les mêmes, plus **Linux Mint et les autres bureaux X11** |
 | Capture sur une carte NVIDIA | par la mémoire du processeur | **reste sur la carte** (3 à 4 % d'un cœur au lieu de 10 à 53 %) |
 | Partager le lien | adresse `tailscale serve` dans le panneau natif | **lien + QR code dans le widget de la barre**, `tailscaleconnect lien --qr` dans un terminal |
 
@@ -59,7 +60,7 @@ vérification ici.**
 | **Déverrouillage à distance (Lock / UAC)** | Pas sous Linux ; l'assistant de TailRemote marche sous macOS (vérifié), pas essayé sous Windows | **Yes** (native helper) | **Yes** | **Yes** | Limited | **Yes** |
 | **CLI pour agents + `SKILL.md`** | **Oui** (celle de TailRemote, plus `garde` / `accepter` / `refuser` / `couper` / `lien` / `appareils` / `regarder`) | **Yes** | No | No | No | No |
 | **Dépannage ponctuel d'un proche** | Non (le visiteur doit être sur ton tailnet et sur la liste) | No (needs Tailscale or LAN/VPN) | **Yes** | **Yes** | Account | No (LAN / VPN) |
-| **Hôte Linux** | **Oui** (Omarchy / Hyprland ; sway vérifié) | **Yes** (Omarchy · Arch / Hyprland) | **Yes** | **Yes** | Client only | **Yes** |
+| **Hôte Linux** | **Oui** (Omarchy, Linux Mint, GNOME, KDE, sway) | **Yes** (Omarchy · Arch / Hyprland) | **Yes** | **Yes** | Client only | **Yes** |
 | **HDR / 4:4:4 / manette** | Non | No (4:2:0 SDR desktop focus) | No | No | **Yes** (4:4:4 paid) | **Yes** |
 
 Qui peut se connecter et ce que le PC montre pendant une session : voir le tableau de la section [Pourquoi](#pourquoi).
@@ -134,7 +135,7 @@ essayé sur un vrai téléphone.
 
 ## Installation
 
-**Depuis une version publiée** (Arch x86_64 ou aarch64, vérifiée avec `SHA256SUMS.txt`) :
+**Omarchy / Arch, depuis une version publiée** (x86_64 ou aarch64, vérifiée avec `SHA256SUMS.txt`) :
 
 ```bash
 sudo pacman -U tailscaleconnect-*-x86_64.pkg.tar.zst   # depuis https://github.com/PIWI10/TailscaleConnect/releases
@@ -142,7 +143,21 @@ tailscaleconnect-widget                                  # widget dans la barre 
 omarchy restart shell
 ```
 
-**Depuis les sources** — prérequis : Omarchy (Hyprland), `cmake`, `ninja`, `wayland-protocols`, PipeWire, Tailscale, `jq`.
+**Linux Mint 22, Ubuntu 24.04, Debian 13** (et suivants ; amd64 ou arm64). Installer d'abord [Tailscale](https://tailscale.com/download/linux), puis :
+
+```bash
+sudo apt install ./tailscaleconnect_*_amd64.deb          # depuis https://github.com/PIWI10/TailscaleConnect/releases
+sudo tailscale up && sudo tailscale set --operator=$USER   # ton utilisateur peut publier le lien sans root
+```
+
+**TailscaleConnect** est alors dans le menu : un clic allume ou éteint le bureau à distance ; un clic droit copie le lien, coupe
+toutes les sessions, ouvre la liste des appareils autorisés ou active le lancement au démarrage. Le premier lancement crée
+cette liste, `~/.config/tailscaleconnect/garde.json`, vide : il faut y ajouter ton téléphone (voir les réglages plus bas).
+
+**GNOME et KDE** redemandent, avec leur propre fenêtre de partage, à la toute première connexion. Sous GNOME, activer
+**Autoriser l'interaction à distance** avant **Partager**, sinon le visiteur ne peut que regarder. Le bureau retient la réponse.
+
+**Omarchy, depuis les sources** — prérequis : Omarchy (Hyprland), `cmake`, `ninja`, `wayland-protocols`, PipeWire, Tailscale, `jq`.
 
 ```bash
 git clone https://github.com/PIWI10/TailscaleConnect
@@ -224,7 +239,7 @@ tests, banc). Le détail des fichiers et des points d'accroche est dans [le READ
 
 ## Sous le capot
 
-Ce qui se passe quand un appareil ouvre le lien (la garde n'existe que sur l'hôte Linux) :
+Ce qui se passe quand un appareil ouvre le lien (ici l'hôte Linux ; les hôtes Windows et macOS appellent la même garde) :
 
 ```mermaid
 flowchart LR
@@ -275,12 +290,14 @@ TailRemote, surtout sur des hôtes macOS et Windows, et pas refaits sur cette co
 
 ```bash
 cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build linux/build
-ctest --test-dir linux/build                     # 25 tests (17 de TailRemote + garde commune + bordure + texte + disposition + lien + appareils + regarder + relais HTTPS)
+ctest --test-dir linux/build                     # 26 tests (ceux de TailRemote + garde commune + bordure + texte + disposition + lien + appareils + regarder + relais HTTPS)
 node --test tests/*.test.mjs                     # la page, clavier tactile compris
 linux/tests/tailscaleconnect/banc_garde.sh       # 28 vérifications de la garde, sans navigateur ni écran
 linux/tests/tailscaleconnect/compare_encodeurs.sh nvenc 15   # banc de performance
 linux/tests/tailscaleconnect/verifier_image.sh   # l'image reçue est-elle bien l'écran ? (comparée en mémoire)
 linux/tests/tailscaleconnect/headscale/banc_headscale.sh   # 22 vérifications sur un tailnet Headscale jetable (Docker ; 20 sans GPU=)
+linux/tests/tailscaleconnect/mint/banc_mint.sh   # Linux Mint 22 avec son bureau Cinnamon, dans un conteneur sans réseau (Docker)
+linux/tests/tailscaleconnect/wayland/banc_wayland.sh gnome   # pareil pour GNOME, ou kde (Docker)
 ```
 
 Vérifié aussi en réel : session depuis un téléphone Android sur le vrai tailnet (accord par la notification, HEVC
@@ -291,10 +308,14 @@ foot, kitty (X11), Zen (Firefox), Chromium en Wayland et en X11.
 
 ## Limites connues
 
-TailscaleConnect tourne sur Omarchy (Hyprland) et sur les autres compositeurs wlroots comme sway (vérifié sous sway sans
-affichage : liste des écrans, flux à 30 images/s, texte du clavier, les 28 vérifications de la garde). Hors Hyprland, pas
-de bordure rouge (notifications seulement) ni d'écrans virtuels. GNOME et KDE sont prévus dans
-[`ROADMAP.md`](ROADMAP.md).
+| Bureau | Ce qui a été vérifié |
+|---|---|
+| **Omarchy** (Hyprland) | tout, tous les jours, sur un vrai PC |
+| **Linux Mint 22** (Cinnamon, X11) | dans un conteneur : image, souris, touches AZERTY, clavier du téléphone avec emoji, presse-papiers dans les deux sens, regarder seulement, cadre rouge, Accepter depuis la notification, installation du `.deb`. Pas encore sur un vrai PC : son, plusieurs écrans, encodage matériel |
+| **GNOME 51, KDE Plasma 6.8** (Wayland) | dans un conteneur : image, souris, touches, clavier du téléphone avec emoji, presse-papiers, regarder seulement. Pas de cadre rouge : le bureau montre son propre témoin de partage. Pas encore sur un vrai PC |
+| **sway** | sans affichage : liste des écrans, flux à 30 images/s, texte du clavier, les 28 vérifications de la garde. Pas de bordure rouge (notifications seulement) |
+
+Xfce et MATE passent par le même code X11 et n'ont pas été essayés. Les versions plus anciennes de GNOME et KDE (Ubuntu 24.04, Debian 13) non plus.
 
 **Les hôtes Windows et macOS existent avec la même garde.** L'hôte macOS a été vérifié sur un vrai Mac, l'hôte Windows dans
 une machine virtuelle Windows 11. Aucun n'est signé : ce sont des fichiers de CI, pas des versions publiées. À lire

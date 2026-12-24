@@ -10,13 +10,15 @@ TailscaleConnect is a remote desktop: whoever gets in controls the computer. Its
   tailnet addresses, bound to the tailnet interface; the caller's address comes from the socket, never from a header, and
   goes through the same guard. See [HEADSCALE.md](docs/tailscaleconnect/HEADSCALE.md).
 - **LAN mode** (plain HTTP + token, inherited from TailRemote) is refused until `reseau_local` is set to `true`.
-- **During a session**: red window border, notifications, journal (`~/.local/state/tailscaleconnect/journal.jsonl`),
+- **During a session**: red window border (Hyprland), red frame (X11) or the desktop's own sharing indicator (GNOME, KDE),
+  notifications, journal (`~/.local/state/tailscaleconnect/journal.jsonl`),
   and `tailscaleconnect couper` closes everything and revokes approvals.
 - **Same guard on every host**: the decisions live in one C file (`shared/tsconnect/tsc_garde.c`), used by the Linux, Windows
   and macOS hosts. The macOS host was also checked on a real Mac; the Windows host in a Windows 11 virtual machine: see
   [WINDOWS-MACOS.md](docs/tailscaleconnect/WINDOWS-MACOS.md).
 - **Reserved to the computer itself**, even for an approved device: updates, settings, LAN mode, peer list, guard commands,
   and the first installation of the Windows virtual display driver.
+- **GNOME and KDE** add their own sharing window the first time; a remembered answer there never replaces the guard.
 - **No telemetry**: no calls to tailremote.com on Linux unless `verifier_maj` is turned on. On Windows and macOS TailRemote's
   updater is off (it would replace this host with one that has no guard). On Windows, installing the virtual display driver
   from the panel downloads it from GitHub, then from dl.tailremote.com if GitHub fails (checked by SHA-256).

@@ -1,7 +1,7 @@
 # TailscaleConnect — agent skill
 
-TailscaleConnect (https://github.com/PIWI10/TailscaleConnect, AGPL-3.0) is a hardened fork of TailRemote for Omarchy
-(Arch Linux + Hyprland): remote desktop over Tailscale with a device allow-list, Accept / Refuse on the PC, view-only
+TailscaleConnect (https://github.com/PIWI10/TailscaleConnect, AGPL-3.0) is a hardened fork of TailRemote for Linux
+(Omarchy first; also Linux Mint, GNOME, KDE): remote desktop over Tailscale with a device allow-list, Accept / Refuse on the PC, view-only
 devices and a glass bar widget. The viewer is any browser on a device of the same tailnet.
 
 ## Install (Omarchy)
@@ -13,6 +13,12 @@ devices and a glass bar widget. The viewer is any browser on a device of the sam
 4. Tell the user to turn on **HTTPS Certificates** in https://login.tailscale.com/admin/dns if `tailscale cert` fails.
 5. Add the viewing device to `~/.config/tailscaleconnect/garde.json` **only when the user names it**
    (`tailscale status` gives the names). Never add every device.
+
+## Install (Linux Mint 22, Ubuntu 24.04, Debian 13)
+
+`sudo apt install ./tailscaleconnect_<version>_amd64.deb` from the releases, then `sudo tailscale set --operator=$USER`. Start it
+from the menu or with `systemctl --user start tailscaleconnect`. Steps 4 and 5 above apply. On GNOME the first connection
+opens the desktop's sharing window: the user must turn on **Allow Remote Interaction** there, then **Share**.
 
 ## Use
 

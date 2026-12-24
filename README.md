@@ -61,7 +61,7 @@ In Tailscale mode, TailRemote asks for **no authentication at all**: any machine
 takes over the desktop. When every device sits on the same account (PC, phone, NAS, VPS), one compromised machine is
 enough to compromise the PC. TailscaleConnect closes that door, and puts the whole thing in the Omarchy bar.
 
-| | TailRemote 2.3 | TailscaleConnect |
+| | TailRemote 2.4 | TailscaleConnect |
 |---|---|---|
 | Who can connect | any device on the tailnet | **allow-list of devices**, checked with `tailscale whois` and **pinned to their stable ID** on first contact |
 | On every new connection | nothing | **Accept / Refuse prompt on the PC** (approval lasts 4 h by default) |
@@ -69,13 +69,14 @@ enough to compromise the PC. TailscaleConnect closes that door, and puts the who
 | During a session | nothing visible | **red window border**, notification on open and close, red bar pill |
 | Emergency stop | quit the app | **`tailscaleconnect couper`** or **Super+Ctrl+Alt+Esc**: everything closed, approvals revoked |
 | Audit trail | none | **journal** in `~/.local/state/tailscaleconnect/journal.jsonl` |
-| LAN mode (plain HTTP) | can be switched on from the panel | **refused** until `reseau_local` is set to `true` |
-| Calls to tailremote.com | update check + translations | **none** (translations served by the host, update check off) |
-| Phone keyboard | ignored by the Linux host (only special keys) | **typed live, letter by letter** (accents, €, emoji, autocorrect), with the PC's own layout; Ctrl+A stays Ctrl+A on AZERTY |
+| LAN mode (plain HTTP) | on by itself when Tailscale is missing, and announced on the network | **refused** until `reseau_local` is set to `true`, never announced |
+| Calls to tailremote.com | update check + translations; installs its own updates | **none** (translations served by the host, updates off: they would remove the guard) |
+| Phone keyboard | sent word by word | **typed live, letter by letter** (accents, €, emoji, autocorrect), with the PC's own layout; Ctrl+A stays Ctrl+A on AZERTY |
 | Phone screen during a session | goes to sleep | **stays on** (Screen Wake Lock) until the session ends |
 | Frame rate on a 300 Hz screen | up to ~82 fps sent for 60 requested | **paced on capture start** (58–62 fps measured) |
 | Start | service enabled at login | **on demand** by default; **Start at login** switch in the widget (off until you turn it on) |
 | Without Tailscale Inc. | needs `tailscale serve` and a `ts.net` certificate | also works with a self-hosted **[Headscale](docs/tailscaleconnect/HEADSCALE.md)** and your own certificate |
+| Desktops | Hyprland, sway, GNOME, KDE | the same, plus **Linux Mint and other X11 desktops** |
 | Capture on an NVIDIA card | through CPU memory | **stays on the card** (3–4 % of a core instead of 10–53 %) |
 | Sharing the link | `tailscale serve` URL in the native panel | **link + QR code in the bar widget**, `tailscaleconnect lien --qr` in a terminal |
 
@@ -96,7 +97,7 @@ here.**
 | **Remote unlock (Lock / UAC)** | Not on Linux; TailRemote's helper works on macOS (checked), not tried on Windows | **Yes** (native helper) | **Yes** | **Yes** | Limited | **Yes** |
 | **Agent-ready CLI + `SKILL.md`** | **Yes** (TailRemote's, plus `garde` / `accepter` / `refuser` / `couper` / `lien` / `appareils` / `regarder`) | **Yes** | No | No | No | No |
 | **Ad-hoc support for non-tech users** | No (the viewer must be on your tailnet and on the allow-list) | No (needs Tailscale or LAN/VPN) | **Yes** | **Yes** | Account | No (LAN / VPN) |
-| **Linux host** | **Yes** (Omarchy / Hyprland; sway checked) | **Yes** (Omarchy · Arch / Hyprland) | **Yes** | **Yes** | Client only | **Yes** |
+| **Linux host** | **Yes** (Omarchy, Linux Mint, GNOME, KDE, sway) | **Yes** (Omarchy · Arch / Hyprland) | **Yes** | **Yes** | Client only | **Yes** |
 | **HDR / 4:4:4 / Gamepad streaming** | No | No (4:2:0 SDR desktop focus) | No | No | **Yes** (4:4:4 paid) | **Yes** |
 
 Who may connect and what the PC shows during a session are compared with TailRemote in the table under [Why](#why).
@@ -168,7 +169,7 @@ On a phone or tablet, open the link once and use the browser's **Add to Home scr
 
 ## Install
 
-**From a release** (Arch x86_64 or aarch64, checked with `SHA256SUMS.txt`):
+**Omarchy / Arch, from a release** (x86_64 or aarch64, checked with `SHA256SUMS.txt`):
 
 ```bash
 sudo pacman -U tailscaleconnect-*-x86_64.pkg.tar.zst   # from https://github.com/PIWI10/TailscaleConnect/releases
@@ -176,7 +177,21 @@ tailscaleconnect-widget                                  # widget in the bar + c
 omarchy restart shell
 ```
 
-**From source** — requirements: Omarchy (Hyprland), `cmake`, `ninja`, `wayland-protocols`, PipeWire, Tailscale, `jq`.
+**Linux Mint 22, Ubuntu 24.04, Debian 13** (and later; amd64 or arm64). Install [Tailscale](https://tailscale.com/download/linux) first, then:
+
+```bash
+sudo apt install ./tailscaleconnect_*_amd64.deb          # from https://github.com/PIWI10/TailscaleConnect/releases
+sudo tailscale up && sudo tailscale set --operator=$USER   # lets your user publish the link without root
+```
+
+**TailscaleConnect** is then in the menu: a click turns the remote desktop on or off; a right click copies the link, closes
+every session, opens the list of allowed devices or turns on start at login. The first start writes that list,
+`~/.config/tailscaleconnect/garde.json`, with nobody in it: [add your phone](#settings-configtailscaleconnectgardejson).
+
+**GNOME and KDE** ask once more, with their own sharing window, the first time somebody connects. On GNOME, turn on **Allow
+Remote Interaction** before **Share**, otherwise the visitor can only watch. The desktop remembers the answer.
+
+**Omarchy, from source** — requirements: Omarchy (Hyprland), `cmake`, `ninja`, `wayland-protocols`, PipeWire, Tailscale, `jq`.
 
 ```bash
 git clone https://github.com/PIWI10/TailscaleConnect
@@ -264,6 +279,7 @@ changes can be merged every week with `scripts/tailscaleconnect-amont.sh` (merge
 | `web/tsconnect-clavier.js` | reads the touch keyboard: sends the difference at every change (Backspaces, then letters) instead of waiting for whole words |
 | `linux/src/host/tsconnect_saisie.c`, `linux/src/input/tsconnect_disposition.c` | types that text with the keys of the PC's own layout, like a physical keyboard |
 | `linux/src/host/tsconnect_texte*.c` | characters the layout does not have on one key (ê, œ, emoji…): a fresh Wayland virtual keyboard with its own XKB keymap each time |
+| `linux/src/x11/tsconnect_x11.c/.h` | X11 desktops (Linux Mint…): capture (XShm, XDamage), input (XTest), red frame around the screen |
 | `linux/src/host/tsconnect_bordure.c` | Hyprland border colour conversion (tested alone, hex only) |
 | `linux/src/host/tsconnect_regarder.c/.js` | `regarder` sub-command: opens the other PC's page in a separate Chromium window (driven through a pipe, no debugging port) with a script that blocks every input before the page loads |
 | `linux/src/host/tsconnect_appareils.c/.h` | `appareils` sub-command: online computers of the tailnet, TCP probe of port 7443 (never reaches the other guard) |
@@ -272,13 +288,13 @@ changes can be merged every week with `scripts/tailscaleconnect-amont.sh` (merge
 | `linux/src/host/tsconnect_lien.c/.h` | `lien` sub-command: connection link and QR matrix (TailRemote's MiniQr) for the widget and the terminal |
 | `web/tsconnect-eveil.js` | keeps the phone screen on during a session |
 | `omarchy/piwi.tailscaleconnect/` | the glass bar widget (Omarchy's Tailscale widget, MIT, plus `GlassPopup.qml` and friends) |
-| `linux/tests/tailscaleconnect/` | end-to-end guard bench (28 checks) and performance bench |
-| `linux/packaging/tailscaleconnect/installer.sh` | per-user install, service not enabled, widget swap |
+| `linux/tests/tailscaleconnect/` | end-to-end guard bench (28 checks), performance bench, Linux Mint / GNOME / KDE benches |
+| `linux/packaging/tailscaleconnect/` | per-user install on Omarchy (`installer.sh`), Arch package, `.deb` package and its menu entry |
 
 Hooks in TailRemote's code: `tr_host_http.c` (LAN mode refused up front, caller address from the HTTPS relay, guard before API routing),
 `tr_host_media.c` (view-only, text input), `tr_host.c` (guard start/stop, update check behind `verifier_maj`),
 `main.c` (sub-commands including `lien`, web folder next to the binary), `tr_capture_hypr.c` (frame pacing), `tr_capture_wayland.c` (buffers on the NVIDIA card), `tr_encoder_nvenc.c` (images from the card), `tr_encoder.c`
-(`TSCONNECT_ENCODEUR=nvenc|vaapi`), `tr_tailscale_proxy_peer.c` (test build only), `web/i18n.js`, `web/index.html`, `web/viewer.webmanifest` (app name),
+(`TSCONNECT_ENCODEUR=nvenc|vaapi`), `tr_portal_session.c` and `tr_portal_eis.c` (GNOME / KDE typing through libei), `tr_input_wayland.c`, `tr_clipboard_wayland.c` and `tr_capture_displays.c` (X11), `tr_tailscale_proxy_peer.c` (test build only), `web/i18n.js`, `web/index.html`, `web/viewer.webmanifest` (app name),
 `linux/CMakeLists.txt`.
 
 What TailRemote already checked is kept: Tailscale Funnel requests refused, relay accepted only when owned by root
@@ -287,7 +303,7 @@ addresses.
 
 ## Under the hood
 
-What happens when a device opens the link (the guard runs on the Linux host only):
+What happens when a device opens the link (Linux host shown; the Windows and macOS hosts call the same guard):
 
 ```mermaid
 flowchart LR
@@ -381,12 +397,14 @@ this fork**. Details, method and raw data:
 
 ```bash
 cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build linux/build
-ctest --test-dir linux/build                     # 25 tests (17 from TailRemote + shared guard + border + text + layout + link + devices + watch + HTTPS relay)
+ctest --test-dir linux/build                     # 26 tests (TailRemote's + shared guard + border + text + layout + link + devices + watch + HTTPS relay)
 node --test tests/*.test.mjs                     # viewer page, touch keyboard included
 linux/tests/tailscaleconnect/banc_garde.sh       # 28 checks of the guard, no browser, nothing on screen
 linux/tests/tailscaleconnect/compare_encodeurs.sh nvenc 15   # performance bench
 linux/tests/tailscaleconnect/verifier_image.sh   # is the received image really the screen? (compared in memory)
 linux/tests/tailscaleconnect/headscale/banc_headscale.sh   # 22 checks on a throwaway Headscale tailnet (Docker; 20 without GPU=)
+linux/tests/tailscaleconnect/mint/banc_mint.sh   # Linux Mint 22 with its Cinnamon desktop, in a container with no network (Docker)
+linux/tests/tailscaleconnect/wayland/banc_wayland.sh gnome   # same for GNOME, or kde (Docker)
 ```
 
 Also checked for real: a session from an Android phone over the actual tailnet (approval from the notification,
@@ -397,9 +415,14 @@ fcitx5: foot, kitty (X11), Zen (Firefox), Chromium on Wayland and X11.
 
 ## Known limits
 
-TailscaleConnect runs on Omarchy (Hyprland) and on other wlroots compositors such as sway (checked under headless sway:
-display list, 30 fps stream, keyboard text, the 28-check guard bench). Outside Hyprland there is no red window border
-(notifications only) and no virtual displays. GNOME and KDE are planned in [`ROADMAP.md`](ROADMAP.md).
+| Desktop | What was checked |
+|---|---|
+| **Omarchy** (Hyprland) | everything, every day, on a real PC |
+| **Linux Mint 22** (Cinnamon, X11) | in a container: picture, mouse, AZERTY keys, phone keyboard with emoji, clipboard both ways, view-only, red frame, Accept from the notification, `.deb` install. Not on a real PC yet: sound, several screens, hardware encoding |
+| **GNOME 51, KDE Plasma 6.8** (Wayland) | in a container: picture, mouse, keys, phone keyboard with emoji, clipboard, view-only. No red frame: the desktop shows its own sharing indicator. Not on a real PC yet |
+| **sway** | headless: display list, 30 fps stream, keyboard text, the 28-check guard bench. No red border (notifications only) |
+
+Xfce and MATE use the same X11 code and were not tried. Older GNOME and KDE versions (Ubuntu 24.04, Debian 13) were not tried either.
 
 **Windows and macOS hosts exist with the same guard.** The macOS host has been checked on a real Mac, the Windows host in
 a Windows 11 virtual machine. Both are unsigned and published as CI artifacts, not as releases. Read
