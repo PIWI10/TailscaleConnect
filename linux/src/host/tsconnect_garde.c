@@ -32,6 +32,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <termios.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -303,23 +304,40 @@ static void fermer_notification(const char *numero) {
     (void)tr_proc_spawn_detached(argv, NULL);
 }
 
+static bool ouvrir_terminal(int *maitre, int *esclave) {
+    char nom[64];
+    *maitre = posix_openpt(O_RDWR | O_NOCTTY | O_CLOEXEC);
+    if (*maitre < 0) return false;
+    *esclave = grantpt(*maitre) == 0 && unlockpt(*maitre) == 0 && ptsname_r(*maitre, nom, sizeof(nom)) == 0
+        ? open(nom, O_RDWR | O_NOCTTY | O_CLOEXEC) : -1;
+    struct termios t;
+    if (*esclave >= 0 && tcgetattr(*esclave, &t) == 0) {
+        cfmakeraw(&t);      /* pas de \r ajouté */
+        if (tcsetattr(*esclave, TCSANOW, &t) == 0) return true;
+    }
+    if (*esclave >= 0) close(*esclave);
+    close(*maitre);
+    return false;
+}
+
 /* Lance la notification et attend un choix. Répondu ailleurs (widget, commande) ou demande dépassée : elle se ferme.
  * `choix` reçoit l'action cliquée, vide sinon. Faux si la notification n'a pas pu s'afficher. */
 static bool demander_par_notification(const demande_t *d, const char *const *argv, char *choix, size_t cap) {
     choix[0] = '\0';
-    int tube[2];
-    if (pipe2(tube, O_CLOEXEC) != 0) return false;
+    /* Pseudo-terminal plutôt que tube : sinon la version de notify-send d'Ubuntu et de Mint garde le numéro pour la fin. */
+    int maitre = -1, esclave = -1;
+    if (!ouvrir_terminal(&maitre, &esclave)) return false;
     posix_spawn_file_actions_t actions;
     posix_spawn_file_actions_init(&actions);
-    posix_spawn_file_actions_adddup2(&actions, tube[1], STDOUT_FILENO);
+    posix_spawn_file_actions_adddup2(&actions, esclave, STDOUT_FILENO);
     posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, "/dev/null", O_WRONLY, 0);
     posix_spawn_file_actions_addclosefrom_np(&actions, 3);      /* ni nos ports ni nos sessions */
     pid_t pid = -1;
     int rc = posix_spawnp(&pid, argv[0], &actions, NULL, (char *const *)(uintptr_t)argv, environ);
     posix_spawn_file_actions_destroy(&actions);
-    close(tube[1]);
+    close(esclave);
     if (rc != 0) {
-        close(tube[0]);
+        close(maitre);
         return false;
     }
     /* notify-send écrit d'abord le numéro de la notification (-p), puis l'action choisie. */
@@ -328,11 +346,11 @@ static bool demander_par_notification(const demande_t *d, const char *const *arg
     bool fermee = false;
     int tours_apres = 0;
     for (;;) {
-        struct pollfd p = { .fd = tube[0], .events = POLLIN };
+        struct pollfd p = { .fd = maitre, .events = POLLIN };
         int r = poll(&p, 1, 200);
         if (r > 0) {
-            ssize_t lu = read(tube[0], sortie + n, sizeof(sortie) - 1 - n);
-            if (lu <= 0) break;
+            ssize_t lu = read(maitre, sortie + n, sizeof(sortie) - 1 - n);
+            if (lu <= 0) break;      /* EIO : le programme est parti */
             n += (size_t)lu;
             if (n == sizeof(sortie) - 1) break;
         }
@@ -351,7 +369,7 @@ static bool demander_par_notification(const demande_t *d, const char *const *arg
             break;
         }
     }
-    close(tube[0]);
+    close(maitre);
     int etat = 0;
     while (waitpid(pid, &etat, 0) < 0 && errno == EINTR) { }
     sortie[n] = '\0';
