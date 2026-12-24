@@ -3,10 +3,12 @@ Type=Application
 Name=TailscaleConnect
 Comment=Remote desktop over Tailscale, with your say-so
 Comment[fr]=Bureau à distance par Tailscale, avec ton accord
-Exec=/usr/share/tailscaleconnect/menu.sh basculer
+Exec=tailscaleconnect-appli
 Icon=tailscaleconnect
 Categories=Network;RemoteAccess;
-Actions=lien;couper;reglages;demarrage;
+Keywords=remote;desktop;qr;bureau;distance;
+StartupWMClass=tailscaleconnect
+Actions=lien;couper;
 
 [Desktop Action lien]
 Name=Copy the link
@@ -17,13 +19,3 @@ Exec=/usr/share/tailscaleconnect/menu.sh lien
 Name=Close every session
 Name[fr]=Tout couper
 Exec=/usr/share/tailscaleconnect/menu.sh couper
-
-[Desktop Action reglages]
-Name=Allowed devices
-Name[fr]=Appareils autorisés
-Exec=/usr/share/tailscaleconnect/menu.sh reglages
-
-[Desktop Action demarrage]
-Name=Start at login (on / off)
-Name[fr]=Lancer au démarrage (oui / non)
-Exec=/usr/share/tailscaleconnect/menu.sh demarrage

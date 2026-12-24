@@ -149,6 +149,9 @@ tailscaleconnect accepter my-phone --duree 15           # accept the pending req
 tailscaleconnect historique
 ```
 
+On desktops other than Omarchy, [a small window](#install) does the same. The Windows and macOS hosts have their own panel, with the
+link and its QR code.
+
 ### Share the link
 
 <p><img src="docs/tailscaleconnect/widget-partage.png" width="320" alt="The popup with the connection link and its QR code (demo data)"></p>
@@ -204,10 +207,14 @@ sudo apt install ./tailscaleconnect_*_amd64.deb          # from https://github.c
 sudo tailscale up && sudo tailscale set --operator=$USER   # lets your user publish the link without root
 ```
 
-**TailscaleConnect** is then in the menu: a click turns the remote desktop on or off; a right click copies the link, closes
-every session, opens the list of allowed devices or turns on start at login. The first start writes that list,
-`~/.config/tailscaleconnect/garde.json`, with nobody in it. Add your phone: `tailscaleconnect liste` shows its name, then
-`tailscaleconnect autoriser my-phone`.
+Open **TailscaleConnect** from the menu: turn the remote desktop on, allow your phone under **Appareils**, and scan the QR code.
+Nobody is allowed until you do.
+
+<p><img src="docs/tailscaleconnect/appli.png" width="100%" alt="The small window: an access request with the link and its QR code, the devices, a session in progress with the history (demo data)"></p>
+
+The window has the link and its QR code, access requests with their durations, devices, history and **Tout couper**. On Linux Mint
+it leaves an icon near the clock, amber when somebody asks to connect and red during a session (KDE should show it too, not tried
+yet). GNOME has no such icons: open the window from the menu.
 
 **GNOME and KDE** ask once more, with their own sharing window, the first time somebody connects. On GNOME, turn on **Allow
 Remote Interaction** before **Share**, otherwise the visitor can only watch. The desktop remembers the answer.
@@ -315,7 +322,7 @@ changes can be merged every week with `scripts/tailscaleconnect-amont.sh` (merge
 | `web/tsconnect-eveil.js` | keeps the phone screen on during a session |
 | `omarchy/piwi.tailscaleconnect/` | the glass bar widget (Omarchy's Tailscale widget, MIT, plus `GlassPopup.qml` and friends) |
 | `linux/tests/tailscaleconnect/` | end-to-end guard bench (28 checks), performance bench, Linux Mint / GNOME / KDE benches |
-| `linux/packaging/tailscaleconnect/` | per-user install on Omarchy (`installer.sh`), Arch package, `.deb` package and its menu entry |
+| `linux/packaging/tailscaleconnect/` | per-user install on Omarchy (`installer.sh`), Arch and `.deb` packages, and the small GTK window for other desktops (`appli.py`), which only runs the commands below |
 
 Hooks in TailRemote's code: `tr_host_http.c` (LAN mode refused up front, caller address from the HTTPS relay, guard before API routing),
 `tr_host_media.c` (view-only, text input), `tr_host.c` (guard start/stop, update check behind `verifier_maj`),

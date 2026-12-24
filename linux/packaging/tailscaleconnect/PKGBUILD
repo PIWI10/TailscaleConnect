@@ -13,6 +13,9 @@ optdepends=(
     'hyprland: capture, input and the red session border'
     'xdg-desktop-portal: capture and input on GNOME and KDE'
     'xclip: clipboard on X11 desktops'
+    'python-gobject: the small window (link, QR code, devices) on desktops other than Omarchy'
+    'gtk3: the small window'
+    'libayatana-appindicator: its icon near the clock'
     'x264: software encoding when the GPU has none'
     'jq: tailscaleconnect-widget swaps the Omarchy bar widget'
 )
@@ -42,6 +45,9 @@ package() {
     install -Dm755 "${root}/linux/packaging/tailscaleconnect/widget-install.sh" "${pkgdir}/usr/bin/tailscaleconnect-widget"
     install -dm755 "${pkgdir}/usr/share/tailscaleconnect/omarchy"
     cp -a "${root}/web" "${pkgdir}/usr/share/tailscaleconnect/web"
+    "${root}/linux/packaging/tailscaleconnect/installer-appli.sh" "${pkgdir}"
+    # Sous Omarchy, le widget de la barre fait déjà tout ça : pas de doublon dans le menu.
+    echo "NotShowIn=Hyprland;" | sed -i "/^Categories=/r /dev/stdin" "${pkgdir}/usr/share/applications/tailscaleconnect.desktop"
     cp -a "${root}/omarchy/piwi.tailscaleconnect" "${pkgdir}/usr/share/tailscaleconnect/omarchy/piwi.tailscaleconnect"
     install -Dm644 /dev/stdin "${pkgdir}/usr/lib/systemd/user/tailscaleconnect.service" <<'EOF'
 [Unit]

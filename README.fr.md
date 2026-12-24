@@ -115,6 +115,9 @@ tailscaleconnect accepter mon-telephone --duree 15      # accepter la demande en
 tailscaleconnect historique
 ```
 
+Sur les bureaux autres qu'Omarchy, [une petite fenêtre](#installation) fait la même chose. Les hôtes Windows et macOS ont leur propre
+panneau, avec le lien et son QR code.
+
 ### Partager le lien
 
 Le lien est le même pour tous les appareils : **tout appareil de ton tailnet inscrit sur la liste** peut l'ouvrir dans
@@ -171,9 +174,14 @@ sudo apt install ./tailscaleconnect_*_amd64.deb          # depuis https://github
 sudo tailscale up && sudo tailscale set --operator=$USER   # ton utilisateur peut publier le lien sans root
 ```
 
-**TailscaleConnect** est alors dans le menu : un clic allume ou éteint le bureau à distance ; un clic droit copie le lien, coupe
-toutes les sessions, ouvre la liste des appareils autorisés ou active le lancement au démarrage. Le premier lancement crée
-cette liste, `~/.config/tailscaleconnect/garde.json`, vide. Pour y ajouter ton téléphone : `tailscaleconnect liste` donne son nom, puis `tailscaleconnect autoriser mon-telephone`.
+Ouvre **TailscaleConnect** depuis le menu : allume le bureau à distance, autorise ton téléphone dans **Appareils**, et scanne le QR
+code. Personne n'est autorisé tant que tu ne l'as pas fait.
+
+<p><img src="docs/tailscaleconnect/appli.png" width="100%" alt="La petite fenêtre : une demande d'accès avec le lien et son QR code, les appareils, une session en cours avec l'historique (données de démo)"></p>
+
+La fenêtre montre le lien et son QR code, les demandes d'accès et leurs durées, les appareils, l'historique et **Tout couper**. Sur
+Linux Mint, elle laisse une icône près de l'horloge, ambre quand quelqu'un demande l'accès, rouge pendant une session (KDE devrait
+la montrer aussi, pas encore essayé). GNOME n'a pas ces icônes : on ouvre la fenêtre depuis le menu.
 
 **GNOME et KDE** redemandent, avec leur propre fenêtre de partage, à la toute première connexion. Sous GNOME, activer
 **Autoriser l'interaction à distance** avant **Partager**, sinon le visiteur ne peut que regarder. Le bureau retient la réponse.

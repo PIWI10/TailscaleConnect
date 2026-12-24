@@ -301,7 +301,74 @@ async def accord(nav):
     await ctx.close()
 
 
-async def principal(etapes=(sur_pc, sur_telephone, regarder_seulement, regarder, accord)):
+def boutons_blancs(im):
+    """Les rectangles des boutons pleins (blancs) : le lecteur de texte les saute quand ils sont entourés de noir."""
+    m = np.asarray(im.convert("L"))[::4, ::4] > 215; vu = np.zeros_like(m); out = []
+    for y, x in zip(*np.nonzero(m)):
+        if vu[y, x]: continue
+        pile, xs, ys = [(y, x)], [], []; vu[y, x] = True
+        while pile:
+            j, i = pile.pop(); xs.append(i); ys.append(j)
+            for b, a in ((j + 1, i), (j - 1, i), (j, i + 1), (j, i - 1)):
+                if 0 <= b < m.shape[0] and 0 <= a < m.shape[1] and m[b, a] and not vu[b, a]: vu[b, a] = True; pile.append((b, a))
+        l, h = (max(xs) - min(xs) + 1) * 4, (max(ys) - min(ys) + 1) * 4
+        if l > 60 and 20 <= h <= 44: out.append((min(xs) * 4, min(ys) * 4, min(xs) * 4 + l, min(ys) * 4 + h))
+    return out
+
+
+def chercher_texte(im, mot):
+    """Position d'un mot dans l'image, ou None."""
+    for x0, y0, x1, y1 in boutons_blancs(im):
+        im.crop((x0 + 10, y0 + 2, x1 - 10, y1 - 2)).convert("L").resize(((x1 - x0 - 20) * 4, (y1 - y0 - 4) * 4)).save("/tmp/ocr.png")
+        if mot.lower() in dans("tesseract /tmp/ocr.png - --psm 7 2>/dev/null").lower(): return (x0 + x1) // 2, (y0 + y1) // 2
+    im.convert("L").resize((im.size[0] * 3, im.size[1] * 3)).save("/tmp/ocr.png")
+    for mode in (11, 12, 6):
+        for l in dans(f"tesseract /tmp/ocr.png - --psm {mode} -c tessedit_create_tsv=1 2>/dev/null").splitlines()[1:]:
+            c = l.split("\t")
+            if len(c) > 11 and c[11].strip(" \"'").lower() == mot.lower(): return (int(c[6]) + int(c[8]) // 2) // 3, (int(c[7]) + int(c[9]) // 2) // 3
+    return None
+
+
+def cliquer_dans(fenetre, mot, decalage=0):
+    """Clique sur un bouton de cette fenêtre, trouvé par son texte, comme une personne."""
+    dans(f"xdotool windowactivate --sync {fenetre}; sleep 0.4")
+    g = dict(re.findall(r"(X|Y|WIDTH|HEIGHT)=(\d+)", dans(f"xdotool getwindowgeometry --shell {fenetre}"))); x, y, l, h = (int(g[k]) for k in ("X", "Y", "WIDTH", "HEIGHT"))
+    p = chercher_texte(ecran().crop((x, y, x + l, min(H, y + h))), mot)
+    if p: dans(f"xdotool mousemove {x + p[0] + decalage} {y + p[1]} sleep 0.2 click 1 sleep 0.5 mousemove 1270 700")
+    return p is not None
+
+
+async def appli(nav):
+    print("La petite appli : fenêtre, QR code, icône", flush=True)
+    dans('''mkdir -p /tmp/appli && bash /src/linux/packaging/tailscaleconnect/installer-appli.sh /tmp/appli && mkdir -p $HOME/.local/share && cp -r /tmp/appli/usr/share/icons $HOME/.local/share/
+      printf '#!/bin/sh\ncase "$1" in garde|accepter|refuser|couper) exec /out/tailscaleconnect-banc "$@" --port 17472 ;; *) exec /out/tailscaleconnect-banc "$@" ;; esac\n' > /tmp/tsc; chmod +x /tmp/tsc''')
+    hote(True, True); await pret(); await asyncio.sleep(1)
+    a = subprocess.Popen(["env", "TAILSCALECONNECT=/tmp/tsc", "/tmp/appli/usr/bin/tailscaleconnect-appli"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    for _ in range(40):
+        await asyncio.sleep(0.5); f = dans("xdotool search --onlyvisible --class tailscaleconnect | tail -1").strip()
+        if f: break
+    await asyncio.sleep(3); im = ecran(); im.save(f"{SORTIE}/appli.png")
+    dit("la fenêtre s'ouvre", bool(f))
+    im.save("/tmp/qr.png"); q = dans("zbarimg -q --raw /tmp/qr.png").strip(); dit("un lecteur de QR code y lit le lien", q == "https://atelier.exemple.ts.net:7443", q)
+    ok = cliquer_dans(f, "Copier"); await asyncio.sleep(0.6)
+    t = dans("timeout 3 xclip -selection clipboard -o"); dit("« Copier le lien » le met dans le presse-papiers", ok and t == "https://atelier.exemple.ts.net:7443", (ok, t))
+    ctx, pg = await ouvrir(nav, attendre=False); await asyncio.sleep(7)
+    ecran().save(f"{SORTIE}/appli-demande.png")
+    ok = cliquer_dans(f, "Sans", -115);      # « 1 h » est juste à gauche de « Sans limite »
+    await asyncio.sleep(0.6); ok = cliquer_dans(f, "Accepter") and ok
+    dit("« 1 h » puis « Accepter » ouvrent la session", await video(pg, 60) is not None and ok, ok)
+    e = json.loads(dans("/tmp/tsc garde --json")); v = next((v for v in e["etat"]["vus"] if v["etat"] == "accorde"), {}); dit("pour la durée choisie", v.get("limite") is True and 3400 < v.get("reste_s", 0) <= 3600, v)
+    await asyncio.sleep(3); ecran().save(f"{SORTIE}/appli-session.png")
+    ok = cliquer_dans(f, "couper"); await asyncio.sleep(3)
+    dit("« Tout couper » ferme la session", ok and json.loads(dans("/tmp/tsc garde --json"))["etat"]["sessions"] == 0)
+    dans(f"xdotool windowactivate --sync {f} key --clearmodifiers alt+F4"); await asyncio.sleep(1.5)
+    dit("fermer la fenêtre garde l'icône", a.poll() is None and not dans("xdotool search --onlyvisible --class tailscaleconnect").strip()); ecran().save(f"{SORTIE}/appli-icone.png")
+    a.terminate(); s = a.communicate(timeout=10)[0].decode()
+    if "Traceback" in s: dit("sans erreur", False, s[-900:])
+    await ctx.close()
+
+
+async def principal(etapes=(sur_pc, sur_telephone, regarder_seulement, regarder, appli, accord)):
     async with async_playwright() as p:
         nav = await p.chromium.launch(executable_path="/usr/bin/chromium", headless=True, args=["--no-sandbox", "--disable-features=WebRtcHideLocalIpsWithMdns"])
         for etape in etapes:
