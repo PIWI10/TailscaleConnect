@@ -57,6 +57,11 @@ fi
 accroche() {  # fichier, nombre minimal, motif
     [ "$(grep -cE "$3" "$1")" -ge "$2" ] || { echo "Point d'accroche perdu : $1 ($3)" >&2; exit 3; }
 }
+accroche linux/src/capture/tr_portal_session.c 2 'renoncements\) != depart'
+accroche linux/src/capture/tr_portal_session.c 1 'tr_portal_eis_open\(ps\)'
+accroche linux/src/capture/tr_portal_eis.c 1 'caractere_absent\(ps, device, cp\)'
+accroche linux/src/capture/tr_capture_hypr.c 1 'tsconnect_x11_session\(\)'
+accroche linux/src/tr_input_wayland.c 1 'tsconnect_x11_ops'
 accroche windows/host/HostAuth.cpp 4 'gardeRefuse\('
 accroche windows/host/HostAuth.cpp 1 'garde\.reseauLocal\(\)'
 accroche windows/host/Host.cpp 2 'garde\.demarrer\('

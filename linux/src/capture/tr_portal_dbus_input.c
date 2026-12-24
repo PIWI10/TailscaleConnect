@@ -90,6 +90,12 @@ static int ops_keyboard_keysym(void *ctx, int32_t keysym, uint32_t state) {
     return portal_input_call(ctx, TR_PORTAL_KEYSYM, 0, 0, keysym, state);
 }
 
+static int ops_raccourci(void *ctx, int32_t keysym) {
+    if (((tr_portal_session_t *)ctx)->eis) return portal_input_call(ctx, TR_PORTAL_KEYSYM, 0, 0, keysym, 2);
+    (void)portal_input_call(ctx, TR_PORTAL_KEYSYM, 0, 0, keysym, 1);
+    return portal_input_call(ctx, TR_PORTAL_KEYSYM, 0, 0, keysym, 0);
+}
+
 const tr_portal_input_ops_t tr_portal_sdbus_input_ops = {
     .ref                   = ops_ref,
     .unref                 = ops_unref,
@@ -101,6 +107,7 @@ const tr_portal_input_ops_t tr_portal_sdbus_input_ops = {
     .pointer_axis_discrete = ops_pointer_axis_discrete,
     .keyboard_keycode      = ops_keyboard_keycode,
     .keyboard_keysym       = ops_keyboard_keysym,
+    .raccourci             = ops_raccourci,
 };
 
 #endif /* TAILREMOTE_HAS_SDBUS */

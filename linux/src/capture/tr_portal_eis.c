@@ -2,8 +2,10 @@
 
 #include <fcntl.h>
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <time.h>
 #include <unistd.h>
 
 #ifdef TAILREMOTE_HAS_LIBEI
@@ -12,6 +14,9 @@
 static const enum ei_device_capability capabilities[TR_EIS_DEVICE_COUNT] = {
     EI_DEVICE_CAP_POINTER_ABSOLUTE, EI_DEVICE_CAP_POINTER, EI_DEVICE_CAP_BUTTON,
     EI_DEVICE_CAP_SCROLL, EI_DEVICE_CAP_KEYBOARD,
+#ifdef TSCONNECT_EI_TEXTE
+    EI_DEVICE_CAP_TEXT,
+#endif
 };
 static const uint32_t modifier_keys[] = {42, 54, 29, 97, 56, 100, 125, 126};
 
@@ -34,6 +39,15 @@ bool tr_portal_eis_open(tr_portal_session_t *ps) {
 }
 
 static struct ei_region *mapped_region(tr_portal_session_t *ps, struct ei_device *device) {
+    if (!ps->mapping_id[0]) {      /* portail sans identifiant : la zone à la même place, sinon la seule */
+        struct ei_region *r, *seule = NULL;
+        size_t n = 0;
+        for (; (r = ei_device_get_region(device, n)); ++n) {
+            if (ps->has_stream_pos && ei_region_get_x(r) == (uint32_t)ps->stream_x && ei_region_get_y(r) == (uint32_t)ps->stream_y) return r;
+            seule = r;
+        }
+        return n == 1 ? seule : NULL;
+    }
     for (size_t i = 0;; ++i) {
         struct ei_region *region = ei_device_get_region(device, i);
         if (!region) return NULL;
@@ -81,15 +95,19 @@ void tr_portal_eis_dispatch(tr_portal_session_t *ps) {
         case EI_EVENT_SEAT_ADDED:
             ei_seat_bind_capabilities(ei_event_get_seat(event), EI_DEVICE_CAP_POINTER,
                                       EI_DEVICE_CAP_POINTER_ABSOLUTE, EI_DEVICE_CAP_BUTTON,
-                                      EI_DEVICE_CAP_SCROLL, EI_DEVICE_CAP_KEYBOARD, NULL);
+                                      EI_DEVICE_CAP_SCROLL, EI_DEVICE_CAP_KEYBOARD,
+#ifdef TSCONNECT_EI_TEXTE
+                                      EI_DEVICE_CAP_TEXT,
+#endif
+                                      NULL);
             break;
         case EI_EVENT_DEVICE_RESUMED: {
             bool absolute = ei_device_has_capability(device, EI_DEVICE_CAP_POINTER_ABSOLUTE);
             bool matches = absolute && mapped_region(ps, device);
             bool retained = false;
             for (size_t i = 0; i < TR_EIS_DEVICE_COUNT; ++i) {
-                if (!ei_device_has_capability(device, capabilities[i])) continue;
-                if (i != TR_EIS_KEYBOARD && absolute && !matches) continue;
+                if (!capabilities[i] || !ei_device_has_capability(device, capabilities[i])) continue;
+                if (i < TR_EIS_KEYBOARD && absolute && !matches) continue;
                 if (ps->eis_devices[i] && !matches) continue;
                 if (ps->eis_devices[i]) ei_device_unref(ps->eis_devices[i]);
                 ps->eis_devices[i] = ei_device_ref(device);
@@ -128,8 +146,17 @@ int tr_portal_eis_fd(tr_portal_session_t *ps) {
     return ps->eis ? ei_get_fd(ps->eis) : -1;
 }
 
+/* TailscaleConnect : une appli lit les touches et le texte par deux chemins. Au changement, laisser l'autre se vider. */
+static void changer_de_chemin(tr_portal_session_t *ps, bool texte) {
+    if (ps->eis_texte_avant == texte) return;
+    ps->eis_texte_avant = texte;
+    ei_dispatch(ps->eis);
+    nanosleep(&(struct timespec){ .tv_nsec = 60000000 }, NULL);
+}
+
 static void send_key(tr_portal_session_t *ps, struct ei_device *device,
                      uint32_t key, bool down) {
+    changer_de_chemin(ps, false);
     ei_device_keyboard_key(device, key, down);
     ei_device_frame(device, ei_now(ps->eis));
 }
@@ -154,7 +181,43 @@ static bool resolve_caps_mods(const tr_xkb_t *xkb, uint32_t evdev, uint32_t cp,
     return ok;
 }
 
-static int send_keysym(tr_portal_session_t *ps, struct ei_device *device, uint32_t sym) {
+static int send_keysym(tr_portal_session_t *ps, struct ei_device *device, uint32_t sym, bool garder);
+
+/* TailscaleConnect : caractère absent du clavier (emoji, « œ » en QWERTY…). KDE prend le texte tel quel ; GNOME a la saisie
+ * Unicode d'IBus : Ctrl+Maj+U, le numéro du caractère, Espace. */
+static int caractere_absent(tr_portal_session_t *ps, struct ei_device *device, uint32_t cp) {
+#ifdef TSCONNECT_EI_TEXTE
+    struct ei_device *texte = ps->eis_devices[TR_EIS_TEXTE];
+    if (texte) {
+        char u[5] = { 0 };
+        if (cp < 0x80) u[0] = (char)cp;
+        else if (cp < 0x800) { u[0] = (char)(0xC0 | cp >> 6); u[1] = (char)(0x80 | (cp & 63)); }
+        else if (cp < 0x10000) { u[0] = (char)(0xE0 | cp >> 12); u[1] = (char)(0x80 | (cp >> 6 & 63)); u[2] = (char)(0x80 | (cp & 63)); }
+        else { u[0] = (char)(0xF0 | cp >> 18); u[1] = (char)(0x80 | (cp >> 12 & 63)); u[2] = (char)(0x80 | (cp >> 6 & 63)); u[3] = (char)(0x80 | (cp & 63)); }
+        changer_de_chemin(ps, true);
+        ei_device_text_utf8(texte, u);
+        ei_device_frame(texte, ei_now(ps->eis));
+        return 0;
+    }
+#endif
+    tr_xkb_char_key_t u;
+    if (!ps->gnome || cp < 0xa0 || !tr_xkb_lookup_char(&ps->eis_xkb, 'u', &u) || u.group != ps->eis_xkb.active_group) return -1;
+    char hex[12];
+    snprintf(hex, sizeof(hex), "%x ", cp);
+    send_key(ps, device, 29, true);
+    send_key(ps, device, 42, true);
+    send_key(ps, device, u.evdev_keycode, true);
+    send_key(ps, device, u.evdev_keycode, false);
+    send_key(ps, device, 42, false);
+    send_key(ps, device, 29, false);
+    for (const char *h = hex; *h; ++h) (void)send_keysym(ps, device, (uint32_t)*h, false);
+    /* IBus répond hors du fil des touches : la suivante, trop tôt, se mélangerait au caractère. */
+    ei_dispatch(ps->eis);
+    nanosleep(&(struct timespec){ .tv_nsec = 60000000 }, NULL);
+    return 0;
+}
+
+static int send_keysym(tr_portal_session_t *ps, struct ei_device *device, uint32_t sym, bool garder) {
     tr_xkb_t *xkb = &ps->eis_xkb;
     tr_xkb_char_key_t mapped = {0};
     bool is_control = (sym == 0xff08u || sym == 0xff1bu);
@@ -167,7 +230,7 @@ static int send_keysym(tr_portal_session_t *ps, struct ei_device *device, uint32
         if (!xkb->keymap || !xkb->api.has_reverse_lookup) return -1;
         cp = xkb->api.keysym_to_utf32(sym);
         if (!cp || !tr_xkb_lookup_char(xkb, cp, &mapped) || mapped.group != xkb->active_group)
-            return -1;
+            return cp && !garder ? caractere_absent(ps, device, cp) : -1;
     }
     uint32_t mods = mapped.mods_mask;
     if (!is_control && cp != '\n' && cp != '\r' && cp != '\t' && xkb->state) {
@@ -183,6 +246,7 @@ static int send_keysym(tr_portal_session_t *ps, struct ei_device *device, uint32
         held[i] = (ps->eis_keys[key / 64] & (1ULL << (key % 64))) != 0;
         wanted[i] = mask && (mods & mask) == mask;
         if (wanted[i]) mods &= ~mask;
+        if (garder && held[i]) wanted[i] = true;
     }
     if (mods) return -1;
     bool key_held = mapped.evdev_keycode < 256 &&
@@ -227,6 +291,7 @@ int tr_portal_eis_input(tr_portal_session_t *ps, enum tr_portal_input op,
         break;
     case TR_PORTAL_KEYCODE:
         if (code < 0 || code >= 256) return -1;
+        changer_de_chemin(ps, false);
         ei_device_keyboard_key(device, (uint32_t)code, state != 0);
         uint64_t bit = 1ULL << (code % 64);
         bool held = (ps->eis_keys[code / 64] & bit) != 0;
@@ -235,7 +300,7 @@ int tr_portal_eis_input(tr_portal_session_t *ps, enum tr_portal_input op,
         else ps->eis_keys[code / 64] &= ~bit;
         break;
     case TR_PORTAL_KEYSYM:
-        return state ? send_keysym(ps, device, (uint32_t)code) : 0;
+        return state ? send_keysym(ps, device, (uint32_t)code, state == 2) : 0;
     }
     ei_device_frame(device, ei_now(ps->eis));
     return 0;

@@ -33,7 +33,7 @@ enum tr_portal_input {
 };
 
 enum tr_eis_device {
-    TR_EIS_ABSOLUTE, TR_EIS_RELATIVE, TR_EIS_BUTTON, TR_EIS_SCROLL, TR_EIS_KEYBOARD,
+    TR_EIS_ABSOLUTE, TR_EIS_RELATIVE, TR_EIS_BUTTON, TR_EIS_SCROLL, TR_EIS_KEYBOARD, TR_EIS_TEXTE,
     TR_EIS_DEVICE_COUNT,
 };
 
@@ -52,12 +52,14 @@ struct tr_portal_session {
     bool has_stream_pos;
     int32_t stream_x;
     int32_t stream_y;
+    bool gnome;
     struct ei *eis;
     struct ei_device *eis_devices[TR_EIS_DEVICE_COUNT];
     tr_xkb_t eis_xkb;
     uint64_t eis_keys[4];
     uint32_t eis_mod_masks[8];
     uint32_t eis_sequence;
+    bool eis_texte_avant;      /* le dernier envoi était du texte, pas une touche */
     int pw_fd;
     uint32_t stream_node_id;
     atomic_uint_fast64_t stream_size_packed;

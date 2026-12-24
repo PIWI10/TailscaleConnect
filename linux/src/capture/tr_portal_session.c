@@ -241,9 +241,15 @@ static int on_portal_response(sd_bus_message *m, void *userdata, sd_bus_error *r
     return 0;
 }
 
+static atomic_uint renoncements;
+
+void tsconnect_portail_renoncer(void) { atomic_fetch_add(&renoncements, 1); }
+
 static bool wait_for_portal_response(sd_bus *bus, portal_resp_t *resp, int timeout_ms) {
     int64_t deadline = mono_ms() + timeout_ms;
+    unsigned depart = atomic_load(&renoncements);
     while (!resp->done) {
+        if (atomic_load(&renoncements) != depart) return false;
         int r = sd_bus_process(bus, NULL);
         if (r < 0) {
             return false;
@@ -255,7 +261,7 @@ static bool wait_for_portal_response(sd_bus *bus, portal_resp_t *resp, int timeo
         if (rem <= 0) {
             return false;
         }
-        r = sd_bus_wait(bus, (uint64_t)rem * 1000ULL);
+        r = sd_bus_wait(bus, (uint64_t)(rem < 200 ? rem : 200) * 1000ULL);
         if (r < 0 && r != -EINTR) {
             return false;
         }
@@ -497,6 +503,7 @@ static tr_portal_session_t *portal_session_open_impl(bool show_cursor, bool virt
     memset(&start_resp, 0, sizeof(start_resp));
 
     bool ok = false;
+    unsigned depart = atomic_load(&renoncements);
     for (int attempt = 0; attempt < 2; ++attempt) {
         const char *tok = (attempt == 0 && has_token) ? saved_token : NULL;
         session_handle[0] = '\0';
@@ -512,7 +519,7 @@ static tr_portal_session_t *portal_session_open_impl(bool show_cursor, bool virt
         }
         (void)sd_bus_call_method(bus, TR_PORTAL_DEST, session_handle,
                                  TR_PORTAL_IFACE_SESS, "Close", NULL, NULL, "");
-        if (!tok) {
+        if (!tok || atomic_load(&renoncements) != depart) {
             break;
         }
         if (virtual_display) {
@@ -587,9 +594,16 @@ static tr_portal_session_t *portal_session_open_impl(bool show_cursor, bool virt
         return NULL;
     }
 
-    if (virtual_display && !tr_portal_eis_open(ps)) {
-        tr_portal_session_unref(ps);
-        return NULL;
+    /* TailscaleConnect : libei aussi pour les vrais écrans. Le portail seul (NotifyKeyboardKeysym) perd sous GNOME les lettres
+     * absentes du clavier et mélange les majuscules. */
+    const char *bureau = getenv("XDG_CURRENT_DESKTOP");
+    ps->gnome = bureau && strstr(bureau, "GNOME") != NULL;
+    if (!tr_portal_eis_open(ps)) {
+        if (virtual_display) {
+            tr_portal_session_unref(ps);
+            return NULL;
+        }
+        tr_portal_eis_close(ps);
     }
     tr_portal_monitor_start(ps);
     return ps;

@@ -109,6 +109,16 @@ async def ouvrir(nav, tactile=False, attendre=True):
     return ctx, pg
 
 
+AZERTY = "azerty éèçà A @€ 1 ê"
+
+
+async def taper_en_azerty(pg):
+    k = pg.keyboard
+    for t in ("KeyQ KeyW KeyE KeyR KeyT KeyY Space Digit2 Digit7 Digit9 Digit0 Space Shift+KeyQ Space AltRight+Digit0 AltRight+KeyE Space "
+              "Shift+Digit1 Space BracketLeft KeyE").split():
+        await k.press(t); await pg.wait_for_timeout(40)
+
+
 async def sur_pc(nav):
     print("Navigateur d'ordinateur", flush=True)
     hote(True, False); await pret()
@@ -142,12 +152,9 @@ async def sur_pc(nav):
     geo = dict(re.findall(r"(X|Y|WIDTH|HEIGHT)=(\d+)", dans("xdotool search --onlyvisible --class xed getwindowgeometry --shell %@ | tail -7")))
     cx, cy = int(geo["X"]) + int(geo["WIDTH"]) // 2, int(geo["Y"]) + int(geo["HEIGHT"]) // 2
     await pg.mouse.click(*vers(cx, cy)); await pg.wait_for_timeout(300)
-    k = pg.keyboard
-    for t in ("KeyQ KeyW KeyE KeyR KeyT KeyY Space Digit2 Digit7 Digit9 Digit0 Space Shift+KeyQ Space AltRight+Digit0 AltRight+KeyE Space "
-              "Shift+Digit1 Space BracketLeft KeyE").split():
-        await k.press(t); await pg.wait_for_timeout(40)
+    await taper_en_azerty(pg)
     await pg.wait_for_timeout(500)
-    t = lire(); dit("touches physiques en AZERTY", t == "azerty éèçà A @€ 1 ê", repr(t))
+    t = lire(); dit("touches physiques en AZERTY", t == AZERTY, repr(t))
 
     dans("printf 'depuis Mint : é €' | xclip -selection clipboard >/dev/null 2>&1"); await pg.wait_for_timeout(1200)
     c = api("/api/clipboard"); dit("presse-papiers du PC lu", c[0] == 200 and json.loads(c[1]).get("text") == "depuis Mint : é €", c)
@@ -163,13 +170,10 @@ async def sur_pc(nav):
     dit("cadre rouge retiré à la fin", bords_rouges(ecran()) == 0, bords_rouges(ecran()))
 
 
-async def sur_telephone(nav):
-    print("Téléphone")
-    vider()
-    ctx, pg = await ouvrir(nav, tactile=True)
-    if await video(pg) is None: return dit("l'image arrive", False)
-    await pg.wait_for_timeout(1000)
-    au_premier_plan()
+PHRASE = "Ça va, œuf à 25€ bonjour 👍 ✅ fin"
+
+
+async def taper_au_telephone(ctx, pg):
     if not await pg.locator("#dockKeyboard").is_visible(): await pg.evaluate("document.getElementById('revealBar').click()")
     await pg.wait_for_timeout(500)
     await pg.locator("#dockKeyboard").tap(timeout=5000); await pg.wait_for_timeout(400)
@@ -183,8 +187,30 @@ async def sur_telephone(nav):
         await cdp.send("Input.imeSetComposition", {"text": mot, "selectionStart": 7, "selectionEnd": 7}); await pg.wait_for_timeout(80)
     await cdp.send("Input.insertText", {"text": "bonjour"})
     await cdp.send("Input.insertText", {"text": " 👍 ✅ fin"}); await pg.wait_for_timeout(1200)
-    t = lire(); dit("clavier du téléphone, accents et emoji", t == "Ça va, œuf à 25€ bonjour 👍 ✅ fin", repr(t))
+
+
+async def sur_telephone(nav):
+    print("Téléphone")
+    vider()
+    ctx, pg = await ouvrir(nav, tactile=True)
+    if await video(pg) is None: return dit("l'image arrive", False)
+    await pg.wait_for_timeout(1000)
+    au_premier_plan()
+    await taper_au_telephone(ctx, pg)
+    t = lire(); dit("clavier du téléphone, accents et emoji", t == PHRASE, repr(t))
+    au_premier_plan(); await pg.evaluate(ENVOYER, [*frappe("End"), *raccourci("a"), *frappe("Delete")]); await pg.wait_for_timeout(500)
+    t = lire(); dit("Ctrl+A du téléphone (la lettre, pas la place de la touche)", t == "VIDE", repr(t))
     await ctx.close(); await asyncio.sleep(1)
+
+
+def frappe(code):
+    return [[op, 0, 0, len(code), *code.encode()] for op in (5, 6)]
+
+
+def raccourci(lettre):
+    """Ctrl + lettre, comme le clavier du téléphone : Ctrl enfoncé, la lettre par son nom (0x70), Ctrl relâché."""
+    ctrl = [*b"ControlLeft"]
+    return [[5, 0, 0, len(ctrl), *ctrl], [0x70, 1, 0, ord(lettre)], [6, 0, 0, len(ctrl), *ctrl]]
 
 
 ENVOYER = """(m) => { const c = window.__canaux.find(c => c.readyState === 'open'); if (!c) return 0;
@@ -232,10 +258,10 @@ async def accord(nav):
     await ctx.close()
 
 
-async def principal():
+async def principal(etapes=(sur_pc, sur_telephone, regarder_seulement, accord)):
     async with async_playwright() as p:
         nav = await p.chromium.launch(executable_path="/usr/bin/chromium", headless=True, args=["--no-sandbox", "--disable-features=WebRtcHideLocalIpsWithMdns"])
-        for etape in (sur_pc, sur_telephone, regarder_seulement, accord):
+        for etape in etapes:
             try: await etape(nav)
             except Exception as e: dit(etape.__name__, False, f"{type(e).__name__} {e}")
             for c in nav.contexts: await c.close()
@@ -245,4 +271,4 @@ async def principal():
     print(f"\n{'TOUT PASSE' if not rates else str(rates) + ' RATÉ(S)'}   images : {SORTIE}")
     sys.exit(rates > 0)
 
-asyncio.run(principal())
+if __name__ == "__main__": asyncio.run(principal())

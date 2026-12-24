@@ -81,7 +81,7 @@ int tsconnect_raccourci(tr_input_t *in, const char *lettre) {
     pthread_mutex_lock(&in->lock);
     tr_input_sync_events_locked(in, false, true);
     if (!in->vkbd && tr_input_portal_is_active(&in->portal)) {      /* Ctrl est déjà enfoncé : le symbole suffit */
-        tr_input_portal_text(&in->portal, lettre);
+        tsconnect_portail_raccourci(&in->portal, c);
         pthread_mutex_unlock(&in->lock);
         return 0;
     }

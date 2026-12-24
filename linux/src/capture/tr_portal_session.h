@@ -34,6 +34,7 @@ typedef struct tr_portal_input_ops {
     int (*pointer_axis_discrete)(void *ctx, uint32_t axis, int32_t steps);
     int (*keyboard_keycode)(void *ctx, int32_t keycode_evdev, uint32_t state);
     int (*keyboard_keysym)(void *ctx, int32_t keysym, uint32_t state);
+    int (*raccourci)(void *ctx, int32_t keysym);      /* TailscaleConnect : ce symbole, sans relâcher Ctrl, Alt ou Super ; facultatif */
 } tr_portal_input_ops_t;
 
 struct tr_portal_session_base {
@@ -61,6 +62,8 @@ tr_portal_vdisp_caps_t tr_portal_eval_vdisp_caps(const char *xdg_current_desktop
 tr_portal_vdisp_caps_t tr_portal_detect_vdisp_caps(void);
 
 tr_portal_session_t *tr_portal_session_open(bool show_cursor);
+/* TailscaleConnect : renonce à toute fenêtre de partage encore ouverte (arrêt, « tout couper »), au lieu d'attendre une minute. */
+void tsconnect_portail_renoncer(void);
 tr_portal_session_t *tr_portal_session_open_virtual(bool show_cursor);
 tr_portal_session_t *tr_portal_session_ref(tr_portal_session_t *ps);
 void tr_portal_session_unref(tr_portal_session_t *ps);

@@ -37,6 +37,7 @@ void tr_input_portal_magnify(tr_input_portal_t *p, tr_magnify_phase_t phase,
                              bool has_pos, double norm_x, double norm_y, double amount);
 void tr_input_portal_key(tr_input_portal_t *p, uint32_t evdev_keycode, bool down);
 void tr_input_portal_text(tr_input_portal_t *p, const char *utf8_text);
+void tsconnect_portail_raccourci(tr_input_portal_t *p, uint32_t lettre);
 void tr_input_portal_release_all(tr_input_portal_t *p);
 
 #ifdef __cplusplus

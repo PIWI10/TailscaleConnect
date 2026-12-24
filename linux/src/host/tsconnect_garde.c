@@ -7,6 +7,7 @@
  * l'hôte prévues pour ça.
  */
 #include "tsconnect_garde.h"
+#include "capture/tr_portal_session.h"
 #include "x11/tsconnect_x11.h"
 
 #include "tr_host_internal.h"
@@ -466,6 +467,7 @@ static void *fil_veilleur(void *arg) {
 }
 
 static int couper_tout(tr_host_t *host) {
+    tsconnect_portail_renoncer();
     tr_session_t *a_fermer[TR_MAX_SESSIONS];
     int n = 0;
     bool reveil = false;

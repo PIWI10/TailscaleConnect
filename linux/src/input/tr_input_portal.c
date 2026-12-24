@@ -227,6 +227,17 @@ void tr_input_portal_text(tr_input_portal_t *p, const char *utf8_text) {
     }
 }
 
+void tsconnect_portail_raccourci(tr_input_portal_t *p, uint32_t lettre) {
+    uint32_t sym = tr_input_portal_codepoint_to_keysym(lettre);
+    if (!tr_input_portal_is_active(p) || sym == 0u) return;
+    if (p->ops->raccourci) {
+        (void)p->ops->raccourci(p->ctx, (int32_t)sym);
+    } else if (p->ops->keyboard_keysym) {
+        (void)p->ops->keyboard_keysym(p->ctx, (int32_t)sym, 1u);
+        (void)p->ops->keyboard_keysym(p->ctx, (int32_t)sym, 0u);
+    }
+}
+
 void tr_input_portal_release_all(tr_input_portal_t *p) {
     if (!p) {
         return;
