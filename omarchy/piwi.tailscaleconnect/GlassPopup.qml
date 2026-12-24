@@ -68,6 +68,43 @@ PopupWindow {
     return n
   }
 
+  // Page affichée sous l'en-tête : "" (accueil), "appareils" ou "historique".
+  property string page: ""
+  property string armedDevice: ""       // appareil dont on demande confirmation (ajout ou retrait)
+  onPageChanged: { armedDevice = ""; if (page !== "") pageFlick.contentY = 0; if (tailscaleconnect && page === "appareils") tailscaleconnect.refreshDevices(); if (tailscaleconnect && page === "historique") tailscaleconnect.refreshEvents() }
+  readonly property var demoDevices: [
+    { nom: "pixel-demo", os: "android", ip: "100.64.0.3", en_ligne: true, connu: true, autorise: true, controle: true },
+    { nom: "tablette", os: "iOS", ip: "100.64.0.6", en_ligne: false, connu: true, autorise: true, controle: false },
+    { nom: "bureau", os: "windows", ip: "100.64.0.5", en_ligne: true, connu: true, autorise: false, controle: false },
+    { nom: "nas", os: "linux", ip: "100.64.0.2", en_ligne: true, connu: true, autorise: false, controle: false }
+  ]
+  readonly property var demoEvents: [
+    { quand: "2026-01-15T21:04", genre: "session", appareil: "pixel-demo", texte: "connecté", en_cours: false, duree_s: 2520 },
+    { quand: "2026-01-15T20:58", genre: "refus", appareil: "nas", texte: "refusé : pas sur la liste", en_cours: false, duree_s: -1 },
+    { quand: "2026-01-15T18:30", genre: "liste", appareil: "tablette", texte: "autorisé : regarder seulement", en_cours: false, duree_s: -1 },
+    { quand: "2026-01-14T09:12", genre: "session", appareil: "pixel-demo", texte: "connecté", en_cours: false, duree_s: 900 }
+  ]
+  readonly property var deviceList: demo ? demoDevices : (tailscaleconnect ? tailscaleconnect.allDevices : [])
+  readonly property var eventList: demo ? demoEvents : (tailscaleconnect ? tailscaleconnect.events : [])
+  function canControl(name) {
+    var d = tailscaleconnect ? tailscaleconnect.devices : []
+    for (var i = 0; i < d.length; i++) if (d[i].nom.toLowerCase() === String(name).toLowerCase()) return d[i].controle
+    return false
+  }
+  function minutesText(m) { return m % 60 === 0 ? (m / 60) + " h" : m > 60 ? Math.floor(m / 60) + " h " + (m % 60) : m + " min" }
+  function connectedText(v) {
+    var t = v.nom + (v.regarder || !canControl(v.nom) ? " regarde ce PC" : " voit et contrôle ce PC")
+    return v.limite ? t + "  ·  encore " + Math.max(1, Math.ceil(v.reste_s / 60)) + " min" : t
+  }
+  function eventText(e) {
+    if (e.en_cours) return e.texte + " en ce moment"
+    if (e.duree_s < 0) return e.texte
+    return e.texte + " " + (e.duree_s < 60 ? e.duree_s + " s" : minutesText(Math.round(e.duree_s / 60)))
+  }
+  function eventDate(q) {
+    var d = q.slice(8, 10) + "/" + q.slice(5, 7)
+    return (q.slice(0, 10) === Qt.formatDate(new Date(), "yyyy-MM-dd") ? "" : d + "  ") + q.slice(11, 16)
+  }
   property string copiedKey: ""
   // « Mes appareils » (comme le panneau de TailRemote) : ordinateurs où TailscaleConnect tourne → Connecter.
   readonly property var demoComputers: [
@@ -88,7 +125,7 @@ PopupWindow {
   property bool showQr: false
   readonly property string linkUrl: tailscaleconnect ? tailscaleconnect.linkUrl : ""
   // Pendant une session, la carte laisse la place à « Tout couper » : le partage revient après.
-  readonly property bool linkReady: tsOn && linkUrl !== "" && !!tailscaleconnect && tailscaleconnect.installed && !lcSession
+  readonly property bool linkReady: page === "" && tsOn && linkUrl !== "" && !!tailscaleconnect && tailscaleconnect.installed && !lcSession
   Binding {
     when: !!root.tailscaleconnect
     target: root.tailscaleconnect
@@ -136,6 +173,7 @@ PopupWindow {
       if (tailscaleconnect) { tailscaleconnect.refresh(); tailscaleconnect.refreshLink(); tailscaleconnect.refreshComputers() }
     } else {
       showQr = false
+      page = ""
     }
   }
 
@@ -470,9 +508,12 @@ PopupWindow {
             Repeater {
               model: root.pendingList
               delegate: Rectangle {
+                id: ask
                 required property var modelData
+                readonly property bool control: root.canControl(modelData.nom)
+                property int minutes: 0
                 width: lcColumn.width
-                height: 84
+                height: 124
                 radius: 15
                 color: Qt.rgba(0.94, 0.71, 0.35, 0.08)
                 border.width: 1
@@ -489,17 +530,36 @@ PopupWindow {
                 Label {
                   x: 14; y: 30
                   width: parent.width - 28
-                  text: "demande l'accès à ce PC"
+                  text: modelData.ip + (ask.control ? " veut voir et contrôler ce PC" : " veut voir ce PC")
                   font.pixelSize: 11
                   color: Qt.rgba(1, 1, 1, 0.5)
+                }
+                // Pour combien de temps : la durée des réglages (pour se connecter), ou un accès qui s'arrête tout seul.
+                Row {
+                  x: 10; y: 50
+                  spacing: 6
+                  Repeater {
+                    model: [15, 60, 0]
+                    delegate: GlassButton {
+                      required property int modelData
+                      h: 26; fontSize: 11
+                      width: (ask.width - 32) / 3
+                      solid: ask.minutes === modelData
+                      label: modelData === 0 ? "Sans limite" : root.minutesText(modelData)
+                      onClicked: ask.minutes = modelData
+                    }
+                  }
                 }
                 Row {
                   anchors.right: parent.right
                   anchors.rightMargin: 10
                   anchors.bottom: parent.bottom
                   anchors.bottomMargin: 10
-                  spacing: 8
+                  spacing: 6
+                  id: answers
+                  readonly property real part: ask.control ? (ask.width - 32) / 3 : (ask.width - 26) / 2
                   GlassButton {
+                    width: answers.part
                     h: 30; fontSize: 12; iconSize: 14
                     icon: Icons.close
                     label: "Refuser"
@@ -507,12 +567,22 @@ PopupWindow {
                     onClicked: root.tailscaleconnect.refuse(modelData.nom)
                   }
                   GlassButton {
+                    visible: ask.control
+                    width: answers.part
+                    h: 30; fontSize: 12; iconSize: 14
+                    icon: Icons.eye
+                    label: "Regarder"
+                    enabled: !!root.tailscaleconnect && !root.tailscaleconnect.busy
+                    onClicked: root.tailscaleconnect.accept(modelData.nom, ask.minutes, true)
+                  }
+                  GlassButton {
+                    width: answers.part
                     h: 30; fontSize: 12; iconSize: 14
                     solid: true
                     icon: Icons.check
                     label: "Accepter"
                     enabled: !!root.tailscaleconnect && !root.tailscaleconnect.busy
-                    onClicked: root.tailscaleconnect.accept(modelData.nom)
+                    onClicked: root.tailscaleconnect.accept(modelData.nom, ask.minutes, false)
                   }
                 }
               }
@@ -533,7 +603,7 @@ PopupWindow {
                 Label {
                   width: parent.width - 17
                   anchors.verticalCenter: parent.verticalCenter
-                  text: modelData.nom + " voit et contrôle ce PC"
+                  text: root.connectedText(modelData)
                   font.pixelSize: 12
                   color: "#ffb3b5"
                 }
@@ -679,7 +749,7 @@ PopupWindow {
 
             // Lancer au démarrage (désactivé par défaut) ; masqué pendant une session.
             Item {
-              visible: !!root.tailscaleconnect && root.tailscaleconnect.installed && !root.lcSession
+              visible: root.page === "" && !!root.tailscaleconnect && root.tailscaleconnect.installed && !root.lcSession
               width: lcColumn.width
               height: 24
               Label {
@@ -703,6 +773,25 @@ PopupWindow {
               }
             }
 
+            // Les deux pages de la carte.
+            Row {
+              visible: root.demo || (!!root.tailscaleconnect && root.tailscaleconnect.installed)
+              width: lcColumn.width
+              spacing: 8
+              Repeater {
+                model: [{ page: "appareils", label: "Appareils", icon: Icons.devices }, { page: "historique", label: "Historique", icon: Icons.history }]
+                delegate: GlassButton {
+                  required property var modelData
+                  width: (lcColumn.width - 8) / 2
+                  h: 34; fontSize: 12; iconSize: 15
+                  icon: modelData.icon
+                  label: modelData.label
+                  solid: root.page === modelData.page
+                  onClicked: root.page = root.page === modelData.page ? "" : modelData.page
+                }
+              }
+            }
+
             Label {
               visible: !!root.tailscaleconnect && root.tailscaleconnect.lastError !== ""
               width: lcColumn.width
@@ -715,16 +804,172 @@ PopupWindow {
           }
         }
 
+        // ------------------------------------------------- page : appareils ou historique
+        SectionTitle {
+          visible: root.page !== ""
+          text: root.page === "appareils" ? "QUI PEUT SE CONNECTER À CE PC" : "DERNIÈRES CONNEXIONS ET REFUS"
+        }
+        Flickable {
+          id: pageFlick
+          visible: root.page !== ""
+          width: parent.width
+          height: Math.min(pageColumn.implicitHeight, 6 * 52 - 8)
+          contentHeight: pageColumn.implicitHeight
+          clip: true
+          boundsBehavior: Flickable.StopAtBounds
+          interactive: contentHeight > height
+
+          Column {
+            id: pageColumn
+            width: pageFlick.width
+            spacing: 8
+
+            Label {
+              visible: root.page === "appareils" ? root.deviceList.length === 0 : root.eventList.length === 0
+              width: parent.width
+              text: root.page === "appareils" ? "Aucun appareil trouvé. Tailscale est-il connecté ?" : "Rien pour l'instant."
+              font.pixelSize: 12
+              color: Qt.rgba(1, 1, 1, 0.5)
+            }
+
+            Repeater {
+              model: root.page === "appareils" ? root.deviceList : []
+              delegate: Rectangle {
+                id: dev
+                required property var modelData
+                readonly property bool armed: root.armedDevice === modelData.nom
+                width: pageColumn.width
+                height: armed ? 84 : 44
+                radius: 15
+                color: Qt.rgba(1, 1, 1, armed ? 0.08 : 0.045)
+                border.width: 1
+                border.color: modelData.autorise ? Qt.rgba(0.36, 0.81, 0.6, 0.35) : Qt.rgba(1, 1, 1, 0.08)
+
+                Label {
+                  id: devGlyph
+                  x: 13
+                  y: (44 - height) / 2
+                  text: Icons.osIcon(dev.modelData.os)
+                  font.family: Icons.font
+                  font.pixelSize: 17
+                  elide: Text.ElideNone
+                  color: Qt.rgba(1, 1, 1, dev.modelData.en_ligne ? 0.85 : 0.4)
+                }
+                Column {
+                  anchors.left: devGlyph.right
+                  anchors.leftMargin: 11
+                  anchors.right: devActions.left
+                  anchors.rightMargin: 8
+                  y: (44 - height) / 2
+                  spacing: 1
+                  Label { width: parent.width; text: dev.modelData.nom; font.pixelSize: 13; font.weight: Font.Medium }
+                  Label {
+                    width: parent.width
+                    text: dev.modelData.autorise ? (dev.modelData.controle ? "Voit et contrôle" : "Regarde seulement") + (dev.modelData.connu ? "" : "  ·  plus sur le tailnet")
+                                                 : dev.modelData.ip + (dev.modelData.en_ligne ? "" : "  ·  hors ligne")
+                    font.pixelSize: 11
+                    font.features: ({ "tnum": 1 })
+                    color: dev.modelData.autorise ? root.onColor : Qt.rgba(1, 1, 1, 0.5)
+                  }
+                }
+                Row {
+                  id: devActions
+                  anchors.right: parent.right
+                  anchors.rightMargin: 8
+                  y: 8
+                  GlassButton {
+                    h: 28; fontSize: 12; iconSize: 14
+                    label: dev.armed ? "Annuler" : dev.modelData.autorise ? "Changer" : "Autoriser"
+                    enabled: !!root.tailscaleconnect && !root.tailscaleconnect.busy
+                    onClicked: root.armedDevice = dev.armed ? "" : dev.modelData.nom
+                  }
+                }
+                // Le choix des droits sert de confirmation : rien ne change au premier clic.
+                Row {
+                  visible: dev.armed
+                  x: 8; y: 46
+                  spacing: 6
+                  readonly property real part: (dev.width - 16 - spacing * (dev.modelData.autorise ? 2 : 1)) / (dev.modelData.autorise ? 3 : 2)
+                  id: devChoice
+                  GlassButton {
+                    width: devChoice.part
+                    h: 30; fontSize: 12; iconSize: 14
+                    icon: Icons.cursor
+                    label: "Contrôler"
+                    solid: dev.modelData.autorise && dev.modelData.controle
+                    onClicked: { root.armedDevice = ""; root.tailscaleconnect.allow(dev.modelData.nom, false) }
+                  }
+                  GlassButton {
+                    width: devChoice.part
+                    h: 30; fontSize: 12; iconSize: 14
+                    icon: Icons.eye
+                    label: "Regarder"
+                    solid: dev.modelData.autorise && !dev.modelData.controle
+                    onClicked: { root.armedDevice = ""; root.tailscaleconnect.allow(dev.modelData.nom, true) }
+                  }
+                  GlassButton {
+                    visible: dev.modelData.autorise
+                    width: devChoice.part
+                    h: 30; fontSize: 12; iconSize: 14
+                    tint: root.redColor
+                    icon: Icons.close
+                    label: "Retirer"
+                    onClicked: { root.armedDevice = ""; root.tailscaleconnect.remove(dev.modelData.nom) }
+                  }
+                }
+              }
+            }
+
+            Repeater {
+              model: root.page === "historique" ? root.eventList : []
+              delegate: Item {
+                id: ev
+                required property var modelData
+                width: pageColumn.width
+                height: 34
+                Rectangle {
+                  id: evDot
+                  x: 4
+                  width: 8; height: 8; radius: 4
+                  anchors.verticalCenter: parent.verticalCenter
+                  color: ev.modelData.genre === "session" ? root.onColor : ev.modelData.genre === "refus" ? "#f0b45a"
+                       : ev.modelData.genre === "alerte" ? root.redColor : Qt.rgba(1, 1, 1, 0.35)
+                }
+                Column {
+                  anchors.left: evDot.right
+                  anchors.leftMargin: 12
+                  anchors.right: evDate.left
+                  anchors.rightMargin: 8
+                  anchors.verticalCenter: parent.verticalCenter
+                  spacing: 1
+                  Label { width: parent.width; text: ev.modelData.appareil; font.pixelSize: 13; font.weight: Font.Medium }
+                  Label { width: parent.width; text: root.eventText(ev.modelData); font.pixelSize: 11; color: Qt.rgba(1, 1, 1, 0.55) }
+                }
+                Label {
+                  id: evDate
+                  anchors.right: parent.right
+                  anchors.rightMargin: 4
+                  anchors.verticalCenter: parent.verticalCenter
+                  text: root.eventDate(ev.modelData.quand)
+                  font.pixelSize: 11
+                  font.features: ({ "tnum": 1 })
+                  color: Qt.rgba(1, 1, 1, 0.45)
+                }
+              }
+            }
+          }
+        }
+
         // ------------------------------------------------------------- machines
         SectionTitle {
-          visible: root.machines.length > 0
+          visible: root.page === "" && root.machines.length > 0
           text: "MACHINES  ·  " + root.onlineCount + " EN LIGNE SUR " + root.machines.length
                 + (root.connectableCount > 0 ? "  ·  " + root.connectableCount + " PILOTABLE" : "")
         }
 
         Flickable {
           id: machineFlick
-          visible: root.machines.length > 0
+          visible: root.page === "" && root.machines.length > 0
           width: parent.width
           height: Math.min(machineColumn.implicitHeight, 5 * 52 - 8)
           contentHeight: machineColumn.implicitHeight

@@ -15,6 +15,9 @@ Item {
   property var devices: []              // appareils autorisés : { nom, controle }
   property var seen: []                 // appareils vus : { nom, ip, etat, connecte, autorise, reste_s }
   property string lastError: ""
+  property int approvalMinutes: 240     // durée d'accord des réglages
+  property var allDevices: []           // tailscaleconnect liste : { nom, os, ip, en_ligne, connu, autorise, controle }
+  property var events: []               // tailscaleconnect historique : { quand, genre, appareil, texte, duree_s, en_cours }
   property bool autostart: false        // service activé : lancé à l'ouverture de session
   // Lien de connexion et son QR code (`tailscaleconnect lien --json`), lus à l'ouverture du panneau.
   // demoUrl non vide : le QR encode ce lien fictif (captures du README).
@@ -49,6 +52,7 @@ Item {
     if (!data || typeof data !== "object") { running = false; sessions = 0; seen = []; return }
     running = data.actif === true
     var etat = running && data.etat && typeof data.etat === "object" ? data.etat : {}
+    approvalMinutes = Math.max(1, Math.min(10080, parseInt(etat.duree_accord_min) || 240))
     sessions = Math.max(0, Math.min(99, parseInt(etat.sessions) || 0))
     var d = [], v = []
     var app = Array.isArray(etat.appareils) ? etat.appareils.slice(0, 32) : []
@@ -58,7 +62,8 @@ Item {
       v.push({
         nom: clean(vus[j].nom), ip: clean(vus[j].ip, 48), etat: clean(vus[j].etat, 16),
         connecte: vus[j].connecte === true, autorise: vus[j].autorise === true,
-        reste_s: Math.max(0, parseInt(vus[j].reste_s) || 0)
+        reste_s: Math.max(0, parseInt(vus[j].reste_s) || 0),
+        regarder: vus[j].regarder === true, limite: vus[j].limite === true
       })
     }
     devices = d
@@ -137,8 +142,49 @@ Item {
   function setAutostart(on) { run(["systemctl", "--user", on ? "enable" : "disable", "tailscaleconnect"]) }
   function refreshAutostart() { if (!autostartProcess.running) autostartProcess.running = true }
   function cutAll() { run(["tailscaleconnect", "couper"]) }
-  function accept(name) { if (/^[A-Za-z0-9._-]{1,63}$/.test(name)) run(["tailscaleconnect", "accepter", name]) }
-  function refuse(name) { if (/^[A-Za-z0-9._-]{1,63}$/.test(name)) run(["tailscaleconnect", "refuser", name]) }
+  readonly property var nameRule: /^[A-Za-z0-9._][A-Za-z0-9._-]{0,62}$/
+  // minutes : 0 = durée des réglages ; sinon l'accès s'arrête au bout de ce temps.
+  function accept(name, minutes, viewOnly) {
+    if (!nameRule.test(name)) return
+    var args = ["tailscaleconnect", "accepter", name]
+    var m = parseInt(minutes) || 0
+    if (m > 0) args.push("--duree", String(Math.min(10080, m)))
+    if (viewOnly === true) args.push("--regarder")
+    run(args)
+  }
+  function allow(name, viewOnly) {
+    if (nameRule.test(name)) run(viewOnly === true ? ["tailscaleconnect", "autoriser", name, "--regarder"] : ["tailscaleconnect", "autoriser", name])
+  }
+  function remove(name) { if (nameRule.test(name)) run(["tailscaleconnect", "retirer", name]) }
+
+  function parseDevices(text) {
+    var data
+    try { data = JSON.parse(String(text || "")) } catch (e) { data = null }
+    var list = data && Array.isArray(data.appareils) ? data.appareils.slice(0, 96) : [], out = []
+    for (var i = 0; i < list.length; i++) {
+      var a = list[i] || {}, nom = clean(a.nom)
+      if (!nameRule.test(nom)) continue
+      out.push({ nom: nom, os: clean(a.os, 16), ip: clean(a.ip, 48), en_ligne: a.en_ligne === true,
+                 connu: a.connu === true, autorise: a.autorise === true, controle: a.controle === true })
+    }
+    allDevices = out
+  }
+  function refreshDevices() { if (!devicesProcess.running) devicesProcess.running = true }
+
+  function parseEvents(text) {
+    var data
+    try { data = JSON.parse(String(text || "")) } catch (e) { data = null }
+    var list = data && Array.isArray(data.evenements) ? data.evenements.slice(0, 40) : [], out = []
+    for (var i = 0; i < list.length; i++) {
+      var e = list[i] || {}, quand = String(e.quand || "")
+      if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(quand)) continue
+      out.push({ quand: quand.slice(0, 16), genre: clean(e.genre, 12), appareil: clean(e.appareil), texte: clean(e.texte, 90),
+                 en_cours: e.en_cours === true, duree_s: e.duree_s === undefined ? -1 : Math.max(0, parseInt(e.duree_s) || 0) })
+    }
+    events = out
+  }
+  function refreshEvents() { if (!eventsProcess.running) eventsProcess.running = true }
+  function refuse(name) { if (nameRule.test(name)) run(["tailscaleconnect", "refuser", name]) }
 
   Process {
     id: stateProcess
@@ -169,6 +215,22 @@ Item {
   }
 
   Process {
+    id: devicesProcess
+    running: false
+    command: ["tailscaleconnect", "liste", "--json"]
+    stdout: StdioCollector { id: devicesOut; waitForEnd: true }
+    onExited: function(exitCode) { if (exitCode === 0) root.parseDevices(devicesOut.text) }
+  }
+
+  Process {
+    id: eventsProcess
+    running: false
+    command: ["tailscaleconnect", "historique", "--json", "40"]
+    stdout: StdioCollector { id: eventsOut; waitForEnd: true }
+    onExited: function(exitCode) { if (exitCode === 0) root.parseEvents(eventsOut.text) }
+  }
+
+  Process {
     id: autostartProcess
     running: false
     command: ["systemctl", "--user", "is-enabled", "tailscaleconnect"]
@@ -188,6 +250,7 @@ Item {
       if (exitCode !== 0) root.lastError = String(actionErr.text || "").trim().slice(0, 160)
       // Laisser au service le temps de démarrer ou de s'arrêter avant de relire l'état.
       refreshSoon.restart()
+      if (root.watching) { root.refreshDevices(); root.refreshEvents() }
       root.refreshAutostart()
     }
   }
