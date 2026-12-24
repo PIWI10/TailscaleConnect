@@ -5,6 +5,8 @@
 // texte toujours là : lettres perdues ou répétées. Ici le champ garde le texte, et chaque changement part tout de suite
 // sous forme de différence avec ce que le PC a déjà reçu : des Retour arrière, puis les lettres.
 
+import { isClipboardShortcut } from './input-soft-keyboard.js';
+
 // Caractères invisibles en tête du champ : Retour arrière a toujours quelque chose à effacer, même « champ vide ».
 export const GARDE = '\u200b'.repeat(24);
 const LONGUEUR_MAX = 400;   // au-delà, on repart d'un champ vide dès que rien n'est en cours de composition
@@ -99,5 +101,72 @@ export function installerClavier({ champ, envoyerTexte, appuyer, combinaison }) 
       compose = false;
       vider();
     },
+  };
+}
+
+// Même contrat qu'installSoftKeyboard de TailRemote (input-soft-keyboard.js), que cette fonction remplace.
+export function installerClavierTactile({
+  stage, softKeyboard, latched, modifiers, send, transmit, emitKey, enqueue, paste, keyTap,
+  clearLatched, consumeLatched, releaseLatchedCodes, onBeforePaste, onRemoteClipboardAction, getHost,
+}) {
+  function combinaison(value) {
+    if (!latched.size) return false;
+    if (!/^[a-z\d]$/i.test(value)) {
+      clearLatched?.();
+      return false;
+    }
+    const code = /[a-z]/i.test(value) ? 'Key' + value.toUpperCase() : 'Digit' + value;
+    const mods = modifiers();
+    const pressePapiers = isClipboardShortcut(code, mods);
+    if (pressePapiers === 'paste' && onBeforePaste) {
+      const consumed = consumeLatched ? consumeLatched() : [];
+      const emit = emitKey || ((action, kcode, flags) => transmit({ type: 'key', action, code: kcode, modifiers: flags, repeat: false }));
+      const relacher = () => { if (consumed.length) releaseLatchedCodes?.(consumed, emit); };
+      paste(
+        () => {
+          emit('down', code, mods);
+          emit('up', code, mods);
+          relacher();
+        },
+        undefined,
+        relacher,
+      );
+      return true;
+    }
+    if (pressePapiers === 'copy' && onRemoteClipboardAction) enqueue(() => onRemoteClipboardAction());
+    // « KeyA » est une place sur un clavier américain : sur un PC en AZERTY, Ctrl+A devenait Ctrl+Q, et Ctrl+Z Ctrl+W.
+    // L'hôte Linux cherche lui-même la touche qui porte cette lettre.
+    if (getHost?.()?.platform === 'linux' && code.startsWith('Key')) {
+      send({ type: 'lettre', text: value.toLowerCase() });
+      clearLatched?.();
+    } else {
+      keyTap(code);
+    }
+    return true;
+  }
+  const clavier = installerClavier({
+    champ: softKeyboard,
+    envoyerTexte: (text) => send({ type: 'text', text }),
+    appuyer: keyTap,
+    combinaison,
+  });
+  const cancelSoftKeyboard = () => clavier.oublier();
+  document.addEventListener?.('touchstart', (event) => {
+    if (event.target !== softKeyboard) clavier.oublier();
+  }, { capture: true, passive: true });
+  softKeyboard.addEventListener('blur', cancelSoftKeyboard);
+
+  return {
+    cancelSoftKeyboard,
+    openSoftKeyboard() {
+      clavier.ouvrir();
+      softKeyboard.focus({ preventScroll: true });
+    },
+    closeSoftKeyboard() {
+      if (document.activeElement !== softKeyboard) return;
+      softKeyboard.blur?.();
+      stage.focus({ preventScroll: true });
+    },
+    isSoftKeyboardOpen: () => document.activeElement === softKeyboard,
   };
 }
