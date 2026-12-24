@@ -181,7 +181,8 @@ code. Personne n'est autorisé tant que tu ne l'as pas fait.
 
 La fenêtre montre le lien et son QR code, les demandes d'accès et leurs durées, les appareils, l'historique et **Tout couper**. Sur
 Linux Mint, elle laisse une icône près de l'horloge, ambre quand quelqu'un demande l'accès, rouge pendant une session (KDE devrait
-la montrer aussi, pas encore essayé). GNOME n'a pas ces icônes : on ouvre la fenêtre depuis le menu.
+la montrer aussi). GNOME n'a pas ces icônes : on ouvre la fenêtre depuis le menu. La fenêtre a été vérifiée sur Linux Mint ; sous KDE
+et GNOME, elle n'a pas encore été essayée.
 
 **GNOME et KDE** redemandent, avec leur propre fenêtre de partage, à la toute première connexion. Sous GNOME, activer
 **Autoriser l'interaction à distance** avant **Partager**, sinon le visiteur ne peut que regarder. Le bureau retient la réponse.
