@@ -301,7 +301,50 @@ async def accord(nav):
     await ctx.close()
 
 
-async def principal(etapes=(sur_pc, sur_telephone, regarder_seulement, regarder, accord)):
+def cliquer_texte(mots, fois=1):
+    """Clique sur un texte lu à l'écran, comme une personne."""
+    im = ecran(); im.convert("L").resize((L * 3, H * 3)).save("/tmp/ocr.png")
+    for l in dans("tesseract /tmp/ocr.png - --psm 11 tsv 2>/dev/null").splitlines()[1:]:
+        c = l.split("\t")
+        if len(c) > 11 and c[11].strip().lower() == mots.lower():
+            dans(f"xdotool mousemove {(int(c[6]) + int(c[8]) // 2) // 3} {(int(c[7]) + int(c[9]) // 2) // 3} sleep 0.2 click 1"); return True
+    return False
+
+
+async def appli(nav):
+    print("La petite appli : fenêtre, QR code, icône", flush=True)
+    dans('''mkdir -p /tmp/appli && bash /src/linux/packaging/tailscaleconnect/installer-appli.sh /tmp/appli && mkdir -p $HOME/.local/share && cp -r /tmp/appli/usr/share/icons $HOME/.local/share/
+      printf '#!/bin/sh\ncase "$1" in garde|accepter|refuser|couper) exec /out/tailscaleconnect-banc "$@" --port 17472 ;; *) exec /out/tailscaleconnect-banc "$@" ;; esac\n' > /tmp/tsc; chmod +x /tmp/tsc''')
+    hote(True, True); await pret(); await asyncio.sleep(1)
+    a = subprocess.Popen(["env", "TAILSCALECONNECT=/tmp/tsc", "/tmp/appli/usr/bin/tailscaleconnect-appli"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    for _ in range(40):
+        await asyncio.sleep(0.5); f = dans("xdotool search --onlyvisible --class tailscaleconnect | tail -1").strip()
+        if f: break
+    await asyncio.sleep(3); im = ecran(); im.save(f"{SORTIE}/appli.png")
+    dit("la fenêtre s'ouvre", bool(f))
+    im.save("/tmp/qr.png"); q = dans("zbarimg -q --raw /tmp/qr.png").strip(); dit("un lecteur de QR code y lit le lien", q == "https://atelier.exemple.ts.net:7443", q)
+    dit("copier le lien", cliquer_texte("Copier")); await asyncio.sleep(0.6)
+    t = dans("timeout 3 xclip -selection clipboard -o"); dit("le lien est dans le presse-papiers", t == "https://atelier.exemple.ts.net:7443", t)
+    ctx, pg = await ouvrir(nav, attendre=False); await asyncio.sleep(7)
+    dans(f"xdotool windowactivate --sync {f}"); await asyncio.sleep(0.5); ecran().save(f"{SORTIE}/appli-demande.png")
+    ok = cliquer_texte("1h") or cliquer_texte("1"); await asyncio.sleep(0.6); fen = dict(re.findall(r"(X|Y|WIDTH|HEIGHT)=(\d+)", dans(f"xdotool getwindowgeometry --shell {f}")))
+    # la notification porte aussi un bouton « Accepter » : on clique celui de la fenêtre, en bas à droite de la carte
+    im = ecran(); x, y, l = (int(fen[k]) for k in ("X", "Y", "WIDTH")); im.crop((x, y, x + l, H)).convert("L").resize((l * 3, (H - y) * 3)).save("/tmp/ocr.png")
+    for ligne in dans("tesseract /tmp/ocr.png - --psm 11 tsv 2>/dev/null").splitlines()[1:]:
+        c = ligne.split("\t")
+        if len(c) > 11 and c[11].strip() == "Accepter": dans(f"xdotool mousemove {x + (int(c[6]) + int(c[8]) // 2) // 3} {y + (int(c[7]) + int(c[9]) // 2) // 3} sleep 0.2 click 1"); break
+    dit("« Accepter » dans la fenêtre ouvre la session", await video(pg, 60) is not None)
+    e = json.loads(dans("/tmp/tsc garde --json")); v = next((v for v in e["etat"]["vus"] if v["etat"] == "accorde"), {}); dit("pour la durée choisie", v.get("limite") is True and 3400 < v.get("reste_s", 0) <= 3600, v)
+    await asyncio.sleep(3); ecran().save(f"{SORTIE}/appli-session.png")
+    dans(f"xdotool windowactivate --sync {f}"); await asyncio.sleep(0.4); ok = cliquer_texte("couper"); await asyncio.sleep(3)
+    dit("« Tout couper » ferme la session", ok and json.loads(dans("/tmp/tsc garde --json"))["etat"]["sessions"] == 0)
+    dans(f"xdotool windowclose {f}"); await asyncio.sleep(1.5); dit("fermer la fenêtre garde l'icône", a.poll() is None); ecran().save(f"{SORTIE}/appli-icone.png")
+    a.terminate(); s = a.communicate(timeout=10)[0].decode()
+    if "Traceback" in s: dit("sans erreur", False, s[-900:])
+    await ctx.close()
+
+
+async def principal(etapes=(sur_pc, sur_telephone, regarder_seulement, regarder, appli, accord)):
     async with async_playwright() as p:
         nav = await p.chromium.launch(executable_path="/usr/bin/chromium", headless=True, args=["--no-sandbox", "--disable-features=WebRtcHideLocalIpsWithMdns"])
         for etape in etapes:

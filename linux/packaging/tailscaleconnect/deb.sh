@@ -15,9 +15,7 @@ install -Dm755 "$PROGRAMME" "$P/usr/bin/tailscaleconnect"
 strip --strip-all "$P/usr/bin/tailscaleconnect"
 install -dm755 "$P/usr/share/tailscaleconnect"
 cp -a "$RACINE/web" "$P/usr/share/tailscaleconnect/web"
-install -Dm644 "$RACINE/web/icon.svg" "$P/usr/share/icons/hicolor/scalable/apps/tailscaleconnect.svg"
-install -Dm644 "$RACINE/linux/packaging/tailscaleconnect/tailscaleconnect.desktop" "$P/usr/share/applications/tailscaleconnect.desktop"
-install -Dm755 "$RACINE/linux/packaging/tailscaleconnect/menu.sh" "$P/usr/share/tailscaleconnect/menu.sh"
+"$RACINE/linux/packaging/tailscaleconnect/installer-appli.sh" "$P"
 install -Dm644 "$RACINE/LICENSE" "$P/usr/share/doc/tailscaleconnect/copyright"
 install -Dm644 "$RACINE/linux/packaging/tailscaleconnect/tailscaleconnect.service" "$P/usr/lib/systemd/user/tailscaleconnect.service"
 
@@ -36,8 +34,8 @@ Architecture: $ARCH
 Maintainer: PIWI10 <150927871+PIWI10@users.noreply.github.com>
 Homepage: https://github.com/PIWI10/TailscaleConnect
 Installed-Size: $(du -sk "$P" | cut -f1)
-Depends: $LIBS, curl, jq, libcurl4t64 | libcurl4, libxkbcommon0, libwayland-cursor0, libcairo2, libpango-1.0-0, libpangocairo-1.0-0, libnotify-bin, xclip, wl-clipboard, libx264-164 | libx264-165 | libopenh264-7
-Recommends: tailscale, libva2, libva-drm2, mesa-va-drivers, xdg-desktop-portal
+Depends: $LIBS, curl, jq, python3, python3-gi, gir1.2-gtk-3.0, librsvg2-common, libcurl4t64 | libcurl4, libxkbcommon0, libwayland-cursor0, libcairo2, libpango-1.0-0, libpangocairo-1.0-0, libnotify-bin, xclip, wl-clipboard, libx264-164 | libx264-165 | libopenh264-7
+Recommends: tailscale, gir1.2-xapp-1.0 | gir1.2-ayatanaappindicator3-0.1, libva2, libva-drm2, mesa-va-drivers, xdg-desktop-portal
 Description: Remote desktop over Tailscale, with your say-so
  Your desktop in any browser of your tailnet. Devices must be on an
  allow-list and be accepted on this computer. Fork of TailRemote (AGPL-3.0).

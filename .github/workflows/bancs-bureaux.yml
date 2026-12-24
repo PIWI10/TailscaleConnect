@@ -4,7 +4,7 @@ name: Desktop benches (Linux Mint, GNOME)
 on:
   workflow_dispatch:
   push:
-    branches: ['confort-*']
+    branches: ['confort-*', 'appli-*']
     paths: ['linux/**', 'shared/**', 'web/**', '.github/workflows/bancs-bureaux.yml']
 
 permissions:
