@@ -35,6 +35,7 @@ final class HostController {
                 if let noms = self.garde.tour(self.media.adressesConnectees) {
                     GardeFenetres.montrer(noms) { [weak self] in self?.couperTout() }
                 }
+                for ip in self.garde.aFermer(self.media.adressesConnectees) { self.media.fermer(adresse: ip) }
                 try? await Task.sleep(for: .seconds(1))
             }
         }

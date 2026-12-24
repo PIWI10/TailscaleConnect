@@ -27,7 +27,7 @@ dans la barre Omarchy.
 | | TailRemote 2.4 | TailscaleConnect |
 |---|---|---|
 | Qui peut se connecter | tout appareil du tailnet | **liste blanche d'appareils**, vérifiés par `tailscale whois` et **épinglés à leur identifiant stable** au premier contact |
-| À chaque nouvelle connexion | rien | **Accepter / Refuser sur le PC** (accord valable 4 h par défaut) |
+| À chaque nouvelle connexion | rien | **Accepter / Refuser sur le PC** (accord valable 4 h par défaut), ou un accès de **15 min, 1 h**, ou **regarder seulement cette fois** |
 | Droits | contrôle total | **contrôle** ou **regarder seulement** par appareil (ni clavier, ni souris, ni presse-papiers, ni fichiers) |
 | Pendant une session | rien de visible | **bordure rouge** des fenêtres, notifications, pastille rouge dans la barre |
 | Arrêt d'urgence | quitter l'appli | **`tailscaleconnect couper`** ou **Super+Ctrl+Alt+Échap** : tout fermé, accords retirés |
@@ -58,7 +58,7 @@ vérification ici.**
 | **HEVC matériel jusqu'à 120 i/s** | **Oui** (moteur de TailRemote ; 60 i/s en 2560×1600 mesurées ici, 120 non testé) | **Yes** | No (office FPS) | Partial | **Yes** | **Yes** |
 | **Écran virtuel + Match screen** | écrans sans affichage de Hyprland (ceux de TailRemote, Hyprland seulement) | **Yes** (native / 1-click VDD) | Limited / paid | Manual setup | Paid (Warp) | Manual setup |
 | **Déverrouillage à distance (Lock / UAC)** | Pas sous Linux ; l'assistant de TailRemote marche sous macOS (vérifié), pas essayé sous Windows | **Yes** (native helper) | **Yes** | **Yes** | Limited | **Yes** |
-| **CLI pour agents + `SKILL.md`** | **Oui** (celle de TailRemote, plus `garde` / `accepter` / `refuser` / `couper` / `lien` / `appareils` / `regarder`) | **Yes** | No | No | No | No |
+| **CLI pour agents + `SKILL.md`** | **Oui** (celle de TailRemote, plus `garde` / `accepter` / `refuser` / `couper` / `lien` / `appareils` / `regarder` / `liste` / `autoriser` / `retirer` / `historique`) | **Yes** | No | No | No | No |
 | **Dépannage ponctuel d'un proche** | Non (le visiteur doit être sur ton tailnet et sur la liste) | No (needs Tailscale or LAN/VPN) | **Yes** | **Yes** | Account | No (LAN / VPN) |
 | **Hôte Linux** | **Oui** (Omarchy, Linux Mint, GNOME, KDE, sway) | **Yes** (Omarchy · Arch / Hyprland) | **Yes** | **Yes** | Client only | **Yes** |
 | **HDR / 4:4:4 / manette** | Non | No (4:2:0 SDR desktop focus) | No | No | **Yes** (4:4:4 paid) | **Yes** |
@@ -83,7 +83,7 @@ Dans la barre, pendant une session :
   Clic milieu : actualiser.
 - **Carte Tailscale** : nom du PC, état et adresse, interrupteur.
 - **Carte Bureau à distance** : arrêté, prêt ou en session, interrupteur marche / arrêt du service. Chaque demande
-  d'accès dans une carte ambre avec **Refuser** et **Accepter** ; pendant une session, les appareils connectés et un
+  d'accès dans une carte ambre avec **Refuser**, **Regarder** et **Accepter**, pour 15 min, 1 h ou sans limite ; pendant une session, les appareils connectés et un
   gros bouton **Tout couper**.
 - **Ligne Partager** (tailnet actif, hors session) : le lien de connexion `https://<pc>.<tailnet>.ts.net:7443`, un
   bouton **Copier** et un bouton **QR code**. On scanne le QR code avec le téléphone au lieu de taper l'adresse.
@@ -93,6 +93,27 @@ Dans la barre, pendant une session :
   ordinateur du tailnet où TailscaleConnect tourne a un bouton **Connecter ↗** qui l'ouvre dans le navigateur, comme
   « My Devices » dans le panneau de TailRemote (voir plus bas).
 - **Bouton ⚙** : le panneau Tailscale d'origine d'Omarchy, gardé tel quel (nœud de sortie, Mullvad, comptes).
+
+### Qui peut se connecter, et qui l'a fait
+
+<p><img src="docs/tailscaleconnect/widget-acces.png" width="100%" alt="Une demande d'accès avec ses durées, la liste des appareils autorisés et l'historique (données de démo)"></p>
+
+- **Demande d'accès** : avec 15 min ou 1 h, la session elle-même s'arrête à la fin. **Regarder** laisse voir l'écran pour cette
+  fois, sans rien toucher. La notification propose les mêmes choix, et se ferme dès que tu réponds, où que ce soit.
+- **Appareils** : tous ceux de ton tailnet. On en autorise un (contrôler ou regarder), on change ses droits ou on le retire ; sa
+  session s'arrête aussitôt. Un nouvel appareil est lié tout de suite à son identifiant Tailscale : un autre ne peut pas prendre
+  son nom.
+- **Historique** : les dernières sessions avec leur durée, les refus et les coupures.
+
+La même chose dans un terminal, sur tous les bureaux :
+
+```bash
+tailscaleconnect liste                                  # les appareils de ton tailnet, autorisés ou non
+tailscaleconnect autoriser mon-telephone [--regarder]   # l'autoriser (--regarder : sans rien toucher)
+tailscaleconnect retirer mon-telephone                  # le retirer et fermer sa session
+tailscaleconnect accepter mon-telephone --duree 15      # accepter la demande en cours, pour 15 minutes
+tailscaleconnect historique
+```
 
 ### Partager le lien
 
@@ -152,7 +173,7 @@ sudo tailscale up && sudo tailscale set --operator=$USER   # ton utilisateur peu
 
 **TailscaleConnect** est alors dans le menu : un clic allume ou éteint le bureau à distance ; un clic droit copie le lien, coupe
 toutes les sessions, ouvre la liste des appareils autorisés ou active le lancement au démarrage. Le premier lancement crée
-cette liste, `~/.config/tailscaleconnect/garde.json`, vide : il faut y ajouter ton téléphone (voir les réglages plus bas).
+cette liste, `~/.config/tailscaleconnect/garde.json`, vide. Pour y ajouter ton téléphone : `tailscaleconnect liste` donne son nom, puis `tailscaleconnect autoriser mon-telephone`.
 
 **GNOME et KDE** redemandent, avec leur propre fenêtre de partage, à la toute première connexion. Sous GNOME, activer
 **Autoriser l'interaction à distance** avant **Partager**, sinon le visiteur ne peut que regarder. Le bureau retient la réponse.
@@ -182,9 +203,11 @@ registres publics de transparence des certificats.
 ```bash
 tailscaleconnect up                       # lancer (ou systemctl --user start tailscaleconnect, ou l'interrupteur du widget)
 tailscaleconnect garde                    # appareils autorisés, demandes en cours, sessions
-tailscaleconnect accepter <appareil>      # accepter une demande sans passer par la notification
+tailscaleconnect accepter <appareil>      # accepter une demande sans passer par la notification [--duree minutes] [--regarder]
 tailscaleconnect refuser <appareil>       # la refuser (pas de nouvelle demande pendant 2 min)
 tailscaleconnect couper                   # tout fermer tout de suite (aussi Super+Ctrl+Alt+Échap)
+tailscaleconnect liste                    # appareils de ton tailnet, autorisés ou non (autoriser / retirer <appareil> pour changer)
+tailscaleconnect historique [n]           # dernières sessions et derniers refus
 tailscaleconnect lien [--qr]              # lien de connexion pour tes appareils (et son QR code)
 tailscaleconnect appareils                # tes autres ordinateurs, et ceux où TailscaleConnect tourne
 tailscaleconnect regarder <nom>           # voir un autre ordinateur en direct, sans rien toucher
@@ -193,7 +216,7 @@ systemctl --user enable tailscaleconnect  # lancer à l'ouverture de session (co
 ```
 
 Depuis le téléphone (ou une autre machine du tailnet) : ouvrir `https://<pc>.<tailnet>.ts.net:7443`. La page attend la
-réponse du PC : une notification « demande d'accès » propose **Accepter** ou **Refuser** (50 s pour répondre), et le
+réponse du PC : une notification « demande d'accès » propose **Accepter**, **Refuser**, **15 min** ou **Regarder** (50 s pour répondre ; GNOME montre les trois premiers), et le
 widget montre la même demande.
 
 ### Réglages : `~/.config/tailscaleconnect/garde.json`
@@ -218,7 +241,8 @@ Créé au premier lancement **sans aucun appareil autorisé**, relu à chaud.
   StableID vu au premier contact est noté dans `~/.local/state/tailscaleconnect/empreintes.json`, et une autre machine
   qui prendrait ensuite ce nom est refusée (un appareil peut changer son nom, pas son identifiant).
 - `accord_sur_le_pc` : demander l'accord à chaque nouvelle connexion (sinon la liste blanche suffit).
-- `duree_accord_min` : durée d'un accord (1 min à 7 jours).
+- `duree_accord_min` : combien de temps un accord permet de se connecter (1 min à 7 jours). Une session déjà ouverte continue
+  après ; seule une durée choisie en acceptant l'arrête.
 - `reseau_local` : autoriser le mode réseau local de TailRemote (HTTP en clair + jeton) ; les appareils s'y appellent
   `lan-192-168-1-20`.
 - `certificat` : `{"fichier": "…", "cle": "…"}`, seulement pour un tailnet sans certificats `ts.net` : l'hôte fait le HTTPS
@@ -229,7 +253,7 @@ Créé au premier lancement **sans aucun appareil autorisé**, relu à chaud.
 
 Une ligne JSON par événement : `demarrage`, `refuse_inconnu`, `empreinte_enregistree`, `empreinte_differente`,
 `accord_demande`, `accorde`, `refuse`, `sans_reponse`, `accord_expire`, `session_ouverte`, `session_fermee`, `coupure`,
-`arret`.
+`session_arretee` (retiré, refusé ou durée écoulée), `appareil_autorise`, `appareil_retire`, `arret`.
 
 ## Rester proche de TailRemote
 
@@ -290,9 +314,11 @@ TailRemote, surtout sur des hôtes macOS et Windows, et pas refaits sur cette co
 
 ```bash
 cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build linux/build
-ctest --test-dir linux/build                     # 26 tests (ceux de TailRemote + garde commune + bordure + texte + disposition + lien + appareils + regarder + relais HTTPS)
+ctest --test-dir linux/build                     # 27 tests (ceux de TailRemote + garde commune + bordure + texte + disposition + lien + appareils + regarder + relais HTTPS)
 node --test tests/*.test.mjs                     # la page, clavier tactile compris
 linux/tests/tailscaleconnect/banc_garde.sh       # 28 vérifications de la garde, sans navigateur ni écran
+linux/tests/tailscaleconnect/banc_sessions.sh    # de vraies sessions : elles s'arrêtent quand il faut, réponses de la notification
+linux/tests/tailscaleconnect/banc_chromium.sh    # texte et emoji du téléphone dans Chromium, dans un sway invisible
 linux/tests/tailscaleconnect/compare_encodeurs.sh nvenc 15   # banc de performance
 linux/tests/tailscaleconnect/verifier_image.sh   # l'image reçue est-elle bien l'écran ? (comparée en mémoire)
 linux/tests/tailscaleconnect/headscale/banc_headscale.sh   # 22 vérifications sur un tailnet Headscale jetable (Docker ; 20 sans GPU=)
@@ -325,10 +351,9 @@ d'abord : [Hôtes Windows et macOS](docs/tailscaleconnect/WINDOWS-MACOS.fr.md).
 
 - Quand le bureau masque les notifications (vidéo ou jeu en plein écran, ne pas déranger), la demande d'accès ne
   s'affiche pas : elle reste ouverte 50 s dans le widget et pour `tailscaleconnect accepter`.
-- Les emoji tapés au téléphone sortent mal dans les applis Chromium sous Wayland (Chromium coupe le caractère) ; ils
-  passent ailleurs.
+- Les emoji tapés au téléphone dans les applis Chromium sous Wayland sont justes sous Hyprland ; sous sway ils sortent mal
+  (Chromium coupe le caractère, et la fenêtre active n'y est pas connue).
 - Le lien ne marche que dans ton tailnet ; on ne peut pas inviter quelqu'un qui n'en fait pas partie.
-- Si on répond avec `tailscaleconnect accepter`, la notification reste affichée jusqu'à son expiration.
 - Si TailscaleConnect est tué (SIGKILL) pendant une session, la bordure reste rouge : `hyprctl reload` la remet.
 - Sous Linux avec `reseau_local: true`, un visiteur qui a le jeton reçoit la page avec l'état de l'hôte avant l'accord (les API
   restent bloquées jusqu'à l'accord).

@@ -11,8 +11,8 @@ devices and a glass bar widget. The viewer is any browser on a device of the sam
 3. `linux/packaging/tailscaleconnect/installer.sh` (builds, runs the tests, installs for the current user, swaps the
    bar widget; nothing as root), then `omarchy restart shell`.
 4. Tell the user to turn on **HTTPS Certificates** in https://login.tailscale.com/admin/dns if `tailscale cert` fails.
-5. Add the viewing device to `~/.config/tailscaleconnect/garde.json` **only when the user names it**
-   (`tailscale status` gives the names). Never add every device.
+5. Add the viewing device **only when the user names it**: `tailscaleconnect liste` gives the names, then
+   `tailscaleconnect autoriser <device>` (`--regarder`: watch only). Never add every device.
 
 ## Install (Linux Mint 22, Ubuntu 24.04, Debian 13)
 
@@ -23,6 +23,7 @@ opens the desktop's sharing window: the user must turn on **Allow Remote Interac
 ## Use
 
 - Start / stop: `tailscaleconnect up`, `systemctl --user start|stop tailscaleconnect`, or the widget switch.
+- `tailscaleconnect liste`, `autoriser`, `retirer`, `historique` (allow-list and journal; add `--json` to `liste` and `historique`).
 - `tailscaleconnect garde` (state), `accepter <device>`, `refuser <device>`, `couper` (close everything).
 - `tailscaleconnect lien` prints the connection link (`--qr`: also a QR code in the terminal, `--json`: link and QR matrix). It only works for allowed devices on the same tailnet.
 - `tailscaleconnect appareils [--json]` lists the other online computers of the tailnet and whether TailscaleConnect runs there (TCP probe of port 7443 only, never an HTTP request to the other guard).

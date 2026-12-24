@@ -51,6 +51,8 @@ public:
     int decider(const std::string& nom, bool accepter);
     void couper(int sessionsFermees);
     void tour(const std::vector<std::string>& ips);
+    // Sessions à fermer parmi ces adresses : appareil retiré de la liste ou refusé, réseau local refermé. Déjà notées au journal.
+    std::vector<std::string> aFermer(const std::vector<std::string>& ips);
 
 private:
     struct Impl;

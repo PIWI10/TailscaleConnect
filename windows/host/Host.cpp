@@ -640,6 +640,14 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
                     }
                 }
                 state.garde.tour(enSession);
+                for (const auto& ip : state.garde.aFermer(enSession)) {
+                    std::lock_guard lock(mutex);
+                    for (auto it = sessions.begin(); it != sessions.end(); ) {
+                        if (it->second.owner != ip) { ++it; continue; }
+                        expired.push_back(std::move(it->second.session));
+                        it = sessions.erase(it);
+                    }
+                }
                 // Release expired sessions outside `mutex`.
             } else {
                 std::lock_guard lock(mutex);

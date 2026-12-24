@@ -64,7 +64,7 @@ enough to compromise the PC. TailscaleConnect closes that door, and puts the who
 | | TailRemote 2.4 | TailscaleConnect |
 |---|---|---|
 | Who can connect | any device on the tailnet | **allow-list of devices**, checked with `tailscale whois` and **pinned to their stable ID** on first contact |
-| On every new connection | nothing | **Accept / Refuse prompt on the PC** (approval lasts 4 h by default) |
+| On every new connection | nothing | **Accept / Refuse prompt on the PC** (approval lasts 4 h by default), or access for **15 min, 1 h**, or **watch only this time** |
 | Rights | full control | **control** or **view only** per device (no keyboard, mouse, clipboard or files) |
 | During a session | nothing visible | **red window border**, notification on open and close, red bar pill |
 | Emergency stop | quit the app | **`tailscaleconnect couper`** or **Super+Ctrl+Alt+Esc**: everything closed, approvals revoked |
@@ -95,7 +95,7 @@ here.**
 | **Hardware HEVC up to 120fps** | **Yes** (TailRemote's engine; 60 fps at 2560×1600 measured here, 120 fps not tested) | **Yes** | No (office FPS) | Partial | **Yes** | **Yes** |
 | **Virtual display + Match screen** | Hyprland headless displays (TailRemote's, Hyprland only) | **Yes** (native / 1-click VDD) | Limited / paid | Manual setup | Paid (Warp) | Manual setup |
 | **Remote unlock (Lock / UAC)** | Not on Linux; TailRemote's helper works on macOS (checked), not tried on Windows | **Yes** (native helper) | **Yes** | **Yes** | Limited | **Yes** |
-| **Agent-ready CLI + `SKILL.md`** | **Yes** (TailRemote's, plus `garde` / `accepter` / `refuser` / `couper` / `lien` / `appareils` / `regarder`) | **Yes** | No | No | No | No |
+| **Agent-ready CLI + `SKILL.md`** | **Yes** (TailRemote's, plus `garde` / `accepter` / `refuser` / `couper` / `lien` / `appareils` / `regarder` / `liste` / `autoriser` / `retirer` / `historique`) | **Yes** | No | No | No | No |
 | **Ad-hoc support for non-tech users** | No (the viewer must be on your tailnet and on the allow-list) | No (needs Tailscale or LAN/VPN) | **Yes** | **Yes** | Account | No (LAN / VPN) |
 | **Linux host** | **Yes** (Omarchy, Linux Mint, GNOME, KDE, sway) | **Yes** (Omarchy · Arch / Hyprland) | **Yes** | **Yes** | Client only | **Yes** |
 | **HDR / 4:4:4 / Gamepad streaming** | No | No (4:2:0 SDR desktop focus) | No | No | **Yes** (4:4:4 paid) | **Yes** |
@@ -115,7 +115,7 @@ The popups are shown in the header above. In the bar, during a session:
   red dot while an access request waits. Left click: popup. Right click: Tailscale off / on. Middle click: refresh.
 - **Tailscale card**: PC name, state and address, switch.
 - **Remote desktop card**: stopped, ready or in session, with a switch to start or stop the service. Each access
-  request shows up in an amber card with **Refuse** and **Accept**. Connected devices and a big **Cut everything**
+  request shows up in an amber card with **Refuse**, **Watch** (« Regarder ») and **Accept**, for 15 min, 1 h or no limit. Connected devices and a big **Cut everything**
   button appear during a session.
 - **Share row** (when the tailnet is up and no session is running): the connection link
   `https://<pc>.<tailnet>.ts.net:7443`, a **Copy** button and a **QR code** button. Scan the QR code from your phone
@@ -128,6 +128,26 @@ The popups are shown in the header above. In the bar, during a session:
 - **⚙ button**: Omarchy's original Tailscale panel, kept as is for exit nodes, Mullvad and accounts.
 
 The widget texts are in French, like the command-line tool.
+
+### Who can connect, and who did
+
+<p><img src="docs/tailscaleconnect/widget-acces.png" width="100%" alt="An access request with its durations, the list of allowed devices, and the history (demo data)"></p>
+
+- **Access request**: with 15 min or 1 h, the session itself ends when the time is up. **Watch** lets the device see the screen
+  for this time without touching anything. The notification has the same choices, and closes once you answer anywhere.
+- **Devices** (« Appareils »): every device of your tailnet. Allow one (control or watch), change its rights or remove it; its
+  session ends at once. A new device is tied to its Tailscale ID right away, so another one cannot take its name.
+- **History** (« Historique »): the latest sessions with their length, refusals and cut-offs.
+
+The same from a terminal, on any desktop:
+
+```bash
+tailscaleconnect liste                                  # devices of your tailnet, allowed or not
+tailscaleconnect autoriser my-phone [--regarder]        # allow it (--regarder: watch only)
+tailscaleconnect retirer my-phone                       # remove it and end its session
+tailscaleconnect accepter my-phone --duree 15           # accept the pending request, for 15 minutes
+tailscaleconnect historique
+```
 
 ### Share the link
 
@@ -186,7 +206,8 @@ sudo tailscale up && sudo tailscale set --operator=$USER   # lets your user publ
 
 **TailscaleConnect** is then in the menu: a click turns the remote desktop on or off; a right click copies the link, closes
 every session, opens the list of allowed devices or turns on start at login. The first start writes that list,
-`~/.config/tailscaleconnect/garde.json`, with nobody in it: [add your phone](#settings-configtailscaleconnectgardejson).
+`~/.config/tailscaleconnect/garde.json`, with nobody in it. Add your phone: `tailscaleconnect liste` shows its name, then
+`tailscaleconnect autoriser my-phone`.
 
 **GNOME and KDE** ask once more, with their own sharing window, the first time somebody connects. On GNOME, turn on **Allow
 Remote Interaction** before **Share**, otherwise the visitor can only watch. The desktop remembers the answer.
@@ -216,9 +237,11 @@ Transparency logs.
 ```bash
 tailscaleconnect up                       # start (or: systemctl --user start tailscaleconnect, or the widget switch)
 tailscaleconnect garde                    # allowed devices, pending requests, sessions
-tailscaleconnect accepter <device>        # accept a pending request without the notification
+tailscaleconnect accepter <device>        # accept a pending request without the notification [--duree minutes] [--regarder]
 tailscaleconnect refuser <device>         # refuse it (no new request for 2 min)
 tailscaleconnect couper                   # close everything now (also Super+Ctrl+Alt+Esc)
+tailscaleconnect liste                    # devices of your tailnet, allowed or not (autoriser / retirer <device> to change it)
+tailscaleconnect historique [n]           # latest sessions and refusals
 tailscaleconnect lien [--qr]              # connection link for your devices (and its QR code)
 tailscaleconnect appareils                # your other computers, and where TailscaleConnect runs
 tailscaleconnect regarder <name>          # watch another computer live, without touching anything
@@ -227,7 +250,7 @@ systemctl --user enable tailscaleconnect  # start at login (same as the widget s
 ```
 
 From the phone (or another machine on the tailnet), open `https://<pc>.<tailnet>.ts.net:7443`. The page waits for
-the PC's answer: an "access request" notification offers **Accept** or **Refuse** (50 s to answer), and the widget
+the PC's answer: an "access request" notification offers **Accept**, **Refuse**, **15 min** or **Watch** (50 s to answer; GNOME shows the first three), and the widget
 shows the same request.
 
 ### Settings: `~/.config/tailscaleconnect/garde.json`
@@ -252,7 +275,8 @@ Created on first start **with no allowed device**, and re-read live.
   seen on first contact is recorded in `~/.local/state/tailscaleconnect/empreintes.json`, and another machine taking
   that name later is refused (a node can rename itself, not change its ID).
 - `accord_sur_le_pc`: ask on the PC for every new connection (otherwise the allow-list is enough).
-- `duree_accord_min`: how long an approval lasts (1 min to 7 days).
+- `duree_accord_min`: how long an approval is good for connecting (1 min to 7 days). A session already open goes on after
+  that; only a duration chosen when accepting ends it.
 - `reseau_local`: allow TailRemote's LAN mode (plain HTTP + token); devices there are named `lan-192-168-1-20`.
 - `certificat`: `{"fichier": "…", "cle": "…"}`, only for a tailnet without `ts.net` certificates: the host does the HTTPS
   itself instead of `tailscale serve`. See [Headscale and your own certificate](docs/tailscaleconnect/HEADSCALE.md).
@@ -262,7 +286,7 @@ Created on first start **with no allowed device**, and re-read live.
 
 One JSON line per event: `demarrage`, `refuse_inconnu`, `empreinte_enregistree`, `empreinte_differente`,
 `accord_demande`, `accorde`, `refuse`, `sans_reponse`, `accord_expire`, `session_ouverte`, `session_fermee`, `coupure`,
-`arret`.
+`session_arretee` (removed, refused or time up), `appareil_autorise`, `appareil_retire`, `arret`.
 
 ```json
 {"quand":"2026-12-21T18:25:16+0100","evenement":"accorde","appareil":"my-phone","ip":"100.64.0.9","detail":"notification"}
@@ -282,6 +306,8 @@ changes can be merged every week with `scripts/tailscaleconnect-amont.sh` (merge
 | `linux/src/x11/tsconnect_x11.c/.h` | X11 desktops (Linux Mint…): capture (XShm, XDamage), input (XTest), red frame around the screen |
 | `linux/src/host/tsconnect_bordure.c` | Hyprland border colour conversion (tested alone, hex only) |
 | `linux/src/host/tsconnect_regarder.c/.js` | `regarder` sub-command: opens the other PC's page in a separate Chromium window (driven through a pipe, no debugging port) with a script that blocks every input before the page loads |
+| `linux/src/host/tsconnect_reglages.c/.h`, `tsconnect_fichiers.c/.h` | `liste`, `autoriser`, `retirer`, `historique`: the allow-list rewritten without losing anything else in the file, the journal read back |
+| `linux/src/host/tsconnect_chromium.c/.h` | recognises Chromium and Electron windows, which need their own way of typing emoji on Wayland |
 | `linux/src/host/tsconnect_appareils.c/.h` | `appareils` sub-command: online computers of the tailnet, TCP probe of port 7443 (never reaches the other guard) |
 | `linux/src/host/tsconnect_tls.c/.h`, `tsconnect_publier.c/.h` | built-in HTTPS relay on the tailnet interface, and the choice between it and `tailscale serve` |
 | `linux/src/encoder/tsconnect_gpu.c/.h` | screen image handed to NVENC without leaving the NVIDIA card (dmabuf → OpenGL → CUDA), scaling included |
@@ -397,9 +423,11 @@ this fork**. Details, method and raw data:
 
 ```bash
 cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build linux/build
-ctest --test-dir linux/build                     # 26 tests (TailRemote's + shared guard + border + text + layout + link + devices + watch + HTTPS relay)
+ctest --test-dir linux/build                     # 27 tests (TailRemote's + shared guard + border + text + layout + link + devices + watch + HTTPS relay)
 node --test tests/*.test.mjs                     # viewer page, touch keyboard included
 linux/tests/tailscaleconnect/banc_garde.sh       # 28 checks of the guard, no browser, nothing on screen
+linux/tests/tailscaleconnect/banc_sessions.sh    # real sessions: they end when they should, notification answers
+linux/tests/tailscaleconnect/banc_chromium.sh    # phone text and emoji in Chromium, in an invisible sway
 linux/tests/tailscaleconnect/compare_encodeurs.sh nvenc 15   # performance bench
 linux/tests/tailscaleconnect/verifier_image.sh   # is the received image really the screen? (compared in memory)
 linux/tests/tailscaleconnect/headscale/banc_headscale.sh   # 22 checks on a throwaway Headscale tailnet (Docker; 20 without GPU=)
@@ -432,10 +460,9 @@ a Windows 11 virtual machine. Both are unsigned and published as CI artifacts, n
 
 - When the desktop hides notifications (full-screen video or game, do not disturb), the access request does not show up:
   it stays open for 50 s in the bar widget and for `tailscaleconnect accepter`.
-- Emoji typed on the phone come out wrong in Chromium-based apps on Wayland (Chromium cuts the character); they are fine
-  elsewhere.
+- Emoji typed on the phone in Chromium-based apps on Wayland are right on Hyprland; on sway they come out wrong (Chromium cuts
+  the character, and the active window is not known there).
 - The link only works inside your tailnet; there is no way to invite someone outside it.
-- When answering with `tailscaleconnect accepter`, the notification stays until it times out.
 - If TailscaleConnect is killed (SIGKILL) during a session, the border stays red: `hyprctl reload` restores it.
 - On Linux with `reseau_local: true`, a visitor holding the token gets the page with the host state before approval (APIs stay
   blocked until approval).
