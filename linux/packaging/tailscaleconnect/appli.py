@@ -42,7 +42,7 @@ window.tsc { background: #131316; }
 .tsc switch:checked { background: rgba(92,207,153,.45); border-color: rgba(92,207,153,.6); }
 .tsc switch slider { background: white; border: none; border-radius: 999px; min-width: 20px; min-height: 20px; }
 .tsc switch image { color: transparent; }
-.tsc scrollbar { background: transparent; } .tsc headerbar { background: #1a1a1e; border: none; box-shadow: none; min-height: 38px; } .tsc headerbar .title { font-size: 13px; }
+.tsc scrollbar { background: transparent; } .tsc headerbar { background: #1a1a1e; border: none; box-shadow: none; min-height: 38px; } .tsc headerbar .title { font-size: 13px; } .tsc headerbar button.titlebutton { padding: 2px; min-height: 18px; min-width: 18px; }
 """
 
 

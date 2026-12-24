@@ -301,15 +301,31 @@ async def accord(nav):
     await ctx.close()
 
 
+def boutons_blancs(im):
+    """Les rectangles des boutons pleins (blancs) : le lecteur de texte les saute quand ils sont entourés de noir."""
+    m = np.asarray(im.convert("L"))[::4, ::4] > 215; vu = np.zeros_like(m); out = []
+    for y, x in zip(*np.nonzero(m)):
+        if vu[y, x]: continue
+        pile, xs, ys = [(y, x)], [], []; vu[y, x] = True
+        while pile:
+            j, i = pile.pop(); xs.append(i); ys.append(j)
+            for b, a in ((j + 1, i), (j - 1, i), (j, i + 1), (j, i - 1)):
+                if 0 <= b < m.shape[0] and 0 <= a < m.shape[1] and m[b, a] and not vu[b, a]: vu[b, a] = True; pile.append((b, a))
+        l, h = (max(xs) - min(xs) + 1) * 4, (max(ys) - min(ys) + 1) * 4
+        if l > 60 and 20 <= h <= 44: out.append((min(xs) * 4, min(ys) * 4, min(xs) * 4 + l, min(ys) * 4 + h))
+    return out
+
+
 def chercher_texte(im, mot):
-    """Position d'un mot dans l'image, ou None. Le texte est clair sur sombre ou l'inverse : plusieurs lectures."""
-    g = im.convert("L").resize((im.size[0] * 3, im.size[1] * 3))
-    for inverse in (False, True):
-        (g.point(lambda v: 255 - v) if inverse else g).save("/tmp/ocr.png")
-        for mode in (11, 12, 6):
-            for l in dans(f"tesseract /tmp/ocr.png - --psm {mode} -c tessedit_create_tsv=1 2>/dev/null").splitlines()[1:]:
-                c = l.split("\t")
-                if len(c) > 11 and c[11].strip(" \"'").lower() == mot.lower(): return (int(c[6]) + int(c[8]) // 2) // 3, (int(c[7]) + int(c[9]) // 2) // 3
+    """Position d'un mot dans l'image, ou None."""
+    for x0, y0, x1, y1 in boutons_blancs(im):
+        im.crop((x0 + 10, y0 + 2, x1 - 10, y1 - 2)).convert("L").resize(((x1 - x0 - 20) * 4, (y1 - y0 - 4) * 4)).save("/tmp/ocr.png")
+        if mot.lower() in dans("tesseract /tmp/ocr.png - --psm 7 2>/dev/null").lower(): return (x0 + x1) // 2, (y0 + y1) // 2
+    im.convert("L").resize((im.size[0] * 3, im.size[1] * 3)).save("/tmp/ocr.png")
+    for mode in (11, 12, 6):
+        for l in dans(f"tesseract /tmp/ocr.png - --psm {mode} -c tessedit_create_tsv=1 2>/dev/null").splitlines()[1:]:
+            c = l.split("\t")
+            if len(c) > 11 and c[11].strip(" \"'").lower() == mot.lower(): return (int(c[6]) + int(c[8]) // 2) // 3, (int(c[7]) + int(c[9]) // 2) // 3
     return None
 
 
