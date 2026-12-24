@@ -149,16 +149,23 @@ async def regarder_seulement(nav):
 async def dans_chromium(nav):
     """Le même texte dans une page de Chromium : il lit le clavier autrement que les applis du bureau."""
     print("Téléphone, dans Chromium", flush=True)
-    with open("/tmp/page.html", "w") as f: f.write("<title>essai</title><textarea autofocus style='position:fixed;inset:0;width:100%;height:100%'></textarea>")
+    with open("/tmp/page.html", "w") as f: f.write("<title>essai</title><textarea autofocus style='position:fixed;inset:0;width:100%;height:100%'></textarea><script>onmousedown = e => clic = [e.clientX, e.clientY + outerHeight - innerHeight]</script>")
     c = subprocess.Popen(["chromium", "--no-sandbox", "--ozone-platform=wayland", "--user-data-dir=/tmp/cible", "--no-first-run", "--password-store=basic", "--start-maximized",
                           "--remote-debugging-port=9333", "file:///tmp/page.html"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     hote(True, False); await pret()
-    ctx, pg = await ouvrir(nav, tactile=True)
+    ctx, pg = await ouvrir(nav)
     try:
         if await video(pg) is None: return dit("l'image arrive", False)
-        await pg.wait_for_timeout(4000)
+        await pg.wait_for_timeout(3500)
         cible = await nav.browser_type.connect_over_cdp("http://127.0.0.1:9333"); page = cible.contexts[0].pages[0]
-        x0, y0, l, h = await pg.evaluate(CADRE); await pg.touchscreen.tap(x0 + l / 2, y0 + h / 2); await pg.wait_for_timeout(800)
+        x0, y0, l, h = await pg.evaluate(CADRE); await pg.mouse.click(x0 + l * 0.7, y0 + h * 0.6); await pg.wait_for_timeout(700)
+        e, c0 = ecran().size, await page.evaluate("typeof clic === 'undefined' ? [-99, -99] : clic")
+        if BUREAU == "gnome": c0[1] += 32      # la barre du haut
+        dit("le clic tombe au bon endroit", abs(c0[0] - e[0] * 0.7) <= 4 and abs(c0[1] - e[1] * 0.6) <= 4, (c0, [e[0] * 0.7, e[1] * 0.6]))
+        await ctx.close(); await asyncio.sleep(1)
+        ctx, pg = await ouvrir(nav, tactile=True)
+        if await video(pg) is None: return dit("l'image arrive", False)
+        await pg.wait_for_timeout(1000)
         await m.taper_au_telephone(ctx, pg); await pg.wait_for_timeout(800); ecran().save(f"{SORTIE}/chromium.png")
         t = await page.evaluate("document.querySelector('textarea').value"); dit("clavier du téléphone, accents et emoji", t == PHRASE, repr(t))
     finally: c.terminate(); await ctx.close()

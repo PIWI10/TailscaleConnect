@@ -191,7 +191,7 @@ every session, opens the list of allowed devices or turns on start at login. The
 **GNOME and KDE** ask once more, with their own sharing window, the first time somebody connects. On GNOME, turn on **Allow
 Remote Interaction** before **Share**, otherwise the visitor can only watch. The desktop remembers the answer.
 
-**Omarchy, from source** — requirements: Omarchy (Hyprland), `cmake`, `ninja`, `wayland-protocols`, PipeWire, Tailscale, `jq`.
+**Omarchy, from source** — requirements: Omarchy (Hyprland), `cmake`, `ninja`, `wayland-protocols`, PipeWire, `libei`, `libxtst`, `libxdamage`, `libxrandr`, Tailscale, `jq`.
 
 ```bash
 git clone https://github.com/PIWI10/TailscaleConnect
@@ -418,11 +418,13 @@ fcitx5: foot, kitty (X11), Zen (Firefox), Chromium on Wayland and X11.
 | Desktop | What was checked |
 |---|---|
 | **Omarchy** (Hyprland) | everything, every day, on a real PC |
-| **Linux Mint 22** (Cinnamon, X11) | in a container: picture, mouse, AZERTY keys, phone keyboard with emoji, clipboard both ways, view-only, red frame, Accept from the notification, `.deb` install. Not on a real PC yet: sound, several screens, hardware encoding |
-| **GNOME 51, KDE Plasma 6.8** (Wayland) | in a container: picture, mouse, keys, phone keyboard with emoji, clipboard, view-only. No red frame: the desktop shows its own sharing indicator. Not on a real PC yet |
+| **Linux Mint 22** (Cinnamon, X11) | in a container: picture, mouse, AZERTY keys, phone keyboard with emoji, clipboard both ways, view-only, red frame, Accept from the notification; `.deb` install, start from the menu and at login. Not on a real PC yet: sound, several screens, hardware encoding |
+| **GNOME 51, KDE Plasma 6.8** (Wayland) | in a container, desktop apps and Chromium: picture, mouse, keys, phone keyboard with emoji, clipboard, view-only; the sharing window on GNOME (KDE's was not seen, its answer was set beforehand). No red frame: the desktop shows its own sharing indicator. Not on a real PC yet |
 | **sway** | headless: display list, 30 fps stream, keyboard text, the 28-check guard bench. No red border (notifications only) |
 
-Xfce and MATE use the same X11 code and were not tried. Older GNOME and KDE versions (Ubuntu 24.04, Debian 13) were not tried either.
+Xfce and MATE use the same X11 code and were not tried. Older GNOME and KDE versions (Ubuntu 24.04, Debian 13) were not tried
+either. On KDE, the `.deb` is built with a `libei` too old to send free text: characters missing from the keyboard layout (emoji,
+`œ` on QWERTY) are dropped there; the Arch package types them.
 
 **Windows and macOS hosts exist with the same guard.** The macOS host has been checked on a real Mac, the Windows host in
 a Windows 11 virtual machine. Both are unsigned and published as CI artifacts, not as releases. Read

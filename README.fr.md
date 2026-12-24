@@ -157,7 +157,7 @@ cette liste, `~/.config/tailscaleconnect/garde.json`, vide : il faut y ajouter t
 **GNOME et KDE** redemandent, avec leur propre fenêtre de partage, à la toute première connexion. Sous GNOME, activer
 **Autoriser l'interaction à distance** avant **Partager**, sinon le visiteur ne peut que regarder. Le bureau retient la réponse.
 
-**Omarchy, depuis les sources** — prérequis : Omarchy (Hyprland), `cmake`, `ninja`, `wayland-protocols`, PipeWire, Tailscale, `jq`.
+**Omarchy, depuis les sources** — prérequis : Omarchy (Hyprland), `cmake`, `ninja`, `wayland-protocols`, PipeWire, `libei`, `libxtst`, `libxdamage`, `libxrandr`, Tailscale, `jq`.
 
 ```bash
 git clone https://github.com/PIWI10/TailscaleConnect
@@ -311,11 +311,13 @@ foot, kitty (X11), Zen (Firefox), Chromium en Wayland et en X11.
 | Bureau | Ce qui a été vérifié |
 |---|---|
 | **Omarchy** (Hyprland) | tout, tous les jours, sur un vrai PC |
-| **Linux Mint 22** (Cinnamon, X11) | dans un conteneur : image, souris, touches AZERTY, clavier du téléphone avec emoji, presse-papiers dans les deux sens, regarder seulement, cadre rouge, Accepter depuis la notification, installation du `.deb`. Pas encore sur un vrai PC : son, plusieurs écrans, encodage matériel |
-| **GNOME 51, KDE Plasma 6.8** (Wayland) | dans un conteneur : image, souris, touches, clavier du téléphone avec emoji, presse-papiers, regarder seulement. Pas de cadre rouge : le bureau montre son propre témoin de partage. Pas encore sur un vrai PC |
+| **Linux Mint 22** (Cinnamon, X11) | dans un conteneur : image, souris, touches AZERTY, clavier du téléphone avec emoji, presse-papiers dans les deux sens, regarder seulement, cadre rouge, Accepter depuis la notification ; installation du `.deb`, lancement par le menu et à l'ouverture de session. Pas encore sur un vrai PC : son, plusieurs écrans, encodage matériel |
+| **GNOME 51, KDE Plasma 6.8** (Wayland) | dans un conteneur, applis du bureau et Chromium : image, souris, touches, clavier du téléphone avec emoji, presse-papiers, regarder seulement ; la fenêtre de partage de GNOME (celle de KDE n'a pas été vue, sa réponse était posée d'avance). Pas de cadre rouge : le bureau montre son propre témoin de partage. Pas encore sur un vrai PC |
 | **sway** | sans affichage : liste des écrans, flux à 30 images/s, texte du clavier, les 28 vérifications de la garde. Pas de bordure rouge (notifications seulement) |
 
 Xfce et MATE passent par le même code X11 et n'ont pas été essayés. Les versions plus anciennes de GNOME et KDE (Ubuntu 24.04, Debian 13) non plus.
+Sous KDE, le `.deb` est compilé avec un `libei` trop ancien pour envoyer du texte libre : les caractères absents du clavier (emoji, `Ç`)
+y sont perdus ; le paquet Arch les tape.
 
 **Les hôtes Windows et macOS existent avec la même garde.** L'hôte macOS a été vérifié sur un vrai Mac, l'hôte Windows dans
 une machine virtuelle Windows 11. Aucun n'est signé : ce sont des fichiers de CI, pas des versions publiées. À lire
