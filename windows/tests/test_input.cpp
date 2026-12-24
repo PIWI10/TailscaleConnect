@@ -1,4 +1,5 @@
 #include "../host/rtc/Input.h"
+#include "../host/rtc/TsFrappe.h"
 
 #include <atomic>
 #include <cmath>
@@ -720,6 +721,19 @@ void testBinaryText() {
     }
 }
 
+void testFrappe() {      // TailscaleConnect : la bonne touche en AZERTY, et l'Unicode pour le reste
+    const HKL azerty = LoadKeyboardLayoutW(L"0000040C", KLF_NOTELLSHELL);
+    if (!azerty || LOWORD(reinterpret_cast<uintptr_t>(azerty)) != 0x040C) return;
+    TsFrappe f;
+    CHECK(tsFrappe(L'a', azerty, f) && f.touche == 0x10 && !f.maj && !f.altGr);
+    CHECK(tsFrappe(L'A', azerty, f) && f.touche == 0x10 && f.maj);
+    CHECK(tsFrappe(L'\u00E9', azerty, f) && f.touche == 0x03 && !f.maj);
+    CHECK(tsFrappe(L'1', azerty, f) && f.touche == 0x02 && f.maj);
+    CHECK(tsFrappe(L'\u20AC', azerty, f) && f.touche == 0x12 && f.altGr);
+    CHECK(!tsFrappe(L'^', azerty, f) || f.altGr);      // jamais la touche morte
+    CHECK(!tsFrappe(L'\u0153', azerty, f) && !tsFrappe(static_cast<wchar_t>(0xD83D), azerty, f) && !tsFrappe(L'\n', azerty, f));
+}
+
 void testMagnify() {
     RecordedSink sink;
     Input input(RECT{0, 0, 1920, 1080}, &RecordedSink::callback, &sink);
@@ -779,6 +793,7 @@ int main(int argc, char** argv) {
     testLayoutTranslationMatrix();
     testFractionalWheelAndClose();
     testBinaryText();
+    testFrappe();
     testMagnify();
     if (argc > 1 && std::strcmp(argv[1], "--live") == 0) {
         testLiveSendInput();

@@ -1,4 +1,5 @@
 #include "Input.h"
+#include "TsFrappe.h"
 #include "media/DesktopSync.h"
 #include <algorithm>
 #include <chrono>
@@ -9,6 +10,8 @@
 namespace tv {
 namespace {
 constexpr uint8_t kControlLeftScan = 0x1Du;
+constexpr uint8_t kShiftLeftScan = 0x2Au;
+constexpr uint8_t kAltRightScan = 0xB8u;      // étendue : Windows y ajoute Ctrl gauche, comme un vrai AltGr
 constexpr uint8_t kPauseSlot = 0x45u;
 constexpr uint8_t kHangulSlot = 0x7Fu;
 constexpr uint8_t kHanjaSlot = 0xFFu;
@@ -309,7 +312,23 @@ void Input::receiveBinary(const uint8_t* data, size_t len) {
         if (size <= 0) return;
         std::wstring chars(static_cast<size_t>(size), L'\0');
         if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, textPtr, static_cast<int>(byteLen), chars.data(), size) <= 0) return;
-        for (wchar_t c : chars) {
+        // TailscaleConnect : de vraies touches quand la disposition a le caractère, sauf verrouillage majuscules ou touche tenue.
+        const HWND devant = sink_ ? nullptr : GetForegroundWindow();
+        const HKL disposition = devant ? GetKeyboardLayout(GetWindowThreadProcessId(devant, nullptr)) : nullptr;
+        const bool simple = disposition && !(GetKeyState(VK_CAPITAL) & 1) && !(keys_[0] | keys_[1] | keys_[2] | keys_[3]);
+        size_t enUnicode = 0;
+        for (size_t i = 0; i < chars.size(); ++i) {
+            const wchar_t c = chars[i];
+            TsFrappe f;
+            if (simple && tsFrappe(c, disposition, f)) {
+                if (f.altGr) sendKey(kAltRightScan, false);
+                if (f.maj) sendKey(kShiftLeftScan, false);
+                sendKey(f.touche, false);
+                sendKey(f.touche, true);
+                if (f.maj) sendKey(kShiftLeftScan, true);
+                if (f.altGr) sendKey(kAltRightScan, true);
+                continue;
+            }
             INPUT pair[2]{};
             for (auto& event : pair) {
                 event.type = INPUT_KEYBOARD;
@@ -318,6 +337,9 @@ void Input::receiveBinary(const uint8_t* data, size_t len) {
             }
             pair[1].ki.dwFlags |= KEYEVENTF_KEYUP;
             sendInputs(2, pair);
+            // Le Bloc-notes de Windows 11 lit ce caractère après coup : trop vite, il répète le suivant.
+            const bool moitie = c >= 0xD800 && c <= 0xDBFF;
+            if (!sink_ && !moitie) Sleep(++enUnicode <= 60 ? 15 : 3);
         }
         break;
     }
