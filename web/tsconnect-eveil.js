@@ -4,14 +4,8 @@
 // d'écran (Screen Wake Lock, page en HTTPS). Le navigateur le relâche tout seul quand la page
 // passe en arrière-plan : on le redemande au retour. Dès que la session se ferme, on le rend,
 // et le téléphone retrouve sa mise en veille normale.
-import { current } from './session.js';
-
 let verrou = null;
 let demandeEnCours = false;
-
-function sessionConnectee() {
-  return current?.pc?.connectionState === 'connected';
-}
 
 async function prendre() {
   if (verrou || demandeEnCours || !('wakeLock' in navigator)) return;
@@ -33,10 +27,12 @@ async function rendre() {
   try { await v?.release(); } catch {}
 }
 
-function ajuster() {
-  if (sessionConnectee()) prendre();
-  else if (verrou) rendre();
+// `connectee` : la session en cours est-elle établie ? Appelée par app.js, qui seul connaît la session.
+export function installerEveil(connectee) {
+  const ajuster = () => {
+    if (connectee()) prendre();
+    else if (verrou) rendre();
+  };
+  document.addEventListener('visibilitychange', ajuster);
+  setInterval(ajuster, 2000);
 }
-
-document.addEventListener('visibilitychange', ajuster);
-setInterval(ajuster, 2000);

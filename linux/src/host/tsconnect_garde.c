@@ -7,6 +7,7 @@
  * l'hôte prévues pour ça.
  */
 #include "tsconnect_garde.h"
+#include "x11/tsconnect_x11.h"
 
 #include "tr_host_internal.h"
 #include "tr_json.h"
@@ -121,7 +122,9 @@ static void journal(void *donnees, const char *evenement, const char *appareil, 
     if (strcmp(evenement, "session_ouverte") == 0) {
         char corps[192];
         snprintf(corps, sizeof(corps), "%s est connecté à ce PC. Pour tout couper : tailscaleconnect couper", appareil);
-        notifier("TailscaleConnect : session ouverte", corps, true);
+        /* Sous Cinnamon et GNOME, une notification urgente reste jusqu'au clic et retient les suivantes : elle cacherait la
+         * prochaine demande d'accès. Le cadre rouge ou l'indicateur du bureau suffisent à dire que la session dure. */
+        notifier("TailscaleConnect : session ouverte", corps, getenv("HYPRLAND_INSTANCE_SIGNATURE") != NULL);
     } else if (strcmp(evenement, "session_fermee") == 0) {
         notifier("TailscaleConnect : session terminée", appareil, false);
     }
@@ -442,6 +445,9 @@ static void tour_de_veille(void) {
     pthread_mutex_unlock(&G.mu);
 
     /* La bordure se change hors du verrou (hyprctl peut prendre un moment). */
+#ifdef TSCONNECT_X11
+    if ((avant != 0) != (n != 0) && !getenv("TSCONNECT_BANC_SILENCE") && tsconnect_x11_session()) tsconnect_x11_cadre(n > 0);
+#endif
     if (!avant && n > 0) bordure_session(true);
     else if (avant && n == 0) bordure_session(false);
 }

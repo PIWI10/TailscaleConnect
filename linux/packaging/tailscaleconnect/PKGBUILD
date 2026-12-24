@@ -3,14 +3,17 @@
 pkgname=tailscaleconnect
 pkgver=${TSC_VERSION:-0.0.0}
 pkgrel=1
-pkgdesc="Remote desktop for Omarchy over Tailscale, with a device allow-list and Accept/Refuse on the PC (hardened TailRemote)"
+pkgdesc="Remote desktop for Linux over Tailscale, with a device allow-list and Accept/Refuse on the PC (hardened TailRemote)"
 arch=('x86_64' 'aarch64')
 url="https://github.com/PIWI10/TailscaleConnect"
 license=('AGPL-3.0-only' 'MIT')
-depends=('wayland' 'libpipewire' 'wl-clipboard' 'curl' 'openssl' 'tailscale' 'libnotify')
+depends=('wayland' 'libpipewire' 'libei' 'libx11' 'libxext' 'libxrandr' 'libxtst' 'libxfixes' 'libxdamage' 'wl-clipboard' 'curl' 'openssl' 'tailscale' 'libnotify')
 makedepends=('cmake' 'ninja' 'gcc' 'pkgconf' 'wayland-protocols' 'python')
 optdepends=(
     'hyprland: capture, input and the red session border'
+    'xdg-desktop-portal: capture and input on GNOME and KDE'
+    'xclip: clipboard on X11 desktops'
+    'x264: software encoding when the GPU has none'
     'jq: tailscaleconnect-widget swaps the Omarchy bar widget'
 )
 options=('!debug')

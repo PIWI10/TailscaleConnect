@@ -45,7 +45,7 @@ grep -q "TSCONNECT_ENCODEUR" linux/src/encoder/tr_encoder.c || { echo "Point d'a
 grep -q "tsconnect_saisie(" linux/src/host/tr_host_media.c && grep -q "tsconnect_raccourci(" linux/src/host/tr_host_media.c || { echo "Point d'accroche perdu : saisie de texte" >&2; exit 3; }
 grep -q "installerClavier" web/input-touch.js || { echo "Point d'accroche perdu : web/input-touch.js (clavier tactile)" >&2; exit 3; }
 grep -q "TSCONNECT_TEXTE_MARQUE" linux/src/tr_input_keyboard.c || { echo "Point d'accroche perdu : tr_input_keyboard.c (table de texte prise pour la disposition)" >&2; exit 3; }
-grep -q "tsconnect-eveil.js" web/index.html || { echo "Point d'accroche perdu : web/index.html (veille)" >&2; exit 3; }
+grep -q "installerEveil(" web/app.js || { echo "Point d'accroche perdu : web/app.js (veille)" >&2; exit 3; }
 grep -q "DEFAULT_CDN_BASE = '/i18n'" web/i18n.js || { echo "Traductions de nouveau chargées depuis l'extérieur : web/i18n.js" >&2; exit 3; }
 if grep -rnE "https?://[a-z0-9.-]*tailremote\.com" web/*.js | grep -v "SKILL.md" | grep -q .; then
     echo "Nouvel appel vers tailremote.com dans la page :" >&2

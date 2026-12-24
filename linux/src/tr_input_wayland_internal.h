@@ -62,6 +62,7 @@ typedef struct tr_input_output {
 
 struct tr_input {
     pthread_mutex_t lock;
+    struct tsconnect_x11_saisie *x11;   /* TailscaleConnect : bureau X11, sans Wayland */
 
     struct wl_display *display;
     struct wl_registry *registry;

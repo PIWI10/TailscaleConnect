@@ -175,6 +175,7 @@ struct tr_capture {
     bool                 portal_is_virtual;
     tr_portal_session_t *portal_session;
     tr_capture_pw_t     *pw_cap;
+    struct tsconnect_x11_capture *x11;   /* TailscaleConnect : bureau X11 */
 };
 
 bool tr_capture_has_sway_sock(void);

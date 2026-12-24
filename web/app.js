@@ -11,6 +11,7 @@ import { installPanels } from './panels.js';
 import { $, initOverlay } from './overlay.js';
 import { codecName, initSession } from './session.js';
 import { creerReprise } from './tsconnect-ecran.js';
+import { installerEveil } from './tsconnect-eveil.js';
 
 function measureViewerHz() {
   return new Promise((resolve) => {
@@ -520,6 +521,7 @@ function startViewer() {
     getTransfer: () => transfer,
     getOverlay: () => overlay,
   });
+  installerEveil(() => getCurrent()?.pc?.connectionState === 'connected');      // TailscaleConnect
   overlay = initOverlay({
     getHost,
     getPrefs,

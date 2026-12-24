@@ -1,4 +1,5 @@
 #include "tr_input_wayland_internal.h"
+#include "x11/tsconnect_x11.h"
 /* Linux evdev mouse button codes (<linux/input-event-codes.h>) */
 enum {
     TR_BTN_LEFT   = 0x110,
@@ -300,6 +301,15 @@ tr_input_t *tr_input_create_for_display(const char *display_id) {
         return NULL;
     }
 
+#ifdef TSCONNECT_X11
+    if (tsconnect_x11_session() && (in->x11 = tsconnect_x11_saisie_creer(display_id))) {
+        tr_xkb_init(&in->xkb);
+        tr_input_hypr_init(&in->hypr);
+        tr_input_portal_init(&in->portal);
+        tr_input_portal_attach(&in->portal, &tsconnect_x11_ops, in->x11);
+        return in;
+    }
+#endif
     in->display = wl_display_connect(NULL);
     if (!in->display) {
         pthread_mutex_destroy(&in->lock);
@@ -364,6 +374,9 @@ void tr_input_set_output(tr_input_t *in, const char *display_id) {
     } else {
         in->target_output_name[0] = '\0';
     }
+#ifdef TSCONNECT_X11
+    if (in->x11) tsconnect_x11_saisie_viser(in->x11, display_id);
+#endif
     if (in->display) {
         tr_input_sync_events_locked(in, true, false);
         in->outputs_dirty = false;
@@ -377,6 +390,10 @@ void tr_input_set_portal_session(tr_input_t *in, struct tr_portal_session *porta
         return;
     }
     pthread_mutex_lock(&in->lock);
+    if (in->x11) {      /* TailscaleConnect : la prise est déjà celle de X11 */
+        pthread_mutex_unlock(&in->lock);
+        return;
+    }
     if (portal) {
         const struct tr_portal_session_base *base = (const struct tr_portal_session_base *)portal;
         tr_input_portal_attach(&in->portal, base->ops, portal);
@@ -439,6 +456,10 @@ void tr_input_destroy(tr_input_t *in) {
         in->seat = NULL;
     }
     tr_input_portal_detach(&in->portal);
+#ifdef TSCONNECT_X11
+    tsconnect_x11_saisie_detruire(in->x11);
+    in->x11 = NULL;
+#endif
     tr_input_hypr_close(&in->hypr);
     tr_xkb_destroy(&in->xkb);
     if (in->registry) {

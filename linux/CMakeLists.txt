@@ -34,6 +34,7 @@ find_program(WAYLAND_SCANNER wayland-scanner REQUIRED)
 pkg_check_modules(PIPEWIRE QUIET IMPORTED_TARGET libpipewire-0.3)
 pkg_check_modules(SYSTEMD QUIET IMPORTED_TARGET libsystemd)
 pkg_check_modules(LIBEI QUIET IMPORTED_TARGET libei-1.0>=1.1)
+pkg_check_modules(TSCONNECT_X11 QUIET IMPORTED_TARGET x11 xext xrandr xtst xfixes xdamage)   # TailscaleConnect : Linux Mint…
 
 set(TR_WL_GENERATED_HDRS "")
 set(TR_WL_GENERATED_SRCS "")
@@ -158,6 +159,7 @@ set(TR_LINUX_SOURCES
   src/capture/tr_capture_hypr.c
   src/capture/tr_capture_displays.c
   src/capture/tsconnect_sorties.c
+  $<$<BOOL:${TSCONNECT_X11_FOUND}>:src/x11/tsconnect_x11.c>
   src/capture/tr_capture_sway.c
   src/capture/tr_capture_wayland.c
   src/capture/tr_capture_wayland_dmabuf.c
@@ -731,6 +733,10 @@ if(BUILD_TESTING)
   endif()
 endif()
 
+if(TSCONNECT_X11_FOUND)
+  target_compile_definitions(tailremote PRIVATE TSCONNECT_X11=1)
+  target_link_libraries(tailremote PRIVATE PkgConfig::TSCONNECT_X11)
+endif()
 if(LIBEI_FOUND AND SYSTEMD_FOUND)
   foreach(target tailremote test_portal_pipewire)
     if(TARGET ${target})

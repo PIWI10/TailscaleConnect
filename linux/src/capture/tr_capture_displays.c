@@ -4,6 +4,7 @@
 
 #include "tsconnect_sorties.h"
 #include "tr_capture_internal.h"
+#include "x11/tsconnect_x11.h"
 #include "tr_json.h"
 #include "util/tr_hypr.h"
 #include "xdg-output-unstable-v1-client-protocol.h"
@@ -390,6 +391,9 @@ int tr_capture_list_displays(tr_display_t *out, int max_out) {
     if (!out || max_out <= 0) {
         return -1;
     }
+#ifdef TSCONNECT_X11
+    if (tsconnect_x11_session()) return tsconnect_x11_ecrans(out, max_out);
+#endif
     if (has_hyprland_sig()) {
         int n = list_displays_hypr(out, max_out);
         if (n >= 0) {

@@ -334,8 +334,8 @@ static bool refresh_tailscale_state(tr_host_t *host, bool force_query) {
                 pthread_mutex_unlock(&host->mu);
                 if (!was_ready) {
                     char note[384];
-                    snprintf(note, sizeof(note), "Listening at %s", fresh.url);
-                    tr_omarchy_notify("TailRemote ready", note);
+                    snprintf(note, sizeof(note), "Joignable à %s", fresh.url);
+                    tr_omarchy_notify("TailscaleConnect est prêt", note);
                 }
                 return false;
             }
@@ -625,8 +625,8 @@ int tr_host_start(tr_host_t *host) {
     }
 
     char note[384];
-    snprintf(note, sizeof(note), "Listening at %s", host->url);
-    tr_omarchy_notify("TailRemote ready", note);
+    snprintf(note, sizeof(note), "Joignable à %s", host->url);
+    tr_omarchy_notify("TailscaleConnect est prêt", note);
     return 0;
 }
 
