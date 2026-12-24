@@ -292,8 +292,9 @@ async def accord(nav):
         ecran().save(f"{SORTIE}/acceptee.png")
     await ctx.close(); await asyncio.sleep(8)
     ctx, pg, d = await demande_affichee(nav, "demande3.png")
+    dans("xdotool mousemove 100 700"); await asyncio.sleep(0.5)      # Cinnamon garde une notification tant que la souris est dessus
     avant = lu(ecran())
-    r = dans("/out/tailscaleconnect-banc accepter telephone-test --duree 15 --port 17472"); await asyncio.sleep(1.2)
+    r = dans("/out/tailscaleconnect-banc accepter telephone-test --duree 15 --port 17472"); await asyncio.sleep(2.5)
     im = ecran(); im.save(f"{SORTIE}/repondue.png")
     dit("répondu par la commande : la demande disparaît", "Refuser" in avant and "15 min" in r and "Refuser" not in lu(im), (r, "Refuser" in avant))
     dit("et la session s'ouvre", await video(pg, 40) is not None)
