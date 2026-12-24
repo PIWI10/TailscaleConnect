@@ -4,7 +4,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstring>
-#include "Json.h"
+#include <string>
 
 namespace tv {
 namespace {
@@ -206,20 +206,20 @@ void Input::handleWheel(double dxRaw, double dyRaw) {
     if (dy) mouse(MOUSEEVENTF_WHEEL, 0, 0, static_cast<DWORD>(dy));
     if (dx) mouse(MOUSEEVENTF_HWHEEL, 0, 0, static_cast<DWORD>(dx));
 }
-void Input::handleMagnify(std::string_view phase, bool hasPos, double x, double y, double amount) {
-    if (phase == "end") {
+void Input::handleMagnify(uint8_t phase, bool hasPos, double x, double y, double amount) {
+    if (phase == 2) {
         releaseMagnifyCtrl();
         magnifyActive_ = false;
         magnifyAccum_ = 0.0;
         return;
     }
-    if (phase != "begin" && phase != "change") return;
+    if (phase != 0 && phase != 1) return;
     if (hasPos && std::isfinite(x) && std::isfinite(y)) {
         mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
             normCoord(x, bounds_.left, bounds_.right, SM_XVIRTUALSCREEN, SM_CXVIRTUALSCREEN),
             normCoord(y, bounds_.top, bounds_.bottom, SM_YVIRTUALSCREEN, SM_CYVIRTUALSCREEN));
     }
-    if (phase == "begin") {
+    if (phase == 0) {
         magnifyAccum_ = 0.0;
     }
     magnifyActive_ = true;
@@ -235,6 +235,73 @@ void Input::handleMagnify(std::string_view phase, bool hasPos, double x, double 
 }
 void Input::receiveBinary(const uint8_t* data, size_t len) {
     if (!data || len == 0) return;
+    if (!sink_ && data[0] != 0x01) {      // les déplacements de souris n'attendent pas
+        std::lock_guard file(mutexFile_);
+        if (fileFermee_) return;
+        if (filActif_ || data[0] == 0x07) {
+            if (file_.size() >= 2048) return;
+            file_.emplace_back(data, data + len);
+            if (!filActif_) {
+                if (fil_.joinable()) fil_.join();      // déjà fini : il ne reprend plus ce verrou
+                filActif_ = true;
+                fil_ = std::thread([this] { viderFile(); });
+            }
+            return;
+        }
+    }
+    traiter(data, len);
+}
+void Input::viderFile() {
+    for (;;) {
+        std::vector<uint8_t> message;
+        {
+            std::lock_guard file(mutexFile_);
+            if (file_.empty() || fileFermee_) { filActif_ = false; return; }
+            message = std::move(file_.front());
+            file_.pop_front();
+        }
+        traiter(message.data(), message.size());
+    }
+}
+void Input::fermerFile() {
+    std::thread fil;
+    {
+        std::lock_guard file(mutexFile_);
+        fileFermee_ = true;
+        file_.clear();
+        fil = std::move(fil_);
+    }
+    if (fil.joinable()) fil.join();
+}
+void Input::taperTexte(const uint8_t* data, size_t len) { // text: type(u8=7), byteLen(u16le), utf8(text)
+    if (len < 3) return;
+    const uint16_t byteLen = readLE16(data + 1);
+    if (byteLen == 0 || len < static_cast<size_t>(3u + byteLen)) return;
+    const char* textPtr = reinterpret_cast<const char*>(data + 3);
+    const int size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, textPtr, static_cast<int>(byteLen), nullptr, 0);
+    if (size <= 0) return;
+    std::wstring chars(static_cast<size_t>(size), L'\0');
+    if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, textPtr, static_cast<int>(byteLen), chars.data(), size) <= 0) return;
+    for (wchar_t c : chars) {
+        {
+            std::lock_guard lock(mutex_);
+            if (closed_) return;      // session coupée au milieu d'un texte
+            if (!sink_) syncDesktop();
+            INPUT pair[2]{};
+            for (auto& event : pair) {
+                event.type = INPUT_KEYBOARD;
+                event.ki.wScan = c;
+                event.ki.dwFlags = KEYEVENTF_UNICODE;
+            }
+            pair[1].ki.dwFlags |= KEYEVENTF_KEYUP;
+            sendInputs(2, pair);
+        }
+        // Le Bloc-notes de Windows 11 lit chaque caractère après coup : en rafale, il répète le dernier. 15 ms suffisent.
+        if (!sink_ && !(c >= 0xD800 && c <= 0xDBFF)) Sleep(15);
+    }
+}
+void Input::traiter(const uint8_t* data, size_t len) {
+    if (data[0] == 0x07) return taperTexte(data, len);
     const uint8_t tag = data[0];
     std::lock_guard lock(mutex_);
     if (closed_) return;
@@ -300,66 +367,22 @@ void Input::receiveBinary(const uint8_t* data, size_t len) {
         handleKey(code, tag == 0x05);
         break;
     }
-    default:
+    case 0x08: { // magnify: type(u8=8), phase(u8), flags(u8: bit0=hasPos), x(u16le), y(u16le), amount(f32le)
+        if (len != 11) return;
+        const uint8_t phase = data[1];
+        const bool hasPos = (data[2] & 0x01u) != 0;
+        const uint16_t xRaw = readLE16(data + 3);
+        const uint16_t yRaw = readLE16(data + 5);
+        const float amount = readLEFloat(data + 7);
+        if (!std::isfinite(amount)) return;
+        handleMagnify(phase, hasPos,
+            static_cast<double>(xRaw) / 65535.0,
+            static_cast<double>(yRaw) / 65535.0,
+            static_cast<double>(amount));
         break;
     }
-}
-void Input::receive(std::string_view message) {
-    if (message.size() > 8192) return;
-    auto doc = JsonDoc::parse(message);
-    auto e = doc.root();
-    if (!e.isObject()) return;
-    std::lock_guard lock(mutex_);
-    if (closed_) return;
-    if (!sink_) syncDesktop();
-    auto type = e.str("type");
-    auto action = e.str("action");
-    if (type == "key") {
-        if (action == "down" || action == "up") {
-            handleKey(e.str("code"), action == "down");
-        }
-    } else if (type == "text") {
-        auto text = e.str("text");
-        int size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text.data(), int(text.size()), nullptr, 0);
-        std::wstring chars(size, L'\0');
-        MultiByteToWideChar(CP_UTF8, 0, text.data(), int(text.size()), chars.data(), size);
-        for (auto c : chars) {
-            INPUT pair[2]{};
-            for (auto& event : pair) { event.type = INPUT_KEYBOARD; event.ki.wScan = c; event.ki.dwFlags = KEYEVENTF_UNICODE; }
-            pair[1].ki.dwFlags |= KEYEVENTF_KEYUP;
-            sendInputs(2, pair);
-        }
-    } else if (type == "pointer" || type == "wheel") {
-        auto xv = e["x"], yv = e["y"];
-        if (!xv.isNum() || !yv.isNum()) return;
-        int64_t button = 0;
-        if (type == "pointer") {
-            if (action == "down" || action == "up") {
-                button = e.i64("button", 0);
-                if (button < 0 || button >= static_cast<int64_t>(kMouseButtonCount)) return;
-            }
-            const int64_t rawSeq = e.i64("seq", 0);
-            const uint32_t seq = rawSeq > 0 ? static_cast<uint32_t>(rawSeq) : 0;
-            if (seq != 0) {
-                if (action == "move" && hasPointerSeq_ && static_cast<int32_t>(seq - lastPointerSeq_) <= 0) return;
-                if (!hasPointerSeq_ || static_cast<int32_t>(seq - lastPointerSeq_) > 0) {
-                    lastPointerSeq_ = seq;
-                    hasPointerSeq_ = true;
-                }
-            }
-        }
-        mouse(MOUSEEVENTF_MOVE | MOUSEEVENTF_ABSOLUTE | MOUSEEVENTF_VIRTUALDESK,
-            normCoord(xv.num(), bounds_.left, bounds_.right, SM_XVIRTUALSCREEN, SM_CXVIRTUALSCREEN),
-            normCoord(yv.num(), bounds_.top, bounds_.bottom, SM_YVIRTUALSCREEN, SM_CYVIRTUALSCREEN));
-        if (type == "wheel") {
-            handleWheel(e.num("dx", 0.), e.num("dy", 0.));
-        } else if (action == "down" || action == "up") {
-            mouseButton(static_cast<uint8_t>(button), action == "down");
-        }
-    } else if (type == "magnify") {
-        auto xv = e["x"], yv = e["y"];
-        const bool hasPos = xv.isNum() && yv.isNum();
-        handleMagnify(e.str("phase"), hasPos, hasPos ? xv.num() : 0.0, hasPos ? yv.num() : 0.0, e.num("amount", 0.0));
+    default:
+        break;
     }
 }
 void Input::releaseLocked() {
@@ -381,12 +404,19 @@ void Input::releaseLocked() {
     magnifyAccum_ = 0.0;
 }
 void Input::release() {
+    {
+        std::lock_guard file(mutexFile_);
+        file_.clear();
+    }
     std::lock_guard lock(mutex_);
     releaseLocked();
 }
 void Input::close() {
-    std::lock_guard lock(mutex_);
-    closed_ = true;
-    releaseLocked();
+    {
+        std::lock_guard lock(mutex_);
+        closed_ = true;
+        releaseLocked();
+    }
+    fermerFile();
 }
 }

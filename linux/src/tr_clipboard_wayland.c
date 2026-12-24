@@ -1,3 +1,4 @@
+#include "x11/tsconnect_x11.h"
 #include "tr_input.h"
 #include "tr_proc.h"
 
@@ -125,8 +126,15 @@ int tr_clipboard_read(char *mime_out, size_t mime_cap, uint8_t **data_out, size_
     *data_out = NULL;
     *len_out = 0;
 
-    /* Probe advertised MIME types first */
-    const char *list_argv[] = { "wl-paste", "--list-types", NULL };
+    /* Probe advertised MIME types first. TailscaleConnect : xclip sur un bureau X11. */
+#ifdef TSCONNECT_X11
+    const bool x11 = tsconnect_x11_session();
+#else
+    const bool x11 = false;
+#endif
+    const char *list_wl[] = { "wl-paste", "--list-types", NULL };
+    const char *list_x11[] = { "xclip", "-selection", "clipboard", "-o", "-t", "TARGETS", NULL };
+    const char *const *list_argv = x11 ? list_x11 : list_wl;
     uint8_t *types_buf = NULL;
     size_t types_len = 0;
     const char *chosen_mime = NULL;
@@ -168,19 +176,22 @@ int tr_clipboard_read(char *mime_out, size_t mime_cap, uint8_t **data_out, size_
                          (strcmp(mime_copy, "UTF8_STRING") == 0);
     int rc = -1;
     if (is_text) {
-        const char *argv[] = { "wl-paste", "--no-newline", "--type", mime_copy, NULL };
-        rc = run_capture_stdout(argv, TR_CLIP_TIMEOUT_MS, TR_CLIP_MAX_BYTES, data_out, len_out);
+        const char *argv_wl[] = { "wl-paste", "--no-newline", "--type", mime_copy, NULL };
+        const char *argv_x11[] = { "xclip", "-selection", "clipboard", "-o", "-t", mime_copy, NULL };
+        rc = run_capture_stdout(x11 ? argv_x11 : argv_wl, TR_CLIP_TIMEOUT_MS, TR_CLIP_MAX_BYTES, data_out, len_out);
         if (rc != 0) {
-            const char *fallback_argv[] = { "wl-paste", "--no-newline", NULL };
-            rc = run_capture_stdout(fallback_argv, TR_CLIP_TIMEOUT_MS, TR_CLIP_MAX_BYTES,
+            const char *repli_wl[] = { "wl-paste", "--no-newline", NULL };
+            const char *repli_x11[] = { "xclip", "-selection", "clipboard", "-o", NULL };
+            rc = run_capture_stdout(x11 ? repli_x11 : repli_wl, TR_CLIP_TIMEOUT_MS, TR_CLIP_MAX_BYTES,
                                     data_out, len_out);
             if (rc == 0) {
                 snprintf(mime_copy, sizeof(mime_copy), "%s", "text/plain;charset=utf-8");
             }
         }
     } else {
-        const char *argv[] = { "wl-paste", "--type", mime_copy, NULL };
-        rc = run_capture_stdout(argv, TR_CLIP_TIMEOUT_MS, TR_CLIP_MAX_BYTES, data_out, len_out);
+        const char *argv_wl[] = { "wl-paste", "--type", mime_copy, NULL };
+        const char *argv_x11[] = { "xclip", "-selection", "clipboard", "-o", "-t", mime_copy, NULL };
+        rc = run_capture_stdout(x11 ? argv_x11 : argv_wl, TR_CLIP_TIMEOUT_MS, TR_CLIP_MAX_BYTES, data_out, len_out);
     }
 
     if (rc == 0 && mime_out && mime_cap > 0) {
@@ -208,6 +219,9 @@ int tr_clipboard_write(const char *mime, const uint8_t *data, size_t len) {
         snprintf(mime_buf, sizeof(mime_buf), "%s", "text/plain;charset=utf-8");
     }
 
+#ifdef TSCONNECT_X11
+    const bool x11 = tsconnect_x11_session();
+#endif
     int pipefd[2];
     if (pipe(pipefd) != 0) {
         return -1;
@@ -237,6 +251,14 @@ int tr_clipboard_write(const char *mime, const uint8_t *data, size_t len) {
         close(pipefd[1]);
         tr_proc_close_fds_from(3);
 
+#ifdef TSCONNECT_X11
+        if (x11) {      /* pour du texte, les applis X demandent UTF8_STRING */
+            char utf8[] = "UTF8_STRING";
+            char *argv_x11[] = { "xclip", "-selection", "clipboard", "-i", "-t", strncmp(mime_buf, "text/plain", 10) == 0 ? utf8 : mime_buf, NULL };
+            execvp(argv_x11[0], argv_x11);
+            _exit(127);
+        }
+#endif
         char *argv[] = { "wl-copy", "--type", mime_buf, NULL };
         execvp(argv[0], argv);
         _exit(127);

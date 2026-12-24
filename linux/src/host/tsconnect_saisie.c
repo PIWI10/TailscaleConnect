@@ -37,6 +37,13 @@ int tsconnect_saisie(tr_input_t *in, const char *utf8) {
     int rc = 0;
     pthread_mutex_lock(&in->lock);
     tr_input_sync_events_locked(in, false, true);      /* disposition active du moment */
+    if (!in->vkbd && tr_input_portal_is_active(&in->portal)) {      /* GNOME, KDE et X11 : par symbole, la disposition suit */
+        tr_input_portal_text(&in->portal, utf8);
+        pthread_mutex_unlock(&in->lock);
+        free(c);
+        free(reste);
+        return 0;
+    }
     bool clavier = in->vkbd && in->display;
     tsconnect_disposition_t d = { 0 };
     if (clavier) tsconnect_disposition_relever(&in->xkb, &d);
@@ -73,6 +80,11 @@ int tsconnect_raccourci(tr_input_t *in, const char *lettre) {
     int rc = -1;
     pthread_mutex_lock(&in->lock);
     tr_input_sync_events_locked(in, false, true);
+    if (!in->vkbd && tr_input_portal_is_active(&in->portal)) {      /* Ctrl est déjà enfoncé : le symbole suffit */
+        tsconnect_portail_raccourci(&in->portal, c);
+        pthread_mutex_unlock(&in->lock);
+        return 0;
+    }
     tsconnect_disposition_t d = { 0 };
     tsconnect_frappe_t f;
     if (in->vkbd && in->display) tsconnect_disposition_relever(&in->xkb, &d);

@@ -1,8 +1,11 @@
 #pragma once
 #include <windows.h>
 #include <cstdint>
+#include <deque>
 #include <mutex>
 #include <string_view>
+#include <thread>
+#include <vector>
 
 namespace tv {
 class Input {
@@ -11,12 +14,24 @@ public:
 
     explicit Input(RECT bounds, InputSink sink = nullptr, void* sinkCtx = nullptr)
         : bounds_(bounds), sink_(sink), sinkCtx_(sinkCtx) {}
+    ~Input() { fermerFile(); }
     void setBounds(RECT bounds) { std::lock_guard lock(mutex_); bounds_ = bounds; }
-    void receive(std::string_view message);
     void receiveBinary(const uint8_t* data, size_t len);
     void release();
     void close();
 private:
+    // TailscaleConnect : le texte se tape à la vitesse que les applis supportent, dans un fil à part ; les touches et les clics
+    // arrivés entre-temps attendent leur tour.
+    void traiter(const uint8_t* data, size_t len);
+    void taperTexte(const uint8_t* data, size_t len);
+    void viderFile();
+    void fermerFile();
+    std::mutex mutexFile_;
+    std::deque<std::vector<uint8_t>> file_;
+    std::thread fil_;
+    bool filActif_ = false;
+    bool fileFermee_ = false;
+
     void sendInputs(UINT count, INPUT* events);
     void mouse(DWORD flags, LONG x = 0, LONG y = 0, DWORD data = 0);
     void mouseButton(uint8_t button, bool down);
@@ -25,7 +40,7 @@ private:
     void releaseMagnifyCtrl();
     void handleKey(std::string_view code, bool down);
     void handleWheel(double dxRaw, double dyRaw);
-    void handleMagnify(std::string_view phase, bool hasPos, double x, double y, double amount);
+    void handleMagnify(uint8_t phase, bool hasPos, double x, double y, double amount);
     void releaseLocked();
 
     RECT bounds_;

@@ -1,6 +1,6 @@
 name: TailscaleConnect release
 
-# A `v*` tag builds the Arch packages (x86_64 + aarch64) and tarballs, installs each package in a clean Arch
+# A `v*` tag builds the .deb packages, the Arch packages (x86_64 + aarch64) and tarballs, installs each package in a clean Arch
 # container, runs the guard bench against the x86_64 build, then publishes everything with SHA256SUMS.txt.
 # workflow_dispatch builds and tests without publishing.
 
@@ -43,8 +43,8 @@ jobs:
         run: |
           # pacman's download sandbox (Landlock) is refused inside the arm64 container: turn it off there.
           grep -q '^DisableSandbox' /etc/pacman.conf || sed -i '/^\[options\]/a DisableSandbox' /etc/pacman.conf
-          pacman -Syu --noconfirm --needed cmake ninja pkgconf wayland wayland-protocols libpipewire \
-            curl openssl python git jq sudo libnotify wl-clipboard iproute2 zstd
+          pacman -Syu --noconfirm --needed cmake ninja pkgconf wayland wayland-protocols libpipewire libei \
+            libx11 libxext libxrandr libxtst libxfixes libxdamage curl openssl python git jq sudo libnotify wl-clipboard iproute2 zstd x264
 
       - name: Build the package (makepkg as an unprivileged user)
         run: |
@@ -87,9 +87,47 @@ jobs:
             dist/*.pkg.tar.zst
             dist/*.tar.gz
 
+  deb:
+    name: .deb package (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: amd64, runner: ubuntu-24.04 }
+          - { arch: arm64, runner: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Build, test and package (Ubuntu 24.04 = Linux Mint 22 base)
+        run: |
+          case "$GITHUB_REF" in
+            refs/tags/v*) v="${GITHUB_REF#refs/tags/v}" ;;
+            *) v="0.0.0.$GITHUB_RUN_NUMBER" ;;
+          esac
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends cmake ninja-build pkg-config python3 dpkg-dev binutils \
+            libwayland-dev wayland-protocols libpipewire-0.3-dev libssl-dev libsystemd-dev libei-dev libxkbcommon0 libx264-164 libopenh264-7 \
+            libx11-dev libxext-dev libxrandr-dev libxtst-dev libxfixes-dev libxdamage-dev
+          cmake -S linux -B build-linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DTAILREMOTE_VERSION="$v"
+          cmake --build build-linux --parallel
+          ctest --test-dir build-linux --output-on-failure
+          linux/packaging/tailscaleconnect/deb.sh build-linux/tailscaleconnect "$v" dist
+      - name: Install the package and smoke-test it
+        run: |
+          sudo apt-get install -y ./dist/*.deb
+          tailscaleconnect --version
+          test "$(tailscaleconnect garde --json)" = '{"actif":false}'
+          test -f /usr/share/tailscaleconnect/web/index.html
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: tailscaleconnect-deb-${{ matrix.arch }}
+          path: dist/*.deb
+
   publish:
     name: Publish release
-    needs: arch
+    needs: [arch, deb]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -106,5 +144,5 @@ jobs:
           sha256sum * > SHA256SUMS.txt
           cat SHA256SUMS.txt
           gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "TailscaleConnect ${GITHUB_REF_NAME#v}" \
-            --notes "Arch packages (x86_64, aarch64) and tarballs for Omarchy. Install: \`sudo pacman -U tailscaleconnect-*-x86_64.pkg.tar.zst\`, then \`tailscaleconnect-widget\` and \`omarchy restart shell\`. Verify with SHA256SUMS.txt." \
+            --notes "Omarchy / Arch: \`sudo pacman -U tailscaleconnect-*-x86_64.pkg.tar.zst\`, then \`tailscaleconnect-widget\` and \`omarchy restart shell\`. Linux Mint 22, Ubuntu 24.04, Debian 13: \`sudo apt install ./tailscaleconnect_*_amd64.deb\`. Verify with SHA256SUMS.txt." \
             ./*

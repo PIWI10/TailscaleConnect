@@ -1,0 +1,15 @@
+[Unit]
+Description=TailscaleConnect (remote desktop over Tailscale)
+After=graphical-session.target pipewire.service wireplumber.service
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/tailscaleconnect up
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=10
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=graphical-session.target

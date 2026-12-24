@@ -2,6 +2,7 @@
 #include "tr_settings.h"
 #include "tr_tailscale_proxy_peer.h"
 #include "tsconnect_garde.h"
+#include "tsc_politique.h"
 #include "tsconnect_tls.h"
 
 #include <arpa/inet.h>
@@ -296,6 +297,8 @@ static void handle_direct_control(tr_host_t *host, tailhttp_conn_t *conn, const 
 
     pthread_mutex_unlock(&host->direct_ctrl_mu);
 
+    tr_host_sync_direct_mdns(host);
+
     if (close_count > 0) {
         tr_host_sync_sleep_inhibit(host);
     }
@@ -411,7 +414,7 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
                              "Cache-Control: no-store\r\n"
                              "Referrer-Policy: no-referrer\r\n"
                              "X-Frame-Options: DENY\r\n"
-                             "Set-Cookie: tr_auth=%s; HttpOnly; SameSite=Lax; Path=/\r\n",
+                             "Set-Cookie: tr_auth=%s; HttpOnly; SameSite=Lax; Path=/; Max-Age=31536000\r\n",
                              cur_tok);
                     tailhttp_send_bytes(conn, 302, "text/plain", "", 0, hdr);
                     return;
@@ -441,7 +444,7 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
                 snprintf(cookie_hdr, sizeof(cookie_hdr),
                          "Cache-Control: no-store\r\n"
                          "Referrer-Policy: no-referrer\r\n"
-                         "Set-Cookie: tr_auth=%s; HttpOnly; SameSite=Strict; Path=/\r\n",
+                         "Set-Cookie: tr_auth=%s; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000\r\n",
                          cur_tok);
                 tr_host_handle_index_html(host, conn, req, is_direct_req, true, cookie_hdr);
                 return;
@@ -471,7 +474,7 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
             auth_clear_failures(host, req->peer_ip);
             char cookie_hdr[256];
             snprintf(cookie_hdr, sizeof(cookie_hdr),
-                     "Set-Cookie: tr_auth=%s; HttpOnly; SameSite=Strict; Path=/\r\n",
+                     "Set-Cookie: tr_auth=%s; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000\r\n",
                      cur_tok);
             tailhttp_send_json(conn, 200, "{}", 2, cookie_hdr);
             return;
@@ -526,6 +529,24 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
 
     if (strcmp(req->method, "GET") == 0 && strcmp(req->path, "/api/status") == 0) {
         tr_host_handle_status(host, conn, req, is_direct_req);
+        return;
+    }
+
+    if (strcmp(req->method, "GET") == 0 && strcmp(req->path, "/api/peers") == 0) {
+        if (is_direct_req) {
+            tailhttp_send_error(conn, 403, "Tailnet access required.", NULL, false);
+            return;
+        }
+        tr_host_handle_peers(host, conn, req);
+        return;
+    }
+
+    if (strcmp(req->method, "POST") == 0 && strcmp(req->path, "/api/update/install") == 0) {
+        if (!TSC_MISES_A_JOUR_DE_TAILREMOTE) {
+            tailhttp_send_error(conn, 403, "Mises à jour de TailRemote coupées : elles installeraient un hôte sans garde.", NULL, false);
+            return;
+        }
+        tr_host_handle_update_install(host, conn);
         return;
     }
 

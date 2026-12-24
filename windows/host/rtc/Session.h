@@ -12,6 +12,7 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace tv {
 struct Rtc {
@@ -69,6 +70,8 @@ public:
     void sendMessage(const std::string& text);
     // TailscaleConnect : clavier, souris et Ctrl+Alt+Suppr ignorés tant que `interdit` répond vrai. Avant answer().
     void interdireSaisie(std::function<bool()> interdit) { saisieInterdite_ = std::move(interdit); }
+    void sendBinary(const uint8_t* data, size_t len);
+    void sendBinary(const std::vector<uint8_t>& data);
 
 private:
     friend struct SessionBitrateTestAccess;
