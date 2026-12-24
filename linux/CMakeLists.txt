@@ -741,7 +741,7 @@ if(LIBEI_FOUND AND SYSTEMD_FOUND)
   foreach(target tailremote test_portal_pipewire)
     if(TARGET ${target})
       target_compile_definitions(${target} PRIVATE TAILREMOTE_HAS_LIBEI=1)
-      if(LIBEI_VERSION VERSION_GREATER_EQUAL 1.6)
+      if(LIBEI_VERSION VERSION_GREATER_EQUAL 1.6 AND NOT TSCONNECT_LIBEI_ANCIEN)      # TSCONNECT_LIBEI_ANCIEN : essai seulement
         target_compile_definitions(${target} PRIVATE TSCONNECT_EI_TEXTE=1)
       endif()
       target_link_libraries(${target} PRIVATE PkgConfig::LIBEI)

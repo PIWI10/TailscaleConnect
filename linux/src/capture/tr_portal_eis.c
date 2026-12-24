@@ -211,9 +211,14 @@ static int caractere_absent(tr_portal_session_t *ps, struct ei_device *device, u
     send_key(ps, device, 42, false);
     send_key(ps, device, 29, false);
     for (const char *h = hex; *h; ++h) (void)send_keysym(ps, device, (uint32_t)*h, false);
-    /* IBus répond hors du fil des touches : la suivante, trop tôt, se mélangerait au caractère. */
+    /* IBus répond hors du fil des touches : la suivante, trop tôt, se mélangerait au caractère. Il est plus lent la première fois
+     * dans une fenêtre. */
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    const bool premier = t.tv_sec - ps->eis_dernier_unicode > 2;
     ei_dispatch(ps->eis);
-    nanosleep(&(struct timespec){ .tv_nsec = 60000000 }, NULL);
+    nanosleep(&(struct timespec){ .tv_nsec = premier ? 250000000 : 80000000 }, NULL);
+    ps->eis_dernier_unicode = t.tv_sec;
     return 0;
 }
 

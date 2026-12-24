@@ -146,4 +146,22 @@ async def regarder_seulement(nav):
     await ctx.close()
 
 
-asyncio.run(m.principal((sur_pc, sur_telephone, regarder_seulement)))
+async def dans_chromium(nav):
+    """Le même texte dans une page de Chromium : il lit le clavier autrement que les applis du bureau."""
+    print("Téléphone, dans Chromium", flush=True)
+    with open("/tmp/page.html", "w") as f: f.write("<title>essai</title><textarea autofocus style='position:fixed;inset:0;width:100%;height:100%'></textarea>")
+    c = subprocess.Popen(["chromium", "--no-sandbox", "--ozone-platform=wayland", "--user-data-dir=/tmp/cible", "--no-first-run", "--password-store=basic", "--start-maximized",
+                          "--remote-debugging-port=9333", "file:///tmp/page.html"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    hote(True, False); await pret()
+    ctx, pg = await ouvrir(nav, tactile=True)
+    try:
+        if await video(pg) is None: return dit("l'image arrive", False)
+        await pg.wait_for_timeout(4000)
+        cible = await nav.browser_type.connect_over_cdp("http://127.0.0.1:9333"); page = cible.contexts[0].pages[0]
+        x0, y0, l, h = await pg.evaluate(CADRE); await pg.touchscreen.tap(x0 + l / 2, y0 + h / 2); await pg.wait_for_timeout(800)
+        await m.taper_au_telephone(ctx, pg); await pg.wait_for_timeout(800); ecran().save(f"{SORTIE}/chromium.png")
+        t = await page.evaluate("document.querySelector('textarea').value"); dit("clavier du téléphone, accents et emoji", t == PHRASE, repr(t))
+    finally: c.terminate(); await ctx.close()
+
+
+asyncio.run(m.principal((sur_pc, sur_telephone, dans_chromium, regarder_seulement)))

@@ -59,6 +59,7 @@ struct tr_portal_session {
     uint64_t eis_keys[4];
     uint32_t eis_mod_masks[8];
     uint32_t eis_sequence;
+    int64_t eis_dernier_unicode;
     bool eis_texte_avant;      /* le dernier envoi était du texte, pas une touche */
     int pw_fd;
     uint32_t stream_node_id;

@@ -595,7 +595,7 @@ static tr_portal_session_t *portal_session_open_impl(bool show_cursor, bool virt
     }
 
     /* TailscaleConnect : libei aussi pour les vrais écrans. Le portail seul (NotifyKeyboardKeysym) perd sous GNOME les lettres
-     * absentes du clavier et mélange les majuscules. */
+     * absentes du clavier et mélange les majuscules ; sous KDE il inverse des lettres au hasard. */
     const char *bureau = getenv("XDG_CURRENT_DESKTOP");
     ps->gnome = bureau && strstr(bureau, "GNOME") != NULL;
     if (!tr_portal_eis_open(ps)) {
