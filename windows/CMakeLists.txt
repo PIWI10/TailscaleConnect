@@ -160,7 +160,7 @@ add_library(host STATIC
   host/VirtualDisplayPackage.cpp
 )
 set_target_properties(host PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
-target_include_directories(host PRIVATE ../shared/tsconnect ../linux/src)
+target_include_directories(host PUBLIC ../shared/tsconnect PRIVATE ../linux/src)      # TsGarde.h inclut tsc_liste.h
 target_compile_definitions(host PRIVATE _CRT_SECURE_NO_WARNINGS)
 target_link_libraries(host PUBLIC rtc winhttp wtsapi32 wintrust version setupapi cfgmgr32 newdev windowscodecs powrprof)
 
