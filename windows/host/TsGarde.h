@@ -48,7 +48,8 @@ public:
     bool regarderSeulement(const std::string& ip);
 
     std::string etat();
-    int decider(const std::string& nom, bool accepter);
+    // minutes : 0, durée des réglages ; sinon la session s'arrête au bout de ce temps. regarder : sans rien toucher, pour cette fois.
+    int decider(const std::string& nom, bool accepter, int minutes = 0, bool regarder = false);
     void couper(int sessionsFermees);
     void tour(const std::vector<std::string>& ips);
     // Sessions à fermer parmi ces adresses : appareil retiré de la liste ou refusé, réseau local refermé. Déjà notées au journal.

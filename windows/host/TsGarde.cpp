@@ -225,12 +225,14 @@ std::string Garde::etat() {
     return out;
 }
 
-int Garde::decider(const std::string& nom, bool accepter) {
+int Garde::decider(const std::string& nom, bool accepter, int minutes, bool regarder) {
     int n = 0;
     {
         std::lock_guard lock(impl_->mutex);
         impl_->recharger();
-        n = tsc_garde_repondre_nom(impl_->g, Impl::maintenant(), nom.c_str(), accepter, "commande");
+        const tsc_accord_t accord{minutes, regarder};
+        n = accepter ? tsc_garde_accorder_nom(impl_->g, Impl::maintenant(), nom.c_str(), &accord, "commande")
+                     : tsc_garde_repondre_nom(impl_->g, Impl::maintenant(), nom.c_str(), false, "commande");
     }
     impl_->cv.notify_all();
     return n;

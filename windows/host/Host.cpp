@@ -574,7 +574,9 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
         const std::string decision = corps ? corps.root().str("decision") : std::string{};
         int n = 0;
         if (decision == "accepter" || decision == "refuser") {
-            n = state.garde.decider(corps.root().str("appareil"), decision == "accepter");
+            const auto minutes = corps.root().i64("duree_min", 0);
+            n = state.garde.decider(corps.root().str("appareil"), decision == "accepter",
+                                    minutes > 0 && minutes <= 10080 ? static_cast<int>(minutes) : 0, corps.root().boolean("regarder", false));
         }
         auto doc = MutJsonDoc::object();
         doc.root().set("appareils_modifies", static_cast<uint64_t>(n));

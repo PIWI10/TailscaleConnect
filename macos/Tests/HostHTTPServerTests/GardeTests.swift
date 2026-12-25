@@ -139,6 +139,20 @@ final class GardeTests: XCTestCase {
         XCTAssertTrue(journal.contains(#""evenement":"session_arretee","appareil":"telephone""#))
     }
 
+    func testAccepterPourRegarder() async throws {
+        async let page = distant("100.64.0.9", "/api/status")
+        try await attendre("telephone")
+        XCTAssertEqual(garde.decider(nom: "telephone", accepter: true, minutes: 15, regarder: true), 1)
+        let r = try await page
+        XCTAssertEqual(r.0, 200)
+        let envoi = try await distant("100.64.0.9", "/api/files/upload", "POST")
+        XCTAssertEqual(envoi.0, 403)
+        XCTAssertTrue(garde.regarderSeulement("100.64.0.9"))
+        let vu = (garde.etat()["vus"] as? [[String: Any]])?.first { $0["ip"] as? String == "100.64.0.9" }
+        XCTAssertEqual(vu?["limite"] as? Bool, true)
+        XCTAssertLessThanOrEqual(vu?["reste_s"] as? Int ?? 9999, 900)
+    }
+
     func testFenetre() async throws {
         await fermer()
         try await lancer(demander: { _, _, controle, repondre, _ in repondre(controle) })

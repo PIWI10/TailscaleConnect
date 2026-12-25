@@ -156,7 +156,7 @@ enum TailRemoteCLI {
     /// TailscaleConnect : appareils autorisés, demandes en cours, coupure.
     private static func runGarde(_ args: [String]) -> Int32 {
         let commande = args[1]
-        func appeler(_ methode: String, _ route: String, _ corps: [String: String]? = nil) -> NSDictionary? {
+        func appeler(_ methode: String, _ route: String, _ corps: [String: Any]? = nil) -> NSDictionary? {
             let data = corps.flatMap { try? JSONSerialization.data(withJSONObject: $0) }
             guard case .response(200, let reponse) = localRequest(method: methode, path: "/api/tailscaleconnect/" + route, body: data) else { return nil }
             return parseJSON(reponse)
@@ -182,8 +182,22 @@ enum TailRemoteCLI {
             out("Tout est coupé, les accords en cours sont retirés.")
             return 0
         default:
-            guard args.count > 2 else { return fail("Usage : tailremote accepter|refuser <nom-de-l-appareil>") }
-            guard let r = appeler("POST", "decision", ["appareil": args[2], "decision": commande]) else { return fail(notRunningMsg) }
+            guard args.count > 2 else { return fail("Usage : tailremote accepter|refuser <nom-de-l-appareil> [--duree minutes] [--regarder]") }
+            var corps: [String: Any] = ["appareil": args[2], "decision": commande]
+            var i = 3
+            while i < args.count {      // une option mal écrite n'accorde pas plus que voulu
+                if commande == "accepter", args[i] == "--regarder" {
+                    corps["regarder"] = true
+                } else if commande == "accepter", args[i] == "--duree", i + 1 < args.count {
+                    i += 1
+                    guard let m = Int(args[i]), (1...10080).contains(m) else { return fail("--duree : un nombre de minutes, de 1 à 10080 (7 jours).") }
+                    corps["duree_min"] = m
+                } else {
+                    return fail("Option inconnue : " + args[i])
+                }
+                i += 1
+            }
+            guard let r = appeler("POST", "decision", corps) else { return fail(notRunningMsg) }
             guard (r["appareils_modifies"] as? Int ?? 0) > 0 else { return fail("Aucune demande en cours pour cet appareil.") }
             out(commande == "accepter" ? "Accès accordé." : "Accès refusé.")
             return 0

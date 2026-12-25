@@ -210,10 +210,13 @@ final class Garde: @unchecked Sendable {
         }
     }
 
-    func decider(nom: String, accepter: Bool) -> Int {
+    /// minutes : 0, durée des réglages ; sinon la session s'arrête au bout de ce temps. regarder : sans rien toucher, pour cette fois.
+    func decider(nom: String, accepter: Bool, minutes: Int = 0, regarder: Bool = false) -> Int {
         verrou.withLock {
             recharger()
-            return Int(tsc_garde_repondre_nom(g, Self.maintenant(), nom, accepter, "commande"))
+            guard accepter else { return Int(tsc_garde_repondre_nom(g, Self.maintenant(), nom, false, "commande")) }
+            var accord = tsc_accord_t(duree_min: Int32(clamping: minutes), regarder: regarder)
+            return Int(tsc_garde_accorder_nom(g, Self.maintenant(), nom, &accord, "commande"))
         }
     }
 

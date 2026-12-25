@@ -34,7 +34,8 @@ extension HostController {
             guard let nom = corps["appareil"] as? String, decision == "accepter" || decision == "refuser" else {
                 return ["appareils_modifies": 0]
             }
-            return ["appareils_modifies": garde.decider(nom: nom, accepter: decision == "accepter")]
+            return ["appareils_modifies": garde.decider(nom: nom, accepter: decision == "accepter",
+                                                               minutes: corps["duree_min"] as? Int ?? 0, regarder: corps["regarder"] as? Bool ?? false)]
         case ("GET", "/api/device"):
             var devicePayload: [String: Any] = [
                 "service": "tailremote",

@@ -89,6 +89,7 @@ void printHelp() {
         "  tailremote url                     Print this device's HTTPS remote desktop URL\n"
         "  tailremote garde [--json]          TailscaleConnect : appareils autorisés, demandes, sessions\n"
         "  tailremote accepter|refuser <nom>  TailscaleConnect : répondre à une demande d'accès\n"
+        "                                     accepter : [--duree minutes] [--regarder]\n"
         "  tailremote couper                  TailscaleConnect : fermer toutes les sessions\n"
         "  tailremote direct on [--port N]    Enable Direct Network (LAN / VPN) listener\n"
         "  tailremote direct off              Disable Direct Network listener\n"
@@ -176,6 +177,14 @@ int runUpdate() {
 }
 
 // TailscaleConnect : appareils autorisés, demandes en cours, coupure.
+std::optional<int> parseIntStrict(std::string_view s) {
+    if (s.empty()) return std::nullopt;
+    int v = 0;
+    auto [end, ec] = std::from_chars(s.data(), s.data() + s.size(), v);
+    if (ec != std::errc{} || end != s.data() + s.size()) return std::nullopt;
+    return v;
+}
+
 int runGarde(const std::vector<std::string>& args) {
     const std::string& cmd = args[1];
     if (cmd == "garde") {
@@ -207,8 +216,18 @@ int runGarde(const std::vector<std::string>& args) {
         return 0;
     }
     if (args.size() < 3) return fail("Usage : tailremote accepter|refuser <nom-de-l-appareil>");
+    int minutes = 0;
+    bool regarder = false;
+    for (size_t i = 3; i < args.size(); ++i) {      // une option mal écrite n'accorde pas plus que voulu
+        if (cmd == "accepter" && args[i] == "--regarder") regarder = true;
+        else if (cmd == "accepter" && args[i] == "--duree" && i + 1 < args.size()) {
+            const auto m = parseIntStrict(args[++i]);
+            if (!m || *m < 1 || *m > 10080) return fail("--duree : un nombre de minutes, de 1 à 10080 (7 jours).");
+            minutes = *m;
+        } else return fail("Option inconnue : " + args[i]);
+    }
     auto corps = MutJsonDoc::object();
-    corps.root().set("appareil", args[2]).set("decision", cmd);
+    corps.root().set("appareil", args[2]).set("decision", cmd).set("duree_min", static_cast<uint64_t>(minutes)).set("regarder", regarder);
     auto r = localApi(L"POST", L"/api/tailscaleconnect/decision", corps.dump());
     if (r.status != 200) return fail("TailscaleConnect ne tourne pas.");
     auto doc = JsonDoc::parse(r.body);
@@ -217,13 +236,6 @@ int runGarde(const std::vector<std::string>& args) {
     return 0;
 }
 
-std::optional<int> parseIntStrict(std::string_view s) {
-    if (s.empty()) return std::nullopt;
-    int v = 0;
-    auto [end, ec] = std::from_chars(s.data(), s.data() + s.size(), v);
-    if (ec != std::errc{} || end != s.data() + s.size()) return std::nullopt;
-    return v;
-}
 
 std::optional<int> intFlag(const std::string& name, const std::vector<std::string>& args) {
     for (size_t i = 0; i + 1 < args.size(); ++i) {
