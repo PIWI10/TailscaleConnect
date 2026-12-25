@@ -12,6 +12,9 @@
 > survivent pas à une coupure, les lettres ne répondent pas à la fenêtre d'accord, `--duree` et `--regarder`, une session entière. Sur le
 > Mac : 52 tests de la garde et du serveur. Limite connue : sur un ordinateur très chargé, le Bloc-notes de Windows 11 peut perdre ou répéter
 > des caractères tapés depuis le téléphone (de la v0.3.0 à la v0.5.0 aussi).
+>
+> **Depuis** (le 2026-12-26, en route vers la v0.7.0) : le menu de l'icône et ses commandes ont été essayés dans la machine virtuelle
+> Windows, avec de vrais clics, et testés par le code sur le vrai Mac.
 
 Les hôtes Linux, Windows et macOS prennent leurs décisions dans le même fichier C, `shared/tsconnect/tsc_garde.c`. Liste
 blanche, accord sur l'ordinateur, identité Tailscale épinglée, appareils qui regardent seulement, réseau local fermé et

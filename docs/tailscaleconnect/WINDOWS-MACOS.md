@@ -10,6 +10,9 @@
 > **With v0.6.0**: the Windows host was tried again in the virtual machine on 2026-12-25: a request or a file held back does not survive a
 > cut-off, letters do not answer the approval window, `--duree` and `--regarder`, a whole session. On the Mac: 52 guard and server tests.
 > Known limit: on a very busy computer, Windows 11's Notepad can drop or repeat characters typed from the phone (v0.3.0 to v0.5.0 too).
+>
+> **Since then** (2026-12-26, on the way to v0.7.0): the tray menu and its commands were used in the Windows virtual machine, with real clicks,
+> and tested by code on the real Mac.
 
 The Linux, Windows and macOS hosts take their decisions in the same C file, `shared/tsconnect/tsc_garde.c`. Allow-list,
 approval on the computer, pinned Tailscale identity, view-only devices, LAN mode closed and journal work the same way.
