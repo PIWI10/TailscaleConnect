@@ -26,6 +26,6 @@ Pass `-UnitTests` (or `-Tests`) when building to compile the Windows CTest unit 
 ctest --test-dir "$env:LOCALAPPDATA\TailRemoteBuild\build-x64" -C Release --output-on-failure
 ```
 
-Pass `-HttpTests` to build `tailremote-http-test.exe` for the raw TCP HTTP contract suite in `tests/windows/test_http_contract.py`.
+Pass `-HttpTests` to build `tailscaleconnect-http-test.exe` for the raw TCP HTTP contract suite in `tests/windows/test_http_contract.py`.
 
 To run the native Win32 panel UI smoke test in an interactive Windows session, run `tests/gui/windows_ui_smoke.ps1`.

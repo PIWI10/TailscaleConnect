@@ -34,7 +34,7 @@ opens the desktop's sharing window: the user must turn on **Allow Remote Interac
 ## Windows and macOS
 
 Hosts with the same guard exist but are unsigned; the Windows one has only been run in a virtual machine: read
-`docs/tailscaleconnect/WINDOWS-MACOS.md`, and tell the user before installing one. The command there is `tailremote`
+`docs/tailscaleconnect/WINDOWS-MACOS.md`, and tell the user before installing one. The command there is `tailscaleconnect`
 (`garde`, `accepter`, `refuser`, `couper`). Never install TailRemote's own releases over them: they have no guard.
 
 ## Rules for agents
