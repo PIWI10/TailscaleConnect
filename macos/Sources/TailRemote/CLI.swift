@@ -78,6 +78,14 @@ enum TailRemoteCLI {
           tailscaleconnect direct off              Disable Direct Network listener
           tailscaleconnect direct rotate-token     Generate a new Direct Network access token
           tailscaleconnect wake <peer|mac>         Send Wake-on-LAN packet to an offline peer or MAC
+          tailscaleconnect garde                   Appareils autorisés, demandes, sessions
+          tailscaleconnect accepter|refuser <nom>  Répondre à une demande d'accès
+                                             accepter : [--duree minutes] [--regarder] | --toujours
+          tailscaleconnect couper                  Fermer toutes les sessions
+          tailscaleconnect liste | historique      Les appareils de ton tailnet, les dernières connexions [--json]
+          tailscaleconnect autoriser <nom>         Ajouter un appareil [--regarder : sans rien toucher]
+          tailscaleconnect retirer <nom>           Le retirer, et fermer sa session
+          tailscaleconnect toujours|demander <nom> Ne plus demander l'accord pour lui, ou le redemander
           tailscaleconnect --help                  Show this help message
 
         Troubleshooting & agent guide: https://github.com/PIWI10/TailscaleConnect/blob/main/SKILL.md
