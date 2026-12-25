@@ -216,8 +216,8 @@ Nobody is allowed until you do.
 <p><img src="docs/tailscaleconnect/appli.png" width="100%" alt="The small window: an access request with the link and its QR code, the devices, a session in progress with the history (demo data)"></p>
 
 The window has the link and its QR code, access requests with their durations, devices, history and **Tout couper**. On Linux Mint
-it leaves an icon near the clock, amber when somebody asks to connect and red during a session (KDE should show it too). GNOME has
-no such icons: open the window from the menu. The window was checked on Linux Mint; on KDE and GNOME it was not tried yet.
+it leaves an icon near the clock, amber when somebody asks to connect and red during a session; KDE shows it too. GNOME has
+no such icons: open the window from the menu. The window was checked on Linux Mint, KDE and GNOME, in containers.
 
 **GNOME and KDE** ask once more, with their own sharing window, the first time somebody connects. On GNOME, turn on **Allow
 Remote Interaction** before **Share**, otherwise the visitor can only watch. The desktop remembers the answer.

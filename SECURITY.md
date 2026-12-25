@@ -27,6 +27,18 @@ TailscaleConnect is a remote desktop: whoever gets in controls the computer. Its
   updater is off (it would replace this host with one that has no guard). On Windows, installing the virtual display driver
   from the panel downloads it from GitHub, then from dl.tailremote.com if GitHub fails (checked by SHA-256).
 
+## Review of December 2026
+
+Two fresh readers went through the guard and the hosts before v0.6.0. Fixed: a request accepted earlier and held back could finish after a
+cut or a refusal; a request waiting for an answer went through with full rights when the answer was « Regarder »; refusing or cutting had no
+effect when the PC does not ask; a view-only device could take the place of the one in control; with your own
+certificate (Headscale mode), a device could pass for another one; on macOS, an unidentified local program could
+speak for a device; on Windows, typing the letter O answered the approval box. **Releases up to v0.5.0 are
+affected: update.**
+
+Not reviewed: X11 input, most of the GNOME and KDE portal code, Windows remote unlock, the macOS helper, the installer, TailRTC and the HTTP
+parser. These readers were AI models, not an outside audit.
+
 ## Supported versions
 
 Only the latest commit on `main` and the latest release.

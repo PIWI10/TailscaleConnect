@@ -3,8 +3,8 @@ import asyncio, json, os, queue, subprocess, sys, threading, time, urllib.reques
 from playwright.async_api import async_playwright
 
 BANC, ICI, RACINE, CFG = os.environ["BANC"], os.environ["ICI"], os.environ["RACINE"], os.environ["XDG_CONFIG_HOME"] + "/tailscaleconnect/garde.json"
-MINUTE = sys.argv[1] == "minute"      # les deux moitiés tournent en même temps
-PORT, RELAIS = ("17483", "18683") if MINUTE else ("17482", "18682")
+MINUTE, DEUX = sys.argv[1] == "minute", sys.argv[1] == "deux"      # les trois parties tournent en même temps
+PORT, RELAIS = ("17483", "18683") if MINUTE else ("17484", "18684") if DEUX else ("17482", "18682")
 URL = f"http://127.0.0.1:{RELAIS}/"
 rates = 0
 def dit(quoi, ok, detail=""):
@@ -59,7 +59,22 @@ async def main():
                 await asyncio.sleep(0.3)
             return False
 
-        if not MINUTE:
+        if DEUX:
+            print("Deux appareils en même temps", flush=True)
+            def liste(tablette): open(CFG, "w").write(json.dumps({"appareils": {"telephone-test": {"controle": True, "id": "id-tel", "sans_demander": True}, "tablette-test": {"controle": tablette, "id": "id-tab", "sans_demander": True}}}))
+            liste(False); await asyncio.sleep(1.3)
+            tab = subprocess.Popen([sys.executable, "-I", f"{ICI}/faux_serve.py", "atelier.exemple.ts.net:7443", "100.64.0.10", "18685", PORT], stderr=subprocess.DEVNULL); await asyncio.sleep(0.5)
+            la = lambda: sorted(v["nom"] for v in etat().get("vus", []) if v["connecte"])
+            async def ecran(url):
+                ctx = await nav.new_context(viewport={"width": 960, "height": 600}); pg = await ctx.new_page(); await pg.goto(url, timeout=8000); return ctx
+            a = await ecran(URL); dit("celui qui contrôle entre sans rien demander", await jusqua(lambda: la() == ["telephone-test"], 12), etat())
+            b = await ecran("http://127.0.0.1:18685/"); dit("celui qui regarde arrive sans l'éjecter", await jusqua(lambda: la() == ["tablette-test", "telephone-test"], 12), etat())
+            await asyncio.sleep(4); dit("et ils restent tous les deux", la() == ["tablette-test", "telephone-test"], etat())
+            await b.close(); await jusqua(lambda: la() == ["telephone-test"], 20)
+            liste(True); await asyncio.sleep(1.3)      # témoin : avec le contrôle, le dernier arrivé prend la place
+            b = await ecran("http://127.0.0.1:18685/"); dit("(témoin : avec le contrôle, il prend la place)", await jusqua(lambda: la() == ["tablette-test"], 12), etat())
+            await a.close(); await b.close(); tab.terminate()
+        elif not MINUTE:
             print("Répondre ailleurs", flush=True)
             ctx, pg, n = await demander()
             dit("la notification propose les quatre réponses", n and n["actions"] == ["accepter", "refuser", "quart", "regarder"], n)
@@ -105,7 +120,7 @@ async def main():
             n = await evenement("affiche", "demande d'accès", 12); dit("la page redemande l'accord, sans rien rouvrir", n is not None and etat().get("sessions") == 0)
             await ctx.close()
         await nav.close()
-    h = tsc("historique", "30"); dit("l'historique le raconte", all(x in h for x in (("durée écoulée",) if MINUTE else ("plus sur la liste", "refusé sur le PC", "tout coupé"))), h)
+    h = tsc("historique", "30"); dit("l'historique le raconte", all(x in h for x in (("durée écoulée",) if MINUTE else ("connecté",) if DEUX else ("plus sur la liste", "refusé sur le PC", "tout coupé"))), h)
     for x in (hote, relais, bureau): x.terminate()
     print(f"{'TOUT PASSE' if not rates else str(rates) + ' RATÉ(S)'}"); sys.exit(rates > 0)
 

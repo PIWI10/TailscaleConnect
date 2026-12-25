@@ -6,6 +6,10 @@
 >
 > **With v0.3.0** (TailRemote 2.4): the Windows host was tried again in the virtual machine on 2026-12-24 (approval, picture, keys,
 > phone text in bursts, clipboard, view-only, cut-off). The macOS host was only built and unit-tested on the real Mac: no session yet.
+>
+> **With v0.6.0**: the Windows host was tried again in the virtual machine on 2026-12-25: a request or a file held back does not survive a
+> cut-off, letters do not answer the approval window, `--duree` and `--regarder`, a whole session. On the Mac: 52 guard and server tests.
+> Known limit: on a very busy computer, Windows 11's Notepad can drop or repeat characters typed from the phone (v0.3.0 to v0.5.0 too).
 
 The Linux, Windows and macOS hosts take their decisions in the same C file, `shared/tsconnect/tsc_garde.c`. Allow-list,
 approval on the computer, pinned Tailscale identity, view-only devices, LAN mode closed and journal work the same way.
@@ -14,7 +18,7 @@ approval on the computer, pinned Tailscale identity, view-only devices, LAN mode
 
 | | Windows | macOS |
 |---|---|---|
-| Shared decisions (364 checks) | yes | yes, with ASan/UBSan |
+| Shared decisions (same test on the three systems) | yes | yes, with ASan/UBSan |
 | Real HTTP server of the host, made-up tailnet | `tests/windows/test_garde.py` | `GardeTests.swift` |
 | TailRemote's own tests, guard running | yes | yes |
 | Prompt and red banner | visible on screen and clicked (`tests/windows/test_fenetres.py`) | opened and answered by code (`GardeTests.swift`) |
@@ -89,7 +93,7 @@ here yet. The journal, `journal.jsonl`, is in the same folder.
 
 A request opens a window on the computer: **No** is the default, and no answer within 50 s refuses it. During a session a
 red banner names the device; clicking it closes everything. In a terminal:
-`tailremote garde`, `tailremote accepter <name>`, `tailremote refuser <name>`, `tailremote couper`.
+`tailremote garde`, `tailremote accepter <name>` (`--duree 15` for 15 minutes, `--regarder` to watch only), `tailremote refuser <name>`, `tailremote couper`.
 
 ## Differences from Linux
 

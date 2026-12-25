@@ -13,6 +13,9 @@ below bring the same guard (allow-list, approval on the PC, view-only, journal, 
 | 5 | **Windows host** | **works in a Windows 11 virtual machine** (2026-12-23), unsigned | the guard's decision logic lives in shared C with unit tests run by CI on Windows; the Windows host calls it at every entry point (Tailscale and Direct mode), shows the approval prompt, and CI publishes an **unsigned, untested-on-hardware** build, labelled as such |
 | 6 | **macOS host** | **works on a real Mac** (2026-12-22), unsigned | same as Windows, for the Swift host, built by CI on macOS; unsigned, labelled as such |
 
+Also done in v0.6.0: a security review by fresh eyes and its fixes, devices that are always accepted, approvals for a chosen time or to watch
+only on Windows and macOS (command line).
+
 Also done in v0.5.0: a small window with the link, its QR code, requests, devices and history on Linux Mint, KDE and GNOME.
 
 Also done in v0.4.0: devices managed from the widget and the command line, approvals for a chosen time or to watch only, history,
@@ -26,5 +29,6 @@ for what CI checks and what nobody has tried yet. Both stay CI artifacts, not re
 
 ## Next
 
-- **v0.6.0, Windows and macOS as real releases**: sound and Tailscale checked on Windows, a physical PC, safe updates.
-- **v1.0**: a security review by fresh eyes.
+- **v0.7.0, Windows and macOS as real releases**: sound and Tailscale checked on Windows, a physical PC, safe updates.
+- **v1.0**: a review of what the first one left out: X11 input, the GNOME and KDE portal code, Windows remote unlock, the macOS helper,
+  the installer, TailRTC and the HTTP parser.

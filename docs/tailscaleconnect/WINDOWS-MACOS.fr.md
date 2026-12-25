@@ -7,6 +7,11 @@
 > **Avec la v0.3.0** (TailRemote 2.4) : l'hôte Windows a été réessayé dans la machine virtuelle le 2026-12-24 (accord, image, touches,
 > texte du téléphone en rafale, presse-papiers, regarder seulement, tout couper). L'hôte macOS a seulement été compilé et testé par
 > morceaux sur le vrai Mac : pas encore de session.
+>
+> **Avec la v0.6.0** : l'hôte Windows a été réessayé dans la machine virtuelle le 2026-12-25 : une requête ou un fichier retenus ne
+> survivent pas à une coupure, les lettres ne répondent pas à la fenêtre d'accord, `--duree` et `--regarder`, une session entière. Sur le
+> Mac : 52 tests de la garde et du serveur. Limite connue : sur un ordinateur très chargé, le Bloc-notes de Windows 11 peut perdre ou répéter
+> des caractères tapés depuis le téléphone (de la v0.3.0 à la v0.5.0 aussi).
 
 Les hôtes Linux, Windows et macOS prennent leurs décisions dans le même fichier C, `shared/tsconnect/tsc_garde.c`. Liste
 blanche, accord sur l'ordinateur, identité Tailscale épinglée, appareils qui regardent seulement, réseau local fermé et
@@ -16,7 +21,7 @@ journal fonctionnent de la même façon.
 
 | | Windows | macOS |
 |---|---|---|
-| Décisions communes (364 vérifications) | oui | oui, avec ASan/UBSan |
+| Décisions communes (le même test sur les trois systèmes) | oui | oui, avec ASan/UBSan |
 | Vrai serveur HTTP de l'hôte, tailnet inventé | `tests/windows/test_garde.py` | `GardeTests.swift` |
 | Tests d'origine de TailRemote, garde en marche | oui | oui |
 | Fenêtre d'accord et bandeau rouge | visibles à l'écran et cliqués (`tests/windows/test_fenetres.py`) | ouverts, réponse donnée par le code (`GardeTests.swift`) |
@@ -95,7 +100,7 @@ demander ; pas encore de bouton pour ça ici. Le journal, `journal.jsonl`, est d
 
 Une demande ouvre une fenêtre sur l'ordinateur : **Non** est le choix par défaut, et sans réponse en 50 s elle est refusée.
 Pendant une session, un bandeau rouge nomme l'appareil ; un clic dessus coupe tout. Dans un terminal :
-`tailremote garde`, `tailremote accepter <nom>`, `tailremote refuser <nom>`, `tailremote couper`.
+`tailremote garde`, `tailremote accepter <nom>` (`--duree 15` pour 15 minutes, `--regarder` pour regarder seulement), `tailremote refuser <nom>`, `tailremote couper`.
 
 ## Différences avec Linux
 

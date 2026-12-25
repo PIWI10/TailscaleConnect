@@ -184,9 +184,9 @@ code. Personne n'est autorisé tant que tu ne l'as pas fait.
 <p><img src="docs/tailscaleconnect/appli.png" width="100%" alt="La petite fenêtre : une demande d'accès avec le lien et son QR code, les appareils, une session en cours avec l'historique (données de démo)"></p>
 
 La fenêtre montre le lien et son QR code, les demandes d'accès et leurs durées, les appareils, l'historique et **Tout couper**. Sur
-Linux Mint, elle laisse une icône près de l'horloge, ambre quand quelqu'un demande l'accès, rouge pendant une session (KDE devrait
-la montrer aussi). GNOME n'a pas ces icônes : on ouvre la fenêtre depuis le menu. La fenêtre a été vérifiée sur Linux Mint ; sous KDE
-et GNOME, elle n'a pas encore été essayée.
+Linux Mint, elle laisse une icône près de l'horloge, ambre quand quelqu'un demande l'accès, rouge pendant une session ; KDE la montre
+aussi. GNOME n'a pas ces icônes : on ouvre la fenêtre depuis le menu. La fenêtre a été vérifiée sur Linux Mint, KDE et GNOME, dans des
+conteneurs.
 
 **GNOME et KDE** redemandent, avec leur propre fenêtre de partage, à la toute première connexion. Sous GNOME, activer
 **Autoriser l'interaction à distance** avant **Partager**, sinon le visiteur ne peut que regarder. Le bureau retient la réponse.
