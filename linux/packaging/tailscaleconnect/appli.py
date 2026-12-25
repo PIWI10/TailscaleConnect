@@ -223,13 +223,13 @@ class Fenetre(Gtk.ApplicationWindow):
         temps, rep = boite(False, 6), boite(False, 6); temps.set_homogeneous(True); rep.set_homogeneous(True)
 
         def choisir(m): self.minutes[nom] = m; self.montrer_etat()
-        for m, t in ((15, "15 min"), (60, "1 h"), (0, "Sans limite")): temps.pack_start(bouton(t, lambda m=m: choisir(m), *(["plein"] if m == choix else [])), True, True, 0)
+        for m, t in ((15, "15 min"), (60, "1 h"), (0, "Cette fois"), (-1, "Toujours")): temps.pack_start(bouton(t, lambda m=m: choisir(m), *(["plein"] if m == choix else [])), True, True, 0)
 
         def accepter(regarder):
-            a = [CMD, "accepter", nom] + (["--duree", str(choix)] if choix else []) + (["--regarder"] if regarder else [])
+            a = [CMD, "accepter", nom] + (["--toujours"] if choix < 0 else ["--duree", str(choix)] if choix else []) + (["--regarder"] if regarder else [])
             self.minutes.pop(nom, None); self.app.agir(a)
         ranger(rep, bouton("Refuser", lambda: self.app.agir([CMD, "refuser", nom])))
-        if controle: ranger(rep, bouton("Regarder", lambda: accepter(True)))
+        if controle and choix >= 0: ranger(rep, bouton("Regarder", lambda: accepter(True)))
         ranger(rep, bouton("Accepter", lambda: accepter(False), "plein"))
         for b in rep.get_children(): rep.child_set_property(b, "expand", True)
         return ranger(c, etiquette(nom, "ambre"), etiquette(f"{v['ip']} veut voir{' et contrôler' if controle else ''} ce PC", "petit"), temps, rep)
@@ -249,7 +249,7 @@ class Fenetre(Gtk.ApplicationWindow):
         if not self.app.appareils: ranger(b, etiquette("Aucun appareil trouvé. Tailscale est-il connecté ?", "petit"))
         for d in self.app.appareils:
             nom, ok = d["nom"], d["autorise"]
-            if ok: t = ("Voit et contrôle" if d["controle"] else "Regarde seulement") + ("" if d["connu"] else "  ·  plus sur le tailnet")
+            if ok: t = ("Voit et contrôle" if d["controle"] else "Regarde seulement") + ("  ·  sans demander" if d["sans_demander"] else "") + ("" if d["connu"] else "  ·  plus sur le tailnet")
             else: t = d["ip"] + ("" if d["en_ligne"] else "  ·  hors ligne")
             textes = ranger(boite(True, 1), etiquette(nom), etiquette(t, *(["petit", "vert"] if ok else ["petit"])))
             haut = boite(False, 8)
@@ -266,6 +266,11 @@ class Fenetre(Gtk.ApplicationWindow):
                 r.pack_start(bouton("Regarder", lambda n=nom: faire([CMD, "autoriser", n, "--regarder"]), *(["plein"] if ok and not d["controle"] else [])), True, True, 0)
                 if ok: r.pack_start(bouton("Retirer", lambda n=nom: faire([CMD, "retirer", n]), "danger"), True, True, 0)
                 ranger(l, r)
+                if ok and not nom.lower().startswith("lan-"):      # faut-il l'accepter sur ce PC quand il se connecte ?
+                    r = boite(False, 6); r.set_homogeneous(True)
+                    for t, c, actif in (("Demander l'accord", "demander", not d["sans_demander"]), ("Toujours accepter", "toujours", d["sans_demander"])):
+                        r.pack_start(bouton(t, lambda n=nom, c=c: faire([CMD, c, n]), *(["plein"] if actif else [])), True, True, 0)
+                    ranger(l, r)
             ranger(b, l)
         b.show_all()
 
@@ -381,7 +386,7 @@ class Appli(Gtk.Application):
 
     def lire_appareils(self):
         def fini(_, sortie, __):
-            self.appareils = [{"nom": x["nom"], "ip": str(x.get("ip", ""))[:48], **{c: x.get(c) is True for c in ("en_ligne", "connu", "autorise", "controle")}}
+            self.appareils = [{"nom": x["nom"], "ip": str(x.get("ip", ""))[:48], **{c: x.get(c) is True for c in ("en_ligne", "connu", "autorise", "controle", "sans_demander")}}
                               for x in liste(lire(sortie), "appareils", 96) if isinstance(x.get("nom"), str) and NOM.match(x["nom"])]
             self.fenetre.montrer_appareils()
         lancer([CMD, "liste", "--json"], fini)

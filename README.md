@@ -64,7 +64,7 @@ enough to compromise the PC. TailscaleConnect closes that door, and puts the who
 | | TailRemote 2.4 | TailscaleConnect |
 |---|---|---|
 | Who can connect | any device on the tailnet | **allow-list of devices**, checked with `tailscale whois` and **pinned to their stable ID** on first contact |
-| On every new connection | nothing | **Accept / Refuse prompt on the PC** (approval lasts 4 h by default), or access for **15 min, 1 h**, or **watch only this time** |
+| On every new connection | nothing | **Accept / Refuse prompt on the PC** (approval lasts 4 h by default), or access for **15 min, 1 h**, or **watch only this time**; a device you trust can be **always accepted** |
 | Rights | full control | **control** or **view only** per device (no keyboard, mouse, clipboard or files) |
 | During a session | nothing visible | **red window border**, notification on open and close, red bar pill |
 | Emergency stop | quit the app | **`tailscaleconnect couper`** or **Super+Ctrl+Alt+Esc**: everything closed, approvals revoked |
@@ -115,7 +115,7 @@ The popups are shown in the header above. In the bar, during a session:
   red dot while an access request waits. Left click: popup. Right click: Tailscale off / on. Middle click: refresh.
 - **Tailscale card**: PC name, state and address, switch.
 - **Remote desktop card**: stopped, ready or in session, with a switch to start or stop the service. Each access
-  request shows up in an amber card with **Refuse**, **Watch** (« Regarder ») and **Accept**, for 15 min, 1 h or no limit. Connected devices and a big **Cut everything**
+  request shows up in an amber card with **Refuse**, **Watch** (« Regarder ») and **Accept**, for 15 min, 1 h, this time, or always. Connected devices and a big **Cut everything**
   button appear during a session.
 - **Share row** (when the tailnet is up and no session is running): the connection link
   `https://<pc>.<tailnet>.ts.net:7443`, a **Copy** button and a **QR code** button. Scan the QR code from your phone
@@ -133,6 +133,8 @@ The widget texts are in French, like the command-line tool.
 
 <p><img src="docs/tailscaleconnect/widget-acces.png" width="100%" alt="An access request with its durations, the list of allowed devices, and the history (demo data)"></p>
 
+- **Always accept** (« Toujours »): for a device of yours, pick it on the request or in **Devices**, and this PC stops asking for it. Off by
+  default, one device at a time, tied to its Tailscale identity and never over the LAN mode. Whoever holds that device, unlocked, gets in.
 - **Access request**: with 15 min or 1 h, the session itself ends when the time is up. **Watch** lets the device see the screen
   for this time without touching anything. The notification has the same choices, and closes once you answer anywhere.
 - **Devices** (« Appareils »): every device of your tailnet. Allow one (control or watch), change its rights or remove it; its
@@ -146,6 +148,7 @@ tailscaleconnect liste                                  # devices of your tailne
 tailscaleconnect autoriser my-phone [--regarder]        # allow it (--regarder: watch only)
 tailscaleconnect retirer my-phone                       # remove it and end its session
 tailscaleconnect accepter my-phone --duree 15           # accept the pending request, for 15 minutes
+tailscaleconnect toujours my-phone                      # always accept it, without asking (demander my-phone: ask again)
 tailscaleconnect historique
 ```
 
@@ -244,7 +247,7 @@ Transparency logs.
 ```bash
 tailscaleconnect up                       # start (or: systemctl --user start tailscaleconnect, or the widget switch)
 tailscaleconnect garde                    # allowed devices, pending requests, sessions
-tailscaleconnect accepter <device>        # accept a pending request without the notification [--duree minutes] [--regarder]
+tailscaleconnect accepter <device>        # accept a pending request without the notification [--duree minutes] [--regarder] [--toujours]
 tailscaleconnect refuser <device>         # refuse it (no new request for 2 min)
 tailscaleconnect couper                   # close everything now (also Super+Ctrl+Alt+Esc)
 tailscaleconnect liste                    # devices of your tailnet, allowed or not (autoriser / retirer <device> to change it)
@@ -281,6 +284,8 @@ Created on first start **with no allowed device**, and re-read live.
   `controle: false` = view only. Optional `"id": "n…CNTRL"` enforces its Tailscale StableID. Without it, the StableID
   seen on first contact is recorded in `~/.local/state/tailscaleconnect/empreintes.json`, and another machine taking
   that name later is refused (a node can rename itself, not change its ID).
+- `"sans_demander": true` on a device: always accepted, nothing asked on the PC (`toujours` / `demander` write it). Ignored without
+  an `"id"`, and for LAN devices. Refusing it or cutting everything still keeps it out for two minutes.
 - `accord_sur_le_pc`: ask on the PC for every new connection (otherwise the allow-list is enough).
 - `duree_accord_min`: how long an approval is good for connecting (1 min to 7 days). A session already open goes on after
   that; only a duration chosen when accepting ends it.
@@ -293,7 +298,7 @@ Created on first start **with no allowed device**, and re-read live.
 
 One JSON line per event: `demarrage`, `refuse_inconnu`, `empreinte_enregistree`, `empreinte_differente`,
 `accord_demande`, `accorde`, `refuse`, `sans_reponse`, `accord_expire`, `session_ouverte`, `session_fermee`, `coupure`,
-`session_arretee` (removed, refused or time up), `appareil_autorise`, `appareil_retire`, `arret`.
+`session_arretee` (removed, refused or time up), `appareil_autorise`, `appareil_confiance`, `appareil_retire`, `arret`.
 
 ```json
 {"quand":"2026-12-21T18:25:16+0100","evenement":"accorde","appareil":"my-phone","ip":"100.64.0.9","detail":"notification"}
@@ -321,7 +326,7 @@ changes can be merged every week with `scripts/tailscaleconnect-amont.sh` (merge
 | `linux/src/host/tsconnect_lien.c/.h` | `lien` sub-command: connection link and QR matrix (TailRemote's MiniQr) for the widget and the terminal |
 | `web/tsconnect-eveil.js` | keeps the phone screen on during a session |
 | `omarchy/piwi.tailscaleconnect/` | the glass bar widget (Omarchy's Tailscale widget, MIT, plus `GlassPopup.qml` and friends) |
-| `linux/tests/tailscaleconnect/` | end-to-end guard bench (32 checks), performance bench, Linux Mint / GNOME / KDE benches |
+| `linux/tests/tailscaleconnect/` | end-to-end guard bench (45 checks), performance bench, Linux Mint / GNOME / KDE benches |
 | `linux/packaging/tailscaleconnect/` | per-user install on Omarchy (`installer.sh`), Arch and `.deb` packages, and the small GTK window for other desktops (`appli.py`), which only runs the commands below |
 
 Hooks in TailRemote's code: `tr_host_http.c` (LAN mode refused up front, caller address from the HTTPS relay, guard before API routing),
@@ -432,7 +437,7 @@ this fork**. Details, method and raw data:
 cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build linux/build
 ctest --test-dir linux/build                     # 27 tests (TailRemote's + shared guard + border + text + layout + link + devices + watch + HTTPS relay)
 node --test tests/*.test.mjs                     # viewer page, touch keyboard included
-linux/tests/tailscaleconnect/banc_garde.sh       # 32 checks of the guard, no browser, nothing on screen
+linux/tests/tailscaleconnect/banc_garde.sh       # 45 checks of the guard, no browser, nothing on screen
 linux/tests/tailscaleconnect/banc_sessions.sh    # real sessions: they end when they should, notification answers
 linux/tests/tailscaleconnect/banc_chromium.sh    # phone text and emoji in Chromium, in an invisible sway
 linux/tests/tailscaleconnect/compare_encodeurs.sh nvenc 15   # performance bench
@@ -455,7 +460,7 @@ fcitx5: foot, kitty (X11), Zen (Firefox), Chromium on Wayland and X11.
 | **Omarchy** (Hyprland) | everything, every day, on a real PC |
 | **Linux Mint 22** (Cinnamon, X11) | in a container: picture, mouse, AZERTY keys, phone keyboard with emoji, clipboard both ways, view-only, red frame, Accept from the notification; `.deb` install, start from the menu and at login. Not on a real PC yet: sound, several screens, hardware encoding |
 | **GNOME 51, KDE Plasma 6.8** (Wayland) | in a container, desktop apps and Chromium: picture, mouse, keys, phone keyboard with emoji, clipboard, view-only; the sharing window on GNOME (KDE's was not seen, its answer was set beforehand). No red frame: the desktop shows its own sharing indicator. Not on a real PC yet |
-| **sway** | headless: display list, 30 fps stream, keyboard text, the 32-check guard bench. No red border (notifications only) |
+| **sway** | headless: display list, 30 fps stream, keyboard text, the 45-check guard bench. No red border (notifications only) |
 
 Xfce and MATE use the same X11 code and were not tried. Older GNOME and KDE versions (Ubuntu 24.04, Debian 13) were not tried
 either. On KDE, the `.deb` is built with a `libei` too old to send free text: characters missing from the keyboard layout (emoji,

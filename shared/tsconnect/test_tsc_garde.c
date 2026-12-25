@@ -413,7 +413,60 @@ static void nom_du_reseau_local(void) {
     tsc_garde_detruire(g);
 }
 
+/* « Toujours accepter » : un appareil entre sans accord, les autres non. */
+static void toujours_accepter(void) {
+    const char *r = "{\"appareils\":{\"tel\":{\"id\":\"nTEL\",\"sans_demander\":true},\"tablette\":{\"sans_demander\":true},"
+                    "\"fixe\":{\"id\":\"nFIXE\",\"sans_demander\":\"true\"},\"lan-192-0-2-7\":{\"id\":\"nLAN\",\"sans_demander\":true}},\"reseau_local\":true}";
+    const char *ips[] = { tel.ip };
+    tsc_garde_t *g = neuve(r);
+    tsc_decision_t d = tsc_garde_examiner(g, 1, &tel, "GET", "/");
+    VERIFIE(d.verdict == TSC_LAISSER && !d.demander && d.controle && !tsc_garde_regarder_seulement(g, tel.ip));
+    tsc_garde_tour(g, 2, ips, 1);
+    VERIFIE(tsc_garde_session_permise(g, tel.ip));
+    /* Des jours plus tard, toujours sans demander. */
+    VERIFIE(v(g, 9ULL * 86400000ULL, &tel, "GET", "/") == TSC_LAISSER && v(g, 9ULL * 86400000ULL, &tel6, "GET", "/") == TSC_LAISSER);
+    /* Sans identifiant écrit, avec une valeur douteuse, ou par le réseau local : on demande. */
+    tsc_appelant_t fixe = { "100.64.0.12", "fixe.exemple.ts.net", "nFIXE", false }, voisin = { "192.0.2.7", "", "", true };
+    VERIFIE(v(g, 3, &tablette, "GET", "/") == TSC_ATTENDRE && v(g, 3, &fixe, "GET", "/") == TSC_ATTENDRE && v(g, 3, &voisin, "GET", "/") == TSC_ATTENDRE);
+    /* Un autre appareil sous ce nom n'entre pas et n'a aucun droit. */
+    tsc_appelant_t faux = { "100.64.0.66", "tel.exemple.ts.net", "nFAUX", false };
+    VERIFIE(v(g, 4, &faux, "GET", "/") == TSC_REFUSER && tsc_garde_regarder_seulement(g, faux.ip) && !tsc_garde_session_permise(g, faux.ip));
+    tsc_garde_detruire(g);
+    /* Refuser et couper tiennent deux minutes ; ensuite il entre de nouveau. */
+    for (int cas = 0; cas < 2; ++cas) {
+        g = neuve(r);
+        VERIFIE(v(g, 1, &tel, "GET", "/") == TSC_LAISSER);
+        if (cas) VERIFIE(tsc_garde_repondre_nom(g, 3, "tel", false, "test") == 1);
+        else tsc_garde_couper(g, 3, 0);
+        VERIFIE(v(g, 4, &tel, "GET", "/") == TSC_REFUSER && v(g, 4, &tel6, "GET", "/") == TSC_REFUSER && tsc_garde_regarder_seulement(g, tel.ip) && !tsc_garde_session_permise(g, tel.ip));
+        VERIFIE(v(g, 4 + TSC_DUREE_REFUS_MS, &tel, "GET", "/") == TSC_LAISSER);
+        tsc_garde_detruire(g);
+    }
+    /* « Regarder seulement » dans la liste reste vrai. */
+    g = neuve("{\"appareils\":{\"tel\":{\"id\":\"nTEL\",\"controle\":false,\"sans_demander\":true}}}");
+    VERIFIE(v(g, 1, &tel, "GET", "/") == TSC_LAISSER && v(g, 1, &tel, "POST", "/api/clipboard") == TSC_REFUSER && tsc_garde_regarder_seulement(g, tel.ip));
+    tsc_garde_detruire(g);
+    /* Choisi pendant que la demande attend : elle est acceptée. Retiré ensuite : la session en cours reste, la suivante redemande. */
+    g = neuve(REGLAGES);
+    uint32_t n = tsc_garde_examiner(g, 1, &tel, "GET", "/").demande;
+    VERIFIE(tsc_garde_regler(g, r, strlen(r)) && !tsc_garde_demande_en_cours(g, 2, tel.ip, n) && tsc_garde_etat(g, 2, tel.ip) == TSC_ACCORDE);
+    tsc_garde_detruire(g);
+    g = neuve(r);
+    VERIFIE(v(g, 1, &tel, "GET", "/") == TSC_LAISSER);
+    tsc_garde_tour(g, 2, ips, 1);
+    VERIFIE(tsc_garde_regler(g, REGLAGES, strlen(REGLAGES)) && tsc_garde_session_permise(g, tel.ip) && v(g, 3, &tel, "GET", "/") == TSC_ATTENDRE);
+    char *j = tsc_garde_etat_json(g, 3);
+    VERIFIE(j && !strstr(j, "\"sans_demander\":true"));
+    tsc_liberer(j);
+    VERIFIE(tsc_garde_regler(g, r, strlen(r)));
+    j = tsc_garde_etat_json(g, 4);
+    VERIFIE(j && strstr(j, "\"nom\":\"tel\",\"controle\":true,\"sans_demander\":true") && strstr(j, "\"nom\":\"tablette\",\"controle\":true,\"sans_demander\":false"));
+    tsc_liberer(j);
+    tsc_garde_detruire(g);
+}
+
 int main(void) {
+    toujours_accepter();
     session_retenue();
     couper_sans_accord();
     nom_du_reseau_local();

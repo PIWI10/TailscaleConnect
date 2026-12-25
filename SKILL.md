@@ -23,7 +23,7 @@ opens the desktop's sharing window: the user must turn on **Allow Remote Interac
 ## Use
 
 - Start / stop: `tailscaleconnect up`, `systemctl --user start|stop tailscaleconnect`, or the widget switch.
-- `tailscaleconnect liste`, `autoriser`, `retirer`, `historique` (allow-list and journal; add `--json` to `liste` and `historique`).
+- `tailscaleconnect liste`, `autoriser`, `retirer`, `toujours`, `demander`, `historique` (allow-list and journal; add `--json` to `liste` and `historique`).
 - `tailscaleconnect garde` (state), `accepter <device>`, `refuser <device>`, `couper` (close everything).
 - `tailscaleconnect lien` prints the connection link (`--qr`: also a QR code in the terminal, `--json`: link and QR matrix). It only works for allowed devices on the same tailnet.
 - `tailscaleconnect appareils [--json]` lists the other online computers of the tailnet and whether TailscaleConnect runs there (TCP probe of port 7443 only, never an HTTP request to the other guard).
@@ -39,6 +39,7 @@ Hosts with the same guard exist but are unsigned; the Windows one has only been 
 
 ## Rules for agents
 
-- Never enable the service at login unless the owner asks for it, never turn off `accord_sur_le_pc`, never set `reseau_local` to `true`, and never
+- Never enable the service at login unless the owner asks for it, never turn off `accord_sur_le_pc`, never use
+  `toujours` or `--toujours` (accept a device without asking), never set `reseau_local` to `true`, and never
   add a device to the allow-list unless the user explicitly asks.
 - Never accept an access request on the user's behalf.

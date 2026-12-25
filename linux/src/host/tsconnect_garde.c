@@ -8,6 +8,7 @@
  */
 #include "tsconnect_garde.h"
 #include "tsconnect_fichiers.h"
+#include "tsconnect_reglages.h"
 #include "capture/tr_portal_session.h"
 #include "x11/tsconnect_x11.h"
 
@@ -814,6 +815,7 @@ static void afficher_etat(const char *json) {
         const tr_jv_t *a = tr_jv_at(app, i);
         printf("  - %s%s\n", tr_jv_str(tr_jv_get(a, "nom"), "?"),
                tr_jv_bool(tr_jv_get(a, "controle"), true) ? "" : " (regarder seulement)");
+        if (tr_jv_bool(tr_jv_get(a, "sans_demander"), false)) printf("      toujours accepté, sans demander\n");
     }
     const tr_jv_t *vus = tr_jv_get(r, "vus");
     if (tr_jv_len(vus) > 0) printf("Appareils vus :\n");
@@ -836,13 +838,15 @@ int tsconnect_cli(int argc, char **argv) {
     uint16_t port = 7442;
     const char *nom = NULL;
     long duree = 0;
-    bool regarder = false, accepter = strcmp(cmd, "accepter") == 0;
+    bool regarder = false, toujours = false, accepter = strcmp(cmd, "accepter") == 0;
     for (int i = 2; i < argc; ++i) {
         if (strcmp(argv[i], "--port") == 0 && i + 1 < argc) {
             long p = strtol(argv[++i], NULL, 10);
             if (p > 0 && p < 65536) port = (uint16_t)p;
         } else if (accepter && strcmp(argv[i], "--regarder") == 0) {
             regarder = true;
+        } else if (accepter && strcmp(argv[i], "--toujours") == 0) {
+            toujours = true;
         } else if (accepter && strcmp(argv[i], "--duree") == 0) {
             char *fin = NULL;
             duree = i + 1 < argc ? strtol(argv[++i], &fin, 10) : 0;
@@ -856,6 +860,10 @@ int tsconnect_cli(int argc, char **argv) {
         } else if (!nom && strcmp(argv[i], "--json") != 0) {
             nom = argv[i];
         }
+    }
+    if (toujours && (duree || regarder)) {
+        fprintf(stderr, "--toujours ne va pas avec --duree ni --regarder.\n");
+        return 2;
     }
     char reponse[65536];
     int statut;
@@ -898,7 +906,7 @@ int tsconnect_cli(int argc, char **argv) {
         return 0;
     }
     if (!nom || !nom[0] || strlen(nom) > 63 || strchr(nom, '"') || strchr(nom, '\\')) {
-        fprintf(stderr, "Usage : %s %s <nom-de-l-appareil>%s\n", argv[0], cmd, accepter ? " [--duree minutes] [--regarder]" : "");
+        fprintf(stderr, "Usage : %s %s <nom-de-l-appareil>%s\n", argv[0], cmd, accepter ? " [--duree minutes] [--regarder] | --toujours" : "");
         return 2;
     }
     char corps[224];
@@ -915,5 +923,6 @@ int tsconnect_cli(int argc, char **argv) {
     printf("%s : %s", nom, accepter ? "accès accordé" : "accès refusé");
     if (duree) printf(" pour %ld min", duree);
     puts(regarder ? ", pour regarder seulement." : ".");
-    return 0;
+    /* L'accord d'abord : « toujours » ne s'écrit que pour un appareil qui demande vraiment, là, maintenant. */
+    return toujours ? tsconnect_changer_confiance(argv[0], nom, true) : 0;
 }

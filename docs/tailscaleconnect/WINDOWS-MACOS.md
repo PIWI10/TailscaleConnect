@@ -84,7 +84,8 @@ The list is empty at first, so nobody gets in. Add your phone by its Tailscale n
 }
 ```
 
-`controle: false` means view-only. The journal, `journal.jsonl`, is in the same folder.
+`controle: false` means view-only. `"sans_demander": true` next to the device's Tailscale `"id"` lets it in without asking; there is no button for it
+here yet. The journal, `journal.jsonl`, is in the same folder.
 
 A request opens a window on the computer: **No** is the default, and no answer within 50 s refuses it. During a session a
 red banner names the device; clicking it closes everything. In a terminal:

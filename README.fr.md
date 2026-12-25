@@ -27,7 +27,7 @@ dans la barre Omarchy.
 | | TailRemote 2.4 | TailscaleConnect |
 |---|---|---|
 | Qui peut se connecter | tout appareil du tailnet | **liste blanche d'appareils**, vérifiés par `tailscale whois` et **épinglés à leur identifiant stable** au premier contact |
-| À chaque nouvelle connexion | rien | **Accepter / Refuser sur le PC** (accord valable 4 h par défaut), ou un accès de **15 min, 1 h**, ou **regarder seulement cette fois** |
+| À chaque nouvelle connexion | rien | **Accepter / Refuser sur le PC** (accord valable 4 h par défaut), ou un accès de **15 min, 1 h**, ou **regarder seulement cette fois** ; un appareil de confiance peut être **toujours accepté** |
 | Droits | contrôle total | **contrôle** ou **regarder seulement** par appareil (ni clavier, ni souris, ni presse-papiers, ni fichiers) |
 | Pendant une session | rien de visible | **bordure rouge** des fenêtres, notifications, pastille rouge dans la barre |
 | Arrêt d'urgence | quitter l'appli | **`tailscaleconnect couper`** ou **Super+Ctrl+Alt+Échap** : tout fermé, accords retirés |
@@ -83,7 +83,7 @@ Dans la barre, pendant une session :
   Clic milieu : actualiser.
 - **Carte Tailscale** : nom du PC, état et adresse, interrupteur.
 - **Carte Bureau à distance** : arrêté, prêt ou en session, interrupteur marche / arrêt du service. Chaque demande
-  d'accès dans une carte ambre avec **Refuser**, **Regarder** et **Accepter**, pour 15 min, 1 h ou sans limite ; pendant une session, les appareils connectés et un
+  d'accès dans une carte ambre avec **Refuser**, **Regarder** et **Accepter**, pour 15 min, 1 h, cette fois ou toujours ; pendant une session, les appareils connectés et un
   gros bouton **Tout couper**.
 - **Ligne Partager** (tailnet actif, hors session) : le lien de connexion `https://<pc>.<tailnet>.ts.net:7443`, un
   bouton **Copier** et un bouton **QR code**. On scanne le QR code avec le téléphone au lieu de taper l'adresse.
@@ -98,6 +98,9 @@ Dans la barre, pendant une session :
 
 <p><img src="docs/tailscaleconnect/widget-acces.png" width="100%" alt="Une demande d'accès avec ses durées, la liste des appareils autorisés et l'historique (données de démo)"></p>
 
+- **Toujours accepter** : pour un appareil à toi, choisis « Toujours » sur la demande, ou « Toujours accepter » dans **Appareils**, et ce PC
+  ne demande plus rien pour lui. Éteint au départ, un appareil à la fois, lié à son identité Tailscale, jamais par le réseau local. Celui qui
+  a cet appareil en main, déverrouillé, entre.
 - **Demande d'accès** : avec 15 min ou 1 h, la session elle-même s'arrête à la fin. **Regarder** laisse voir l'écran pour cette
   fois, sans rien toucher. La notification propose les mêmes choix, et se ferme dès que tu réponds, où que ce soit.
 - **Appareils** : tous ceux de ton tailnet. On en autorise un (contrôler ou regarder), on change ses droits ou on le retire ; sa
@@ -112,6 +115,7 @@ tailscaleconnect liste                                  # les appareils de ton t
 tailscaleconnect autoriser mon-telephone [--regarder]   # l'autoriser (--regarder : sans rien toucher)
 tailscaleconnect retirer mon-telephone                  # le retirer et fermer sa session
 tailscaleconnect accepter mon-telephone --duree 15      # accepter la demande en cours, pour 15 minutes
+tailscaleconnect toujours mon-telephone                 # toujours l'accepter, sans demander (demander mon-telephone : redemander)
 tailscaleconnect historique
 ```
 
@@ -212,7 +216,7 @@ registres publics de transparence des certificats.
 ```bash
 tailscaleconnect up                       # lancer (ou systemctl --user start tailscaleconnect, ou l'interrupteur du widget)
 tailscaleconnect garde                    # appareils autorisés, demandes en cours, sessions
-tailscaleconnect accepter <appareil>      # accepter une demande sans passer par la notification [--duree minutes] [--regarder]
+tailscaleconnect accepter <appareil>      # accepter une demande sans passer par la notification [--duree minutes] [--regarder] [--toujours]
 tailscaleconnect refuser <appareil>       # la refuser (pas de nouvelle demande pendant 2 min)
 tailscaleconnect couper                   # tout fermer tout de suite (aussi Super+Ctrl+Alt+Échap)
 tailscaleconnect liste                    # appareils de ton tailnet, autorisés ou non (autoriser / retirer <appareil> pour changer)
@@ -249,6 +253,8 @@ Créé au premier lancement **sans aucun appareil autorisé**, relu à chaud.
   `controle: false` = regarder seulement. `"id": "n…CNTRL"` (facultatif) impose son StableID Tailscale ; sans lui, le
   StableID vu au premier contact est noté dans `~/.local/state/tailscaleconnect/empreintes.json`, et une autre machine
   qui prendrait ensuite ce nom est refusée (un appareil peut changer son nom, pas son identifiant).
+- `"sans_demander": true` sur un appareil : toujours accepté, rien n'est demandé sur le PC (écrit par `toujours` / `demander`). Ignoré sans
+  `"id"`, et pour un appareil du réseau local. Le refuser ou tout couper le bloque quand même deux minutes.
 - `accord_sur_le_pc` : demander l'accord à chaque nouvelle connexion (sinon la liste blanche suffit).
 - `duree_accord_min` : combien de temps un accord permet de se connecter (1 min à 7 jours). Une session déjà ouverte continue
   après ; seule une durée choisie en acceptant l'arrête.
@@ -325,7 +331,7 @@ TailRemote, surtout sur des hôtes macOS et Windows, et pas refaits sur cette co
 cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build linux/build
 ctest --test-dir linux/build                     # 27 tests (ceux de TailRemote + garde commune + bordure + texte + disposition + lien + appareils + regarder + relais HTTPS)
 node --test tests/*.test.mjs                     # la page, clavier tactile compris
-linux/tests/tailscaleconnect/banc_garde.sh       # 32 vérifications de la garde, sans navigateur ni écran
+linux/tests/tailscaleconnect/banc_garde.sh       # 45 vérifications de la garde, sans navigateur ni écran
 linux/tests/tailscaleconnect/banc_sessions.sh    # de vraies sessions : elles s'arrêtent quand il faut, réponses de la notification
 linux/tests/tailscaleconnect/banc_chromium.sh    # texte et emoji du téléphone dans Chromium, dans un sway invisible
 linux/tests/tailscaleconnect/compare_encodeurs.sh nvenc 15   # banc de performance
@@ -348,7 +354,7 @@ foot, kitty (X11), Zen (Firefox), Chromium en Wayland et en X11.
 | **Omarchy** (Hyprland) | tout, tous les jours, sur un vrai PC |
 | **Linux Mint 22** (Cinnamon, X11) | dans un conteneur : image, souris, touches AZERTY, clavier du téléphone avec emoji, presse-papiers dans les deux sens, regarder seulement, cadre rouge, Accepter depuis la notification ; installation du `.deb`, lancement par le menu et à l'ouverture de session. Pas encore sur un vrai PC : son, plusieurs écrans, encodage matériel |
 | **GNOME 51, KDE Plasma 6.8** (Wayland) | dans un conteneur, applis du bureau et Chromium : image, souris, touches, clavier du téléphone avec emoji, presse-papiers, regarder seulement ; la fenêtre de partage de GNOME (celle de KDE n'a pas été vue, sa réponse était posée d'avance). Pas de cadre rouge : le bureau montre son propre témoin de partage. Pas encore sur un vrai PC |
-| **sway** | sans affichage : liste des écrans, flux à 30 images/s, texte du clavier, les 32 vérifications de la garde. Pas de bordure rouge (notifications seulement) |
+| **sway** | sans affichage : liste des écrans, flux à 30 images/s, texte du clavier, les 45 vérifications de la garde. Pas de bordure rouge (notifications seulement) |
 
 Xfce et MATE passent par le même code X11 et n'ont pas été essayés. Les versions plus anciennes de GNOME et KDE (Ubuntu 24.04, Debian 13) non plus.
 Sous KDE, le `.deb` est compilé avec un `libei` trop ancien pour envoyer du texte libre : les caractères absents du clavier (emoji, `Ç`)

@@ -200,7 +200,8 @@ int runGarde(const std::vector<std::string>& args) {
                      root.boolean("accord_sur_le_pc", true) ? "oui" : "non", root.boolean("reseau_local", false) ? "autorisé" : "fermé",
                      static_cast<int>(root.i64("sessions", 0)));
         root["appareils"].forEachArray([](JsonVal a) {
-            std::fprintf(stdout, "  - %s%s\n", a.str("nom").c_str(), a.boolean("controle", false) ? "" : " (regarder seulement)");
+            std::fprintf(stdout, "  - %s%s%s\n", a.str("nom").c_str(), a.boolean("controle", false) ? "" : " (regarder seulement)",
+                         a.boolean("sans_demander", false) ? " (toujours accepté)" : "");
         });
         std::fputs("Appareils vus :\n", stdout);
         root["vus"].forEachArray([](JsonVal a) {

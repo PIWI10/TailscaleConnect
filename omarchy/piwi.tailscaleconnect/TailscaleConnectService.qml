@@ -16,7 +16,7 @@ Item {
   property var seen: []                 // appareils vus : { nom, ip, etat, connecte, autorise, reste_s }
   property string lastError: ""
   property int approvalMinutes: 240     // durée d'accord des réglages
-  property var allDevices: []           // tailscaleconnect liste : { nom, os, ip, en_ligne, connu, autorise, controle }
+  property var allDevices: []           // tailscaleconnect liste : { nom, os, ip, en_ligne, connu, autorise, controle, sans_demander }
   property var events: []               // tailscaleconnect historique : { quand, genre, appareil, texte, duree_s, en_cours }
   property bool autostart: false        // service activé : lancé à l'ouverture de session
   // Lien de connexion et son QR code (`tailscaleconnect lien --json`), lus à l'ouverture du panneau.
@@ -144,10 +144,12 @@ Item {
   function cutAll() { run(["tailscaleconnect", "couper"]) }
   readonly property var nameRule: /^[A-Za-z0-9._][A-Za-z0-9._-]{0,62}$/
   // minutes : 0 = durée des réglages ; sinon l'accès s'arrête au bout de ce temps.
+  // -1 = toujours : accepté maintenant, et ce PC ne demandera plus pour cet appareil.
   function accept(name, minutes, viewOnly) {
     if (!nameRule.test(name)) return
     var args = ["tailscaleconnect", "accepter", name]
     var m = parseInt(minutes) || 0
+    if (m < 0) { if (viewOnly !== true) run(args.concat("--toujours")); return }
     if (m > 0) args.push("--duree", String(Math.min(10080, m)))
     if (viewOnly === true) args.push("--regarder")
     run(args)
@@ -155,6 +157,7 @@ Item {
   function allow(name, viewOnly) {
     if (nameRule.test(name)) run(viewOnly === true ? ["tailscaleconnect", "autoriser", name, "--regarder"] : ["tailscaleconnect", "autoriser", name])
   }
+  function trust(name, on) { if (nameRule.test(name)) run(["tailscaleconnect", on === true ? "toujours" : "demander", name]) }
   function remove(name) { if (nameRule.test(name)) run(["tailscaleconnect", "retirer", name]) }
 
   function parseDevices(text) {
@@ -165,7 +168,8 @@ Item {
       var a = list[i] || {}, nom = clean(a.nom)
       if (!nameRule.test(nom)) continue
       out.push({ nom: nom, os: clean(a.os, 16), ip: clean(a.ip, 48), en_ligne: a.en_ligne === true,
-                 connu: a.connu === true, autorise: a.autorise === true, controle: a.controle === true })
+                 connu: a.connu === true, autorise: a.autorise === true, controle: a.controle === true,
+                 sans_demander: a.sans_demander === true })
     }
     allDevices = out
   }

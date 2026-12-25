@@ -62,6 +62,32 @@ static void ecriture(void) {
     free(a); free(b); free(c); free(d); free(e); free(f); free(h);
 }
 
+static void confiance(void) {
+    tsc_liste_t r;
+    const char *j = "{\"appareils\": {\"Tel\": {\"controle\": false, \"note\": \"à moi\"}, \"pc\": true, \"fixe\": {\"id\": \"nFIXE\"}, \"vide\": {\"id\": \"\"}}, \"duree_accord_min\": 90}";
+    /* Les droits et le reste ne bougent pas ; l'identifiant est écrit s'il manque, jamais remplacé. */
+    char *a = tsconnect_reglages_confiance(j, "tel", "nTEL", true, &r);
+    VERIF(a && r == TSC_LISTE_FAITE && strstr(a, "\"Tel\": { \"controle\": false, \"note\": \"à moi\", \"id\": \"nTEL\", \"sans_demander\": true }") && strstr(a, "\"duree_accord_min\": 90"));
+    char *b = tsconnect_reglages_confiance(a, "FIXE", "nAUTRE", true, &r);
+    VERIF(b && strstr(b, "\"fixe\": { \"controle\": true, \"id\": \"nFIXE\", \"sans_demander\": true }") && !strstr(b, "nAUTRE"));
+    char *c = tsconnect_reglages_confiance(b, "pc", "nPC", true, &r);
+    VERIF(c && strstr(c, "\"pc\": { \"controle\": true, \"id\": \"nPC\", \"sans_demander\": true }"));
+    char *d = tsconnect_reglages_confiance(c, "vide", "nVIDE", true, &r);
+    VERIF(d && strstr(d, "\"vide\": { \"controle\": true, \"id\": \"nVIDE\", \"sans_demander\": true }"));
+    /* Changer les droits garde la confiance ; la retirer garde les droits. */
+    char *e = tsconnect_reglages_autoriser(d, "tel", "", true, &r);
+    VERIF(e && strstr(e, "\"Tel\": { \"controle\": true, \"note\": \"à moi\", \"id\": \"nTEL\", \"sans_demander\": true }"));
+    char *f = tsconnect_reglages_confiance(e, "tel", NULL, false, &r);
+    VERIF(f && strstr(f, "\"Tel\": { \"controle\": true, \"note\": \"à moi\", \"id\": \"nTEL\" }"));
+    /* Pas sur la liste, ou écarté : rien n'est ajouté. */
+    VERIF(!tsconnect_reglages_confiance(f, "inconnu", "n", true, &r) && r == TSC_LISTE_INCHANGEE);
+    VERIF(!tsconnect_reglages_confiance("{\"appareils\":{\"x\":false}}", "x", "n", true, &r) && r == TSC_LISTE_INCHANGEE);
+    VERIF(!tsconnect_reglages_confiance("{\"appareils\":", "x", "n", true, &r) && r == TSC_LISTE_ILLISIBLE);
+    char *l = tsconnect_liste_json("{\"appareils\":{\"a\":{\"id\":\"n\",\"sans_demander\":true},\"b\":{\"sans_demander\":true}}}", NULL);
+    VERIF(l && strstr(l, "\"nom\":\"a\"") && strstr(l, "\"sans_demander\":true") && strstr(strstr(l, "\"nom\":\"b\""), "\"sans_demander\":false"));
+    free(a); free(b); free(c); free(d); free(e); free(f); free(l);
+}
+
 static void liste(void) {
     static tr_ts_status_t st;
     snprintf(st.peers[0].dns, sizeof(st.peers[0].dns), "tel.exemple.ts.net");
@@ -139,6 +165,7 @@ static void fichiers(void) {
 
 int main(void) {
     ecriture();
+    confiance();
     liste();
     historique();
     fichiers();

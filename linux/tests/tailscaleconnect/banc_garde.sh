@@ -49,7 +49,7 @@ cat > "$TMP/cfg/tailscaleconnect/garde.json" <<'EOF'
 }
 EOF
 export XDG_CONFIG_HOME="$TMP/cfg" XDG_STATE_HOME="$TMP/state" TSCONNECT_BANC_SILENCE=1
-export TSCONNECT_BANC_WHOIS="100.64.0.9=telephone-test/id-tel,100.64.0.10=tablette-test/id-tab,100.64.0.11=nas-test/id-nas,100.64.0.12=telephone-test/id-imposteur,100.64.0.13=montre-test/id-montre"
+export TSCONNECT_BANC_WHOIS="100.64.0.9=telephone-test/id-tel,100.64.0.10=tablette-test/id-tab,100.64.0.11=nas-test/id-nas,100.64.0.12=telephone-test/id-imposteur,100.64.0.13=montre-test/id-montre,100.64.0.14=horloge-test/id-horloge,100.64.0.15=reveil-test/id-reveil,100.64.0.16=cadran-test/id-cadran,100.64.0.17=reveil-test/id-faux-reveil"
 
 "$BANC" up --no-serve --port "$PORT" --web-dir "$RACINE/web" > "$TMP/hote.log" 2>&1 &
 PIDS+=($!)
@@ -58,7 +58,8 @@ python3 -I "$ICI/faux_serve.py" "$AUTORITE" 100.64.0.9  18602 "$PORT" & PIDS+=($
 python3 -I "$ICI/faux_serve.py" "$AUTORITE" 100.64.0.10 18603 "$PORT" & PIDS+=($!)
 python3 -I "$ICI/faux_serve.py" "$AUTORITE" 100.64.0.12 18604 "$PORT" & PIDS+=($!)
 python3 -I "$ICI/faux_serve.py" "$AUTORITE" 100.64.0.13 18605 "$PORT" & PIDS+=($!)
-for _ in $(seq 50); do ss -ltn | grep -q "127.0.0.1:$PORT " && ss -ltn | grep -q "127.0.0.1:18605 " && break; sleep 0.2; done
+for n in 14 15 16 17; do python3 -I "$ICI/faux_serve.py" "$AUTORITE" 100.64.0.$n $((18592 + n)) "$PORT" & PIDS+=($!); done
+for _ in $(seq 50); do ss -ltn | grep -q "127.0.0.1:$PORT " && ss -ltn | grep -q "127.0.0.1:18605 " && ss -ltn | grep -q "127.0.0.1:18609 " && break; sleep 0.2; done
 
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 corps() { curl -s "$@"; }
@@ -94,6 +95,32 @@ wait $!
 verifie "l'écriture en attente est refusée" 403 "$(cat "$TMP/ecrit")"
 verifie "la lecture est permise" 200 "$(code http://127.0.0.1:18605/api/status)"
 
+echo "Toujours accepter"
+G="$TMP/cfg/tailscaleconnect/garde.json"
+python3 -I - "$G" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1])); a = d["appareils"]
+a["horloge-test"] = {"controle": False}; a["cadran-test"] = {"controle": True}
+a["reveil-test"] = {"controle": True, "id": "id-reveil", "sans_demander": True}
+open(sys.argv[1], "w").write(json.dumps(d, indent=2))
+PY
+sleep 1.2
+verifie "appareil de confiance : la page s'ouvre sans rien demander" 200 "$(code -m 5 http://127.0.0.1:18607/)"
+verifie "un autre sous son nom : refusé" "ce n'est pas lui" "$(corps -m 5 http://127.0.0.1:18609/api/status)"
+( code -m 70 http://127.0.0.1:18606/ > "$TMP/horloge" ) & A=$!
+( code -m 70 http://127.0.0.1:18608/ > "$TMP/cadran" ) & C=$!
+sleep 1.5
+verifie "« toujours » pendant la demande" "ne demandera plus" "$("$BANC" toujours horloge-test)"
+verifie "« accepter --toujours »" "ne demandera plus" "$("$BANC" accepter cadran-test --toujours --port "$PORT")"
+wait $A $C
+verifie "les deux pages s'ouvrent" "200 200" "$(cat "$TMP/horloge") $(cat "$TMP/cadran")"
+verifie "identifiant écrit, droits gardés" "False id-horloge True" "$(python3 -I -c 'import json,sys; a=json.load(open(sys.argv[1]))["appareils"]["horloge-test"]; print(a["controle"], a["id"], a["sans_demander"])' "$G")"
+verifie "regarder seulement reste vrai" 403 "$(code http://127.0.0.1:18606/api/clipboard)"
+verifie "« demander » le retire" "None" "$("$BANC" demander horloge-test >/dev/null; python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["appareils"]["horloge-test"].get("sans_demander"))' "$G")"
+verifie "pas pour le réseau local" "réseau local" "$("$BANC" toujours lan-192-0-2-7 2>&1 || true)"
+verifie "pas pour un appareil hors liste" "pas sur la liste" "$("$BANC" toujours nas-test 2>&1 || true)"
+verifie "pas avec une durée" "ne va pas" "$("$BANC" accepter cadran-test --toujours --duree 15 2>&1 || true)"
+
 echo "Nom volé (même nom, autre identifiant Tailscale)"
 verifie "empreinte notée au premier contact" "id-tel" "$(cat "$TMP/state/tailscaleconnect/empreintes.json")"
 verifie "imposteur refusé" "ce n'est pas lui" "$(corps http://127.0.0.1:18604/api/status)"
@@ -126,10 +153,11 @@ sleep 1.2
 echo "Coupure générale"
 verifie "couper" "Tout est coupé" "$("$BANC" couper --port "$PORT")"
 verifie "accord retiré après coupure" 403 "$(code http://127.0.0.1:18602/api/status)"
+verifie "même un appareil toujours accepté est bloqué" "deux minutes" "$(corps http://127.0.0.1:18607/api/status)"
 
 echo "Journal"
 J="$TMP/state/tailscaleconnect/journal.jsonl"
-for ev in demarrage refuse_inconnu empreinte_enregistree empreinte_differente accord_demande accorde refuse coupure; do
+for ev in demarrage refuse_inconnu empreinte_enregistree empreinte_differente accord_demande accorde appareil_confiance refuse coupure; do
     verifie "événement $ev" "\"evenement\":\"$ev\"" "$(grep "\"evenement\":\"$ev\"" "$J" | head -1)"
 done
 

@@ -73,7 +73,7 @@ PopupWindow {
   property string armedDevice: ""       // appareil dont on demande confirmation (ajout ou retrait)
   onPageChanged: { armedDevice = ""; if (page !== "") pageFlick.contentY = 0; if (tailscaleconnect && page === "appareils") tailscaleconnect.refreshDevices(); if (tailscaleconnect && page === "historique") tailscaleconnect.refreshEvents() }
   readonly property var demoDevices: [
-    { nom: "pixel-demo", os: "android", ip: "100.64.0.3", en_ligne: true, connu: true, autorise: true, controle: true },
+    { nom: "pixel-demo", os: "android", ip: "100.64.0.3", en_ligne: true, connu: true, autorise: true, controle: true, sans_demander: true },
     { nom: "tablette", os: "iOS", ip: "100.64.0.6", en_ligne: false, connu: true, autorise: true, controle: false },
     { nom: "bureau", os: "windows", ip: "100.64.0.5", en_ligne: true, connu: true, autorise: false, controle: false },
     { nom: "nas", os: "linux", ip: "100.64.0.2", en_ligne: true, connu: true, autorise: false, controle: false }
@@ -534,18 +534,18 @@ PopupWindow {
                   font.pixelSize: 11
                   color: Qt.rgba(1, 1, 1, 0.5)
                 }
-                // Pour combien de temps : la durée des réglages (pour se connecter), ou un accès qui s'arrête tout seul.
+                // Pour combien de temps : un accès qui s'arrête tout seul, cette fois (sans limite), ou toujours (ne plus demander).
                 Row {
                   x: 10; y: 50
                   spacing: 6
                   Repeater {
-                    model: [15, 60, 0]
+                    model: [15, 60, 0, -1]
                     delegate: GlassButton {
                       required property int modelData
                       h: 26; fontSize: 11
-                      width: (ask.width - 32) / 3
+                      width: (ask.width - 38) / 4
                       solid: ask.minutes === modelData
-                      label: modelData === 0 ? "Sans limite" : root.minutesText(modelData)
+                      label: modelData < 0 ? "Toujours" : modelData === 0 ? "Cette fois" : root.minutesText(modelData)
                       onClicked: ask.minutes = modelData
                     }
                   }
@@ -572,7 +572,7 @@ PopupWindow {
                     h: 30; fontSize: 12; iconSize: 14
                     icon: Icons.eye
                     label: "Regarder"
-                    enabled: !!root.tailscaleconnect && !root.tailscaleconnect.busy
+                    enabled: !!root.tailscaleconnect && !root.tailscaleconnect.busy && ask.minutes >= 0
                     onClicked: root.tailscaleconnect.accept(modelData.nom, ask.minutes, true)
                   }
                   GlassButton {
@@ -839,7 +839,8 @@ PopupWindow {
                 required property var modelData
                 readonly property bool armed: root.armedDevice === modelData.nom
                 width: pageColumn.width
-                height: armed ? 84 : 44
+                readonly property bool canTrust: modelData.autorise && !/^lan-/i.test(modelData.nom)
+                height: armed ? (canTrust ? 120 : 84) : 44
                 radius: 15
                 color: Qt.rgba(1, 1, 1, armed ? 0.08 : 0.045)
                 border.width: 1
@@ -865,7 +866,7 @@ PopupWindow {
                   Label { width: parent.width; text: dev.modelData.nom; font.pixelSize: 13; font.weight: Font.Medium }
                   Label {
                     width: parent.width
-                    text: dev.modelData.autorise ? (dev.modelData.controle ? "Voit et contrôle" : "Regarde seulement") + (dev.modelData.connu ? "" : "  ·  plus sur le tailnet")
+                    text: dev.modelData.autorise ? (dev.modelData.controle ? "Voit et contrôle" : "Regarde seulement") + (dev.modelData.sans_demander ? "  ·  sans demander" : "") + (dev.modelData.connu ? "" : "  ·  plus sur le tailnet")
                                                  : dev.modelData.ip + (dev.modelData.en_ligne ? "" : "  ·  hors ligne")
                     font.pixelSize: 11
                     font.features: ({ "tnum": 1 })
@@ -915,6 +916,28 @@ PopupWindow {
                     icon: Icons.close
                     label: "Retirer"
                     onClicked: { root.armedDevice = ""; root.tailscaleconnect.remove(dev.modelData.nom) }
+                  }
+                }
+                // Faut-il l'accepter sur ce PC quand il se connecte ?
+                Row {
+                  visible: dev.armed && dev.canTrust
+                  x: 8; y: 82
+                  spacing: 6
+                  GlassButton {
+                    width: (dev.width - 22) / 2
+                    h: 30; fontSize: 12; iconSize: 14
+                    icon: Icons.shieldLock
+                    label: "Demander l'accord"
+                    solid: !dev.modelData.sans_demander
+                    onClicked: { root.armedDevice = ""; root.tailscaleconnect.trust(dev.modelData.nom, false) }
+                  }
+                  GlassButton {
+                    width: (dev.width - 22) / 2
+                    h: 30; fontSize: 12; iconSize: 14
+                    icon: Icons.check
+                    label: "Toujours accepter"
+                    solid: dev.modelData.sans_demander === true
+                    onClicked: { root.armedDevice = ""; root.tailscaleconnect.trust(dev.modelData.nom, true) }
                   }
                 }
               }

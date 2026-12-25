@@ -64,7 +64,7 @@ jobs:
           test -f /usr/share/tailscaleconnect/omarchy/piwi.tailscaleconnect/manifest.json
           test -x /usr/bin/tailscaleconnect-widget
 
-      - name: Guard bench (32 checks)
+      - name: Guard bench (45 checks)
         if: matrix.arch == 'x86_64'
         run: |
           install -m 0755 linux/tests/tailscaleconnect/faux_tailscale.sh /usr/bin/tailscale

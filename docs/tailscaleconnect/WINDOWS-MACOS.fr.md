@@ -90,7 +90,8 @@ La liste est vide au départ : personne n'entre. Ajoute ton téléphone par son 
 }
 ```
 
-`controle: false` : regarder seulement. Le journal, `journal.jsonl`, est dans le même dossier.
+`controle: false` : regarder seulement. `"sans_demander": true` à côté de l'`"id"` Tailscale de l'appareil le laisse entrer sans
+demander ; pas encore de bouton pour ça ici. Le journal, `journal.jsonl`, est dans le même dossier.
 
 Une demande ouvre une fenêtre sur l'ordinateur : **Non** est le choix par défaut, et sans réponse en 50 s elle est refusée.
 Pendant une session, un bandeau rouge nomme l'appareil ; un clic dessus coupe tout. Dans un terminal :

@@ -13,10 +13,13 @@ TailscaleConnect is a remote desktop: whoever gets in controls the computer. Its
 - **During a session**: red window border (Hyprland), red frame (X11) or the desktop's own sharing indicator (GNOME, KDE),
   notifications, journal (`~/.local/state/tailscaleconnect/journal.jsonl`),
   and `tailscaleconnect couper` closes everything and revokes approvals. A session also ends when its device is refused or removed
-  from the list, or when the time chosen on approval is up. On Windows and macOS too, except the time limit, which Linux only offers.
+  from the list, or when the time chosen on approval is up. On Windows and macOS too.
 - **Same guard on every host**: the decisions live in one C file (`shared/tsconnect/tsc_garde.c`), used by the Linux, Windows
   and macOS hosts. The macOS host was also checked on a real Mac; the Windows host in a Windows 11 virtual machine: see
   [WINDOWS-MACOS.md](docs/tailscaleconnect/WINDOWS-MACOS.md).
+- **Always accept** is off by default and set per device. It needs the device's Tailscale StableID in `garde.json`, never applies over the
+  LAN mode, and does not survive a refusal or a cut for two minutes. It trades the prompt for trust in that device: a phone stolen unlocked
+  gets in, so remove it from the list (or from the tailnet) at once.
 - **Reserved to the computer itself**, even for an approved device: updates, settings, LAN mode, peer list, guard commands,
   and the first installation of the Windows virtual display driver.
 - **GNOME and KDE** add their own sharing window the first time; a remembered answer there never replaces the guard.

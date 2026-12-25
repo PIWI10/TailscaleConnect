@@ -354,7 +354,7 @@ async def appli(nav):
     t = dans("timeout 3 xclip -selection clipboard -o"); dit("« Copier le lien » le met dans le presse-papiers", ok and t == "https://atelier.exemple.ts.net:7443", (ok, t))
     ctx, pg = await ouvrir(nav, attendre=False); await asyncio.sleep(7)
     ecran().save(f"{SORTIE}/appli-demande.png")
-    ok = cliquer_dans(f, "Sans", -115);      # « 1 h » est juste à gauche de « Sans limite »
+    ok = cliquer_dans(f, "Cette", -65);      # « 1 h » est juste à gauche de « Cette fois »
     await asyncio.sleep(0.6); ok = cliquer_dans(f, "Accepter") and ok
     dit("« 1 h » puis « Accepter » ouvrent la session", await video(pg, 60) is not None and ok, ok)
     e = json.loads(dans("/tmp/tsc garde --json")); v = next((v for v in e["etat"]["vus"] if v["etat"] == "accorde"), {}); dit("pour la durée choisie", v.get("limite") is True and 3400 < v.get("reste_s", 0) <= 3600, v)

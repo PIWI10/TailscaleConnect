@@ -68,8 +68,16 @@ static bool droit(const tr_jv_t *v) {
     return c ? tr_jv_bool(c, false) : true;
 }
 
-/* Réécrit garde.json. retirer : enlève `nom` ; sinon l'ajoute ou change ses droits. */
-static char *reecrire(const char *json, const char *nom, const char *id, bool controle, bool retirer, tsc_liste_t *res) {
+/* Un identifiant est-il écrit pour cet appareil ? Sans lui, la garde ignore « sans_demander ». */
+static bool a_un_id(const tr_jv_t *v) { return tr_jv_str(tr_jv_get(v, "id"), "")[0] != '\0'; }
+static bool de_confiance(const tr_jv_t *v) { return a_un_id(v) && tr_jv_bool(tr_jv_get(v, "sans_demander"), false); }
+
+typedef enum { DROITS, CONFIANCE, RETRAIT } action_t;
+
+/* Réécrit garde.json. DROITS : ajoute `nom` ou change ce qu'il peut faire (oui : contrôle) ; CONFIANCE : lui demander l'accord ou non
+ * (oui : ne plus demander), sans toucher au reste ; RETRAIT : l'enlève. */
+static char *reecrire(const char *json, const char *nom, const char *id, bool oui, action_t action, tsc_liste_t *res) {
+    const bool retirer = action == RETRAIT, confiance = action == CONFIANCE;
     tr_jv_t *r = tr_json_parse(json ? json : "", json ? strlen(json) : 0);
     const tr_jv_t *app = tr_jv_get(r, "appareils");
     if (!tr_jv_is_obj(r) || (app && !tr_jv_is_obj(app))) {
@@ -84,7 +92,7 @@ static char *reecrire(const char *json, const char *nom, const char *id, bool co
         if (strcasecmp(p->key, nom) == 0 && (retirer || compte(p->val))) deja++;
     }
     *res = TSC_LISTE_FAITE;
-    if (retirer && !deja) *res = TSC_LISTE_INCHANGEE;
+    if ((retirer || confiance) && !deja) *res = TSC_LISTE_INCHANGEE;
     if (!retirer && !deja && total >= MAX_LISTE) *res = TSC_LISTE_PLEINE;
     char *out = NULL;
     size_t taille = 0;
@@ -120,18 +128,19 @@ static char *reecrire(const char *json, const char *nom, const char *id, bool co
             if (!lui) { valeur_json(f, p->val, 2); continue; }
             /* Même appareil, autres droits : ses autres réglages restent ; un identifiant déjà écrit aussi. */
             fait = true;
-            fprintf(f, "{ \"controle\": %s", controle ? "true" : "false");
-            bool a_id = false;
+            fprintf(f, "{ \"controle\": %s", (confiance ? droit(p->val) : oui) ? "true" : "false");
+            /* Un identifiant vide ne compte pas ; il est remplacé par celui qu'on donne. */
+            bool a_id = a_un_id(p->val), mettre_id = !a_id && (confiance ? oui : !compte(p->val)) && id && id[0];
             for (size_t k = 0; tr_jv_is_obj(p->val) && k < p->val->u.obj.count; ++k) {
                 const tr_jv_pair_t *q = &p->val->u.obj.pairs[k];
-                if (strcmp(q->key, "controle") == 0) continue;
-                a_id |= strcmp(q->key, "id") == 0;
+                if (strcmp(q->key, "controle") == 0 || (confiance && strcmp(q->key, "sans_demander") == 0) || (mettre_id && strcmp(q->key, "id") == 0)) continue;
                 fputs(", ", f);
                 texte_json(f, q->key, strlen(q->key));
                 fputs(": ", f);
                 valeur_json(f, q->val, 3);
             }
-            if (!a_id && !compte(p->val) && id && id[0]) { fputs(", \"id\": ", f); texte_json(f, id, strlen(id)); }
+            if (mettre_id) { fputs(", \"id\": ", f); texte_json(f, id, strlen(id)); }
+            if (confiance && oui) fputs(", \"sans_demander\": true", f);
             fputs(" }", f);
         }
         if (!retirer && !fait) {
@@ -139,7 +148,7 @@ static char *reecrire(const char *json, const char *nom, const char *id, bool co
             premier = false;
             marge(f, 2);
             texte_json(f, nom, strlen(nom));
-            fprintf(f, ": { \"controle\": %s", controle ? "true" : "false");
+            fprintf(f, ": { \"controle\": %s", oui ? "true" : "false");
             if (id && id[0]) { fputs(", \"id\": ", f); texte_json(f, id, strlen(id)); }
             fputs(" }", f);
             fait = true;
@@ -157,9 +166,12 @@ static char *reecrire(const char *json, const char *nom, const char *id, bool co
 }
 
 char *tsconnect_reglages_autoriser(const char *json, const char *nom, const char *id, bool controle, tsc_liste_t *res) {
-    return reecrire(json, nom, id, controle, false, res);
+    return reecrire(json, nom, id, controle, DROITS, res);
 }
-char *tsconnect_reglages_retirer(const char *json, const char *nom, tsc_liste_t *res) { return reecrire(json, nom, NULL, false, true, res); }
+char *tsconnect_reglages_confiance(const char *json, const char *nom, const char *id, bool sans_demander, tsc_liste_t *res) {
+    return reecrire(json, nom, id, sans_demander, CONFIANCE, res);
+}
+char *tsconnect_reglages_retirer(const char *json, const char *nom, tsc_liste_t *res) { return reecrire(json, nom, NULL, false, RETRAIT, res); }
 
 /* Première étiquette du nom MagicDNS : le nom que compare la garde. */
 static void nom_court(const tr_ts_peer_t *p, char *out, size_t cap) {
@@ -178,6 +190,7 @@ static void element(tr_jb_t *jb, const char *nom, const tr_ts_peer_t *p, const t
     tr_jb_kv_bool(jb, "connu", p != NULL);
     tr_jb_kv_bool(jb, "autorise", autorise != NULL);
     tr_jb_kv_bool(jb, "controle", autorise && droit(autorise));
+    tr_jb_kv_bool(jb, "sans_demander", autorise && de_confiance(autorise));
     tr_jb_obj_end(jb);
 }
 
@@ -272,6 +285,7 @@ char *tsconnect_historique_json(const char *journal, size_t max) {
         else if (strcmp(e, "coupure") == 0) phrase(&f, "alerte", "tout coupé (%s)%s", detail, "");
         else if (strcmp(e, "session_arretee") == 0) phrase(&f, "alerte", "session arrêtée : %s%s", detail, "");
         else if (strcmp(e, "appareil_autorise") == 0) phrase(&f, "liste", "autorisé%s%s", detail[0] ? " : " : "", detail);
+        else if (strcmp(e, "appareil_confiance") == 0) phrase(&f, "liste", "%s%s", detail, "");
         else if (strcmp(e, "appareil_retire") == 0) phrase(&f, "liste", "retiré de la liste%s%s", "", "");
         tr_json_free(r);
         if (!f.genre) continue;
@@ -396,6 +410,75 @@ static int changer_liste(const char *prog, bool retirer, const char *nom, bool r
     return 0;
 }
 
+/* L'identifiant Tailscale de `nom` : celui déjà épinglé, sinon celui du tailnet s'il n'y a qu'un appareil de ce nom. */
+static bool trouver_id(const char *nom, char *id, size_t cap) {
+    char chemin[PATH_MAX], court[128];
+    tsconnect_dossier_xdg("XDG_STATE_HOME", ".local/state", "tailscaleconnect/empreintes.json", chemin, sizeof(chemin));
+    char *texte = tsconnect_lire(chemin, 65536, false, NULL);
+    tr_jv_t *r = texte ? tr_json_parse(texte, strlen(texte)) : NULL;
+    const bool abime = texte && !tr_jv_is_obj(r);
+    id[0] = '\0';
+    for (size_t i = 0; tr_jv_is_obj(r) && i < r->u.obj.count; ++i)
+        if (strcasecmp(r->u.obj.pairs[i].key, nom) == 0) snprintf(id, cap, "%s", tr_jv_str(r->u.obj.pairs[i].val, ""));
+    tr_json_free(r);
+    free(texte);
+    if (abime) return false;
+    if (id[0]) return true;
+    const tr_ts_status_t *st = tailnet();
+    size_t trouves = 0;
+    for (size_t i = 0; st && i < st->peer_count && i < TR_TS_MAX_PEERS; ++i) {
+        nom_court(&st->peers[i], court, sizeof(court));
+        if (strcasecmp(court, nom) != 0) continue;
+        trouves++;
+        snprintf(id, cap, "%s", st->peers[i].id);
+    }
+    return trouves == 1 && id[0] && strlen(id) < 64;
+}
+
+int tsconnect_changer_confiance(const char *prog, const char *nom, bool sans_demander) {
+    if (!nom || !nom_valide(nom)) {
+        fprintf(stderr, "Usage : %s %s <nom de l'appareil>\n", prog, sans_demander ? "toujours" : "demander");
+        return 2;
+    }
+    if (sans_demander && strncasecmp(nom, "lan-", 4) == 0) {
+        fprintf(stderr, "Pas pour un appareil du réseau local : on n'y connaît que son adresse, un autre pourrait la prendre.\n");
+        return 1;
+    }
+    char chemin[PATH_MAX], id[128] = "";
+    tsconnect_dossier_xdg("XDG_CONFIG_HOME", ".config", "tailscaleconnect/garde.json", chemin, sizeof(chemin));
+    char *avant = tsconnect_lire(chemin, 65536, false, NULL);
+    tr_jv_t *r = avant ? tr_json_parse(avant, strlen(avant)) : NULL;
+    const tr_jv_t *app = tr_jv_get(r, "appareils");
+    bool connu = false, epingle = false;
+    for (size_t i = 0; tr_jv_is_obj(app) && i < app->u.obj.count; ++i) {
+        const tr_jv_pair_t *p = &app->u.obj.pairs[i];
+        if (strcasecmp(p->key, nom) == 0 && compte(p->val)) connu = true, epingle = a_un_id(p->val);
+    }
+    tr_json_free(r);
+    if (connu && sans_demander && !epingle && !trouver_id(nom, id, sizeof(id))) {
+        free(avant);
+        fprintf(stderr, "Identifiant Tailscale de « %s » introuvable : Tailscale est-il connecté ? Rien n'a été changé.\n", nom);
+        return 1;
+    }
+    tsc_liste_t res = TSC_LISTE_INCHANGEE;
+    char *apres = avant ? tsconnect_reglages_confiance(avant, nom, id, sans_demander, &res) : NULL;
+    free(avant);
+    if (!apres) {
+        if (res == TSC_LISTE_ILLISIBLE) fprintf(stderr, "%s est illisible : corrige-le d'abord, rien n'a été changé.\n", chemin);
+        else fprintf(stderr, "« %s » n'est pas sur la liste : %s autoriser %s d'abord.\n", nom, prog, nom);
+        return 1;
+    }
+    bool ecrit = tsconnect_remplacer(chemin, apres);
+    free(apres);
+    if (!ecrit) {
+        fprintf(stderr, "Impossible d'écrire %s.\n", chemin);
+        return 1;
+    }
+    noter("appareil_confiance", nom, sans_demander ? "entre sans demander" : "l'accord est de nouveau demandé");
+    printf("%s : %s.\n", nom, sans_demander ? "toujours accepté, ce PC ne demandera plus" : "ce PC demandera de nouveau l'accord");
+    return 0;
+}
+
 static void ecrire_duree(long long s) {
     if (s >= 3600) printf(" pendant %lld h %02lld", s / 3600, s / 60 % 60);
     else if (s >= 60) printf(" pendant %lld min", s / 60);
@@ -407,7 +490,8 @@ int tsconnect_reglages_cli(int argc, char **argv) {
     const char *cmd = argv[1], *mot = NULL;
     bool retirer = strcmp(cmd, "retirer") == 0, autoriser = strcmp(cmd, "autoriser") == 0;
     bool liste = strcmp(cmd, "liste") == 0, historique = strcmp(cmd, "historique") == 0;
-    if (!retirer && !autoriser && !liste && !historique) return -1;
+    bool toujours = strcmp(cmd, "toujours") == 0, demander = strcmp(cmd, "demander") == 0;
+    if (!retirer && !autoriser && !liste && !historique && !toujours && !demander) return -1;
     bool json = false, regarder = false;
     for (int i = 2; i < argc; ++i) {
         if (strcmp(argv[i], "--json") == 0 && (liste || historique)) json = true;
@@ -418,6 +502,7 @@ int tsconnect_reglages_cli(int argc, char **argv) {
             return 2;
         }
     }
+    if (toujours || demander) return tsconnect_changer_confiance(argv[0], mot, toujours);
     if (retirer || autoriser) return changer_liste(argv[0], retirer, mot, regarder);
     char chemin[PATH_MAX];
     if (historique) {
@@ -456,9 +541,10 @@ int tsconnect_reglages_cli(int argc, char **argv) {
         for (size_t i = 0; i < tr_jv_len(l); ++i) {
             const tr_jv_t *a = tr_jv_at(l, i);
             bool ok = tr_jv_bool(tr_jv_get(a, "autorise"), false);
-            printf("  %-26s %-9s %-10s %s\n", tr_jv_str(tr_jv_get(a, "nom"), ""), tr_jv_str(tr_jv_get(a, "os"), ""),
+            printf("  %-26s %-9s %-10s %s%s\n", tr_jv_str(tr_jv_get(a, "nom"), ""), tr_jv_str(tr_jv_get(a, "os"), ""),
                    tr_jv_bool(tr_jv_get(a, "en_ligne"), false) ? "en ligne" : "hors ligne",
-                   !ok ? "—" : tr_jv_bool(tr_jv_get(a, "controle"), false) ? "autorisé" : "regarder seulement");
+                   !ok ? "—" : tr_jv_bool(tr_jv_get(a, "controle"), false) ? "autorisé" : "regarder seulement",
+                   ok && tr_jv_bool(tr_jv_get(a, "sans_demander"), false) ? ", sans demander" : "");
         }
         tr_json_free(r);
     }

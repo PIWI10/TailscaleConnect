@@ -17,6 +17,7 @@ typedef struct {
     char nom[64];
     char id[64];               /* identifiant imposé par garde.json (facultatif) */
     bool controle;
+    bool sans_demander;        /* appareil de confiance : il entre sans accord sur le PC */
 } appareil_t;
 
 typedef struct {
@@ -158,6 +159,8 @@ bool tsc_garde_regler(tsc_garde_t *g, const char *json, size_t longueur) {
             copier(a->id, sizeof(a->id), id);
             /* Absent : contrôle. Présent mais pas un booléen (« "false" », 0) : regarder seulement. */
             a->controle = droit ? tr_jv_bool(droit, false) : true;
+            /* Personne ne regardera son nom avant d'accepter : seulement avec un identifiant écrit ici, jamais sur un nom seul. */
+            a->sans_demander = a->id[0] && tr_jv_bool(tr_jv_get(p->val, "sans_demander"), false);
         }
     }
     g->accord_sur_le_pc = tr_jv_bool(tr_jv_get(r, "accord_sur_le_pc"), true);
@@ -178,6 +181,14 @@ static const appareil_t *appareil_par_nom(const tsc_garde_t *g, const char *nom)
     if (!nom || !nom[0]) return NULL;
     for (int i = 0; i < g->n_appareils; ++i) if (meme_nom(g->appareils[i].nom, nom)) return &g->appareils[i];
     return NULL;
+}
+
+/* Cet appareil entre-t-il sans accord ? Réglage du PC pour tous, ou de cet appareil-là. Jamais par le réseau local dans le second
+ * cas : on n'y connaît qu'une adresse. */
+static bool sans_accord(const tsc_garde_t *g, const suivi_t *s) {
+    if (!g->accord_sur_le_pc) return true;
+    const appareil_t *a = s->reseau_local ? NULL : appareil_par_nom(g, s->nom);
+    return a && a->sans_demander && strcmp(a->id, s->id) == 0;
 }
 
 /* ---------------------------------------------------------------- empreintes */
@@ -352,8 +363,8 @@ static void noter_refus(tsc_garde_t *g, suivi_t *s, uint64_t t, const char *even
     noter(g, evenement, s->nom, s->ip, detail);
 }
 
-/* L'accord en cours est-il « regarder seulement » ? Sans objet quand le PC ne demande pas d'accord. */
-static bool regarde(const tsc_garde_t *g, const suivi_t *s) { return s->regarder && g->accord_sur_le_pc; }
+/* L'accord en cours est-il « regarder seulement » ? Sans objet pour un appareil à qui on n'en demande pas. */
+static bool regarde(const tsc_garde_t *g, const suivi_t *s) { return s->regarder && !sans_accord(g, s); }
 
 tsc_decision_t tsc_garde_examiner(tsc_garde_t *g, uint64_t t, const tsc_appelant_t *q, const char *methode, const char *chemin) {
     tsc_decision_t d;
@@ -418,7 +429,7 @@ tsc_decision_t tsc_garde_examiner(tsc_garde_t *g, uint64_t t, const tsc_appelant
     if (est_code_de_la_page(methode, chemin)) return d;
     if (!d.controle && !permis_pour_regarder(methode, chemin)) return refus(d, 403, "Cet appareil peut seulement regarder ce PC.");
     if (s->etat == TSC_REFUSE) return refus(d, 403, "Accès refusé sur le PC. Réessayez dans deux minutes.");
-    if (!g->accord_sur_le_pc || s->etat == TSC_ACCORDE) return d;
+    if (sans_accord(g, s) || s->etat == TSC_ACCORDE) return d;
     d.verdict = TSC_ATTENDRE;
     if (s->etat == TSC_AUCUN) {
         s->etat = TSC_EN_ATTENTE;
@@ -429,13 +440,6 @@ tsc_decision_t tsc_garde_examiner(tsc_garde_t *g, uint64_t t, const tsc_appelant
     }
     d.demande = s->demande;
     return d;
-}
-
-tsc_etat_t tsc_garde_etat(tsc_garde_t *g, uint64_t t, const char *ip) {
-    suivi_t *s = suivi_par_ip(g, ip);
-    if (!s) return TSC_AUCUN;
-    vieillir(g, s, t);
-    return s->etat;
 }
 
 static void decider(tsc_garde_t *g, suivi_t *s, uint64_t t, bool accepter, const tsc_accord_t *accord, const char *source) {
@@ -460,6 +464,15 @@ static void decider(tsc_garde_t *g, suivi_t *s, uint64_t t, bool accepter, const
     if (choisie) snprintf(duree, sizeof(duree), ", %d min", choisie);
     snprintf(detail, sizeof(detail), "%s%s%s", source ? source : "", accepter ? duree : "", accepter && regarder ? ", regarder seulement" : "");
     noter(g, accepter ? "accorde" : "refuse", s->nom, s->ip, detail);
+}
+
+tsc_etat_t tsc_garde_etat(tsc_garde_t *g, uint64_t t, const char *ip) {
+    suivi_t *s = suivi_par_ip(g, ip);
+    if (!s) return TSC_AUCUN;
+    vieillir(g, s, t);
+    /* On vient de choisir « ne plus demander » pendant que sa demande attendait : elle n'a plus d'objet. */
+    if (s->etat == TSC_EN_ATTENTE && sans_accord(g, s)) decider(g, s, t, true, NULL, "sans demander");
+    return s->etat;
 }
 
 static bool repondre(tsc_garde_t *g, uint64_t t, const char *ip, bool accepter, const tsc_accord_t *accord, const char *source) {
@@ -516,7 +529,7 @@ int tsc_garde_accorder_nom(tsc_garde_t *g, uint64_t t, const char *nom, const ts
  * retenue par l'appelant ne passe donc pas une coupure ou un refus, même terminée longtemps après. */
 static bool en_regle(const tsc_garde_t *g, const suivi_t *s) {
     if (s->etat == TSC_REFUSE) return false;
-    if (!g->accord_sur_le_pc) return true;
+    if (sans_accord(g, s)) return true;
     return !s->termine && (s->etat == TSC_ACCORDE || s->admise);
 }
 
@@ -556,7 +569,7 @@ void tsc_garde_tour(tsc_garde_t *g, uint64_t t, const char *const *ips, int n) {
         suivi_t *s = suivi_par_ip(g, actuelles[i]);
         if (!s) continue;
         s->absente_ms = 0;
-        if (!g->accord_sur_le_pc || s->etat == TSC_ACCORDE) s->admise = true;
+        if (sans_accord(g, s) || s->etat == TSC_ACCORDE) s->admise = true;
     }
     /* Un téléphone qui change de réseau revient en quelques secondes ; au-delà, la session suivante devra être acceptée. */
     for (int i = 0; i < MAX_SUIVIS; ++i) {
@@ -586,7 +599,7 @@ int tsc_garde_nb_sessions(const tsc_garde_t *g) { return g->n_en_session; }
 void tsc_garde_couper(tsc_garde_t *g, uint64_t t, int fermees) {
     for (int i = 0; i < MAX_SUIVIS; ++i) {
         suivi_t *s = &g->suivis[i];
-        bool concerne = s->utilise && (!g->accord_sur_le_pc || s->etat != TSC_AUCUN || s->admise || en_session(g, s->ip));
+        bool concerne = s->utilise && (sans_accord(g, s) || s->etat != TSC_AUCUN || s->admise || en_session(g, s->ip));
         s->admise = false;
         if (!concerne) continue;
         s->etat = TSC_REFUSE;      /* pas de reconnexion silencieuse juste après */
@@ -611,6 +624,7 @@ char *tsc_garde_etat_json(tsc_garde_t *g, uint64_t t) {
         tr_jb_obj_begin(&jb);
         tr_jb_kv_str(&jb, "nom", g->appareils[i].nom);
         tr_jb_kv_bool(&jb, "controle", g->appareils[i].controle);
+        tr_jb_kv_bool(&jb, "sans_demander", g->appareils[i].sans_demander);
         tr_jb_obj_end(&jb);
     }
     tr_jb_arr_end(&jb);

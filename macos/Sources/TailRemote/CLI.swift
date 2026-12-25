@@ -169,7 +169,8 @@ enum TailRemoteCLI {
             out("Sessions en cours : \(etat["sessions"] as? Int ?? 0)")
             out("Appareils autorisés :")
             for a in etat["appareils"] as? [NSDictionary] ?? [] {
-                out("  - " + (rawStr(a, "nom") ?? "") + ((a["controle"] as? Bool ?? false) ? "" : " (regarder seulement)"))
+                out("  - " + (rawStr(a, "nom") ?? "") + ((a["controle"] as? Bool ?? false) ? "" : " (regarder seulement)")
+                    + ((a["sans_demander"] as? Bool ?? false) ? " (toujours accepté)" : ""))
             }
             out("Appareils vus :")
             for a in etat["vus"] as? [NSDictionary] ?? [] {
