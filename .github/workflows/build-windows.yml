@@ -28,6 +28,7 @@ on:
       - 'linux/src/tr_json.*'
       - '.github/workflows/build-windows.yml'
   workflow_dispatch:
+  workflow_call:      # TailscaleConnect : tailscaleconnect-windows-macos.yml
 
 permissions:
   contents: read

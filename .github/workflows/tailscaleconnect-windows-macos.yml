@@ -1,0 +1,79 @@
+name: TailscaleConnect Windows and macOS
+
+# Unsigned Windows and macOS packages, added to the release of the same tag once the Linux workflow has created it.
+# Apart from the Linux release on purpose: a missing macOS machine must never hold it back.
+# workflow_dispatch builds without publishing.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows
+    uses: ./.github/workflows/build-windows.yml
+
+  macos:
+    name: macOS (Apple Silicon)
+    runs-on: macos-26
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - name: Version of the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          for k in CFBundleShortVersionString CFBundleVersion; do
+            /usr/libexec/PlistBuddy -c "Set :$k ${GITHUB_REF_NAME#v}" macos/Packaging/Info.plist
+          done
+      - name: Mbed TLS
+        run: ./tailrtc/scripts/build_mbedtls_min.sh
+      - name: Guard tests
+        env:
+          TAILREMOTE_SKIP_WEBRTC: '1'
+        run: swift test --package-path macos --disable-automatic-resolution --filter 'HostHTTPServerTests\.(GardeTests|GardeFenetresTests|DirectSameDeviceTests|TailscaleProxyPeerTests|HostHTTPServerTests)/'
+      - name: App
+        run: |
+          ./macos/build.sh --release
+          app=macos/.build/TailscaleConnect.app
+          codesign --verify --deep --strict "$app"
+          "$app/Contents/MacOS/TailscaleConnect" --help | grep -q toujours
+          v=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
+          mkdir dist dmg
+          ditto -c -k --keepParent "$app" "dist/TailscaleConnect-$v-macos-arm64-unsigned.zip"
+          cp -R "$app" dmg/ && ln -s /Applications dmg/Applications
+          hdiutil create -quiet -volname TailscaleConnect -srcfolder dmg -format UDZO "dist/TailscaleConnect-$v-macos-arm64-unsigned.dmg"
+          ls -l dist
+      - name: Upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: macos-unsigned-packages
+          path: dist/*
+          if-no-files-found: error
+
+  publish:
+    name: Add to the release
+    needs: [windows, macos]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: '*-unsigned-packages'
+          merge-multiple: true
+      - name: Checksums and upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          for f in *-windows-x64.zip *-windows-x64-setup.exe; do mv "$f" "${f%.*}-unsigned.${f##*.}"; done
+          sha256sum * > SHA256SUMS-windows-macos.txt
+          cat SHA256SUMS-windows-macos.txt
+          for _ in $(seq 60); do gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 && break; sleep 20; done
+          gh release upload "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" ./*
