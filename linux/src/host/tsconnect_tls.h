@@ -32,4 +32,6 @@ bool tsconnect_tls_actif(void);
 uint16_t tsconnect_tls_port(void);
 
 /* Si la connexion locale peer_ip:peer_port vient de ce relais, écrit l'adresse de l'appelant et renvoie vrai. */
+/* À appeler au tout début de chaque requête, sur le fil qui la traite. */
+void tsconnect_tls_requete(const char *peer_ip, uint16_t peer_port);
 bool tsconnect_tls_appelant(const char *peer_ip, uint16_t peer_port, char *out, size_t cap);

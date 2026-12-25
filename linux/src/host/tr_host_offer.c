@@ -1,4 +1,5 @@
 #include "tr_host_internal.h"
+#include "capture/tr_portal_session.h"
 #include "tsconnect_garde.h"
 #include "util/tr_curl.h"
 
@@ -264,7 +265,7 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
     bool disp_found = false;
     for (int i = 0; i < dcount; ++i) {
         if (strcmp(displays[i].id, display_id) == 0) {
-            disp_found = true;
+            disp_found = !tr_portal_virtual_is_id(display_id) || !tsconnect_garde_lecture_seule(owner);
             break;
         }
     }

@@ -326,6 +326,7 @@ static void handle_direct_control(tr_host_t *host, tailhttp_conn_t *conn, const 
 
 static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
                                 const tailhttp_req_t *req, bool is_direct_req) {
+    tsconnect_tls_requete(req->peer_ip, req->peer_port);
     /* Reject public Tailscale Funnel requests */
     if (tailhttp_header(req, "Tailscale-Funnel-Request") != NULL) {
         tailhttp_send_error(conn, 403, "Private connection required.", NULL, false);

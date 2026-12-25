@@ -387,8 +387,36 @@ static void empreintes_abimees(void) {
     tsc_garde_detruire(g);
 }
 
+/* Même quand le PC ne demande pas d'accord, refuser et couper tiennent deux minutes. */
+static void couper_sans_accord(void) {
+    const char *libre = "{\"appareils\":{\"tel\":{},\"tablette\":{}},\"accord_sur_le_pc\":false}", *ips[] = { tel.ip };
+    for (int cas = 0; cas < 2; ++cas) {
+        tsc_garde_t *g = neuve(libre);
+        VERIFIE(v(g, 1, &tel, "GET", "/") == TSC_LAISSER);
+        tsc_garde_tour(g, 2, ips, 1);
+        if (cas) VERIFIE(tsc_garde_repondre_nom(g, 3, "tel", false, "test") == 1);
+        else tsc_garde_couper(g, 3, 1);
+        VERIFIE(v(g, 4, &tel, "GET", "/") == TSC_REFUSER && !tsc_garde_session_permise(g, tel.ip) && tsc_garde_regarder_seulement(g, tel.ip));
+        VERIFIE(v(g, 4 + TSC_DUREE_REFUS_MS, &tel, "GET", "/") == TSC_LAISSER && !tsc_garde_regarder_seulement(g, tel.ip));
+        tsc_garde_detruire(g);
+    }
+}
+
+/* « lan-… » désigne une adresse du réseau local : un appareil du tailnet qui prend ce nom n'hérite pas de son entrée. */
+static void nom_du_reseau_local(void) {
+    const char *r = "{\"appareils\":{\"lan-192-0-2-7\":{},\"lan-bureau\":{\"id\":\"nBUR\"}},\"reseau_local\":true}";
+    tsc_garde_t *g = neuve(r);
+    tsc_appelant_t faux = { "100.64.0.20", "lan-192-0-2-7.exemple.ts.net", "nFAUX", false }, vrai = { "192.0.2.7", "", "", true };
+    tsc_appelant_t bureau = { "100.64.0.21", "lan-bureau.exemple.ts.net", "nBUR", false };
+    VERIFIE(v(g, 1, &faux, "GET", "/") == TSC_REFUSER && tsc_garde_empreintes_a_ecrire(g) == NULL);
+    VERIFIE(v(g, 1, &vrai, "GET", "/") == TSC_ATTENDRE && v(g, 1, &bureau, "GET", "/") == TSC_ATTENDRE);
+    tsc_garde_detruire(g);
+}
+
 int main(void) {
     session_retenue();
+    couper_sans_accord();
+    nom_du_reseau_local();
     empreintes_abimees();
     accords_limites();
     regarder_cette_fois();

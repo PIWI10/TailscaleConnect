@@ -325,7 +325,7 @@ TailRemote, surtout sur des hôtes macOS et Windows, et pas refaits sur cette co
 cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build linux/build
 ctest --test-dir linux/build                     # 27 tests (ceux de TailRemote + garde commune + bordure + texte + disposition + lien + appareils + regarder + relais HTTPS)
 node --test tests/*.test.mjs                     # la page, clavier tactile compris
-linux/tests/tailscaleconnect/banc_garde.sh       # 28 vérifications de la garde, sans navigateur ni écran
+linux/tests/tailscaleconnect/banc_garde.sh       # 32 vérifications de la garde, sans navigateur ni écran
 linux/tests/tailscaleconnect/banc_sessions.sh    # de vraies sessions : elles s'arrêtent quand il faut, réponses de la notification
 linux/tests/tailscaleconnect/banc_chromium.sh    # texte et emoji du téléphone dans Chromium, dans un sway invisible
 linux/tests/tailscaleconnect/compare_encodeurs.sh nvenc 15   # banc de performance
@@ -348,7 +348,7 @@ foot, kitty (X11), Zen (Firefox), Chromium en Wayland et en X11.
 | **Omarchy** (Hyprland) | tout, tous les jours, sur un vrai PC |
 | **Linux Mint 22** (Cinnamon, X11) | dans un conteneur : image, souris, touches AZERTY, clavier du téléphone avec emoji, presse-papiers dans les deux sens, regarder seulement, cadre rouge, Accepter depuis la notification ; installation du `.deb`, lancement par le menu et à l'ouverture de session. Pas encore sur un vrai PC : son, plusieurs écrans, encodage matériel |
 | **GNOME 51, KDE Plasma 6.8** (Wayland) | dans un conteneur, applis du bureau et Chromium : image, souris, touches, clavier du téléphone avec emoji, presse-papiers, regarder seulement ; la fenêtre de partage de GNOME (celle de KDE n'a pas été vue, sa réponse était posée d'avance). Pas de cadre rouge : le bureau montre son propre témoin de partage. Pas encore sur un vrai PC |
-| **sway** | sans affichage : liste des écrans, flux à 30 images/s, texte du clavier, les 28 vérifications de la garde. Pas de bordure rouge (notifications seulement) |
+| **sway** | sans affichage : liste des écrans, flux à 30 images/s, texte du clavier, les 32 vérifications de la garde. Pas de bordure rouge (notifications seulement) |
 
 Xfce et MATE passent par le même code X11 et n'ont pas été essayés. Les versions plus anciennes de GNOME et KDE (Ubuntu 24.04, Debian 13) non plus.
 Sous KDE, le `.deb` est compilé avec un `libei` trop ancien pour envoyer du texte libre : les caractères absents du clavier (emoji, `Ç`)

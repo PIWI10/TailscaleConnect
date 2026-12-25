@@ -563,7 +563,7 @@ static void tour_de_veille(void) {
 
     /* La bordure se change hors du verrou (hyprctl peut prendre un moment). */
 #ifdef TSCONNECT_X11
-    if ((avant != 0) != (n != 0) && !getenv("TSCONNECT_BANC_SILENCE") && tsconnect_x11_session()) tsconnect_x11_cadre(n > 0);
+    if ((avant != 0) != (n != 0) && !banc_silencieux() && tsconnect_x11_session()) tsconnect_x11_cadre(n > 0);
 #endif
     if (!avant && n > 0) bordure_session(true);
     else if (avant && n == 0) bordure_session(false);
@@ -678,10 +678,16 @@ bool tsconnect_garde_requete(tr_host_t *host, tailhttp_conn_t *conn, const tailh
             limite.tv_sec += 1;
             pthread_cond_timedwait(&G.cv, &G.mu, &limite);
         }
-        d.verdict = etat == TSC_ACCORDE ? TSC_LAISSER : TSC_REFUSER;
-        d.statut = 403;
-        d.message = etat == TSC_REFUSE ? "Accès refusé sur le PC."
-                                       : "Pas de réponse sur le PC. Rechargez la page pour redemander.";
+        if (etat == TSC_ACCORDE) {
+            /* L'accord a pu être donné pour regarder seulement : cette requête-ci est jugée avec lui, pas laissée passer d'office. */
+            d = tsc_garde_examiner(G.g, tr_host_now_ms(), &qui, req->method, req->path);
+        }
+        if (etat != TSC_ACCORDE || d.verdict == TSC_ATTENDRE) {
+            d.verdict = TSC_REFUSER;
+            d.statut = 403;
+            d.message = etat == TSC_REFUSE ? "Accès refusé sur le PC."
+                                           : "Pas de réponse sur le PC. Rechargez la page pour redemander.";
+        }
     }
     pthread_mutex_unlock(&G.mu);
     if (d.verdict == TSC_LAISSER) return false;

@@ -222,7 +222,12 @@ static int effacer(const char *chemin, const struct stat *st, int type, struct F
 /* Sans terminal (bouton du widget), le message passe par une notification. */
 static int echec(const char *message) {
     fprintf(stderr, "%s\n", message);
-    if (!isatty(STDERR_FILENO) && !getenv("TSCONNECT_BANC_SILENCE")) {
+#ifdef TSCONNECT_BANC_ESSAI
+    const bool silence = getenv("TSCONNECT_BANC_SILENCE") != NULL;
+#else
+    const bool silence = false;
+#endif
+    if (!isatty(STDERR_FILENO) && !silence) {
         pid_t p = fork();
         if (p == 0) {
             execlp("notify-send", "notify-send", "-a", "TailscaleConnect", "TailscaleConnect", message, (char *)NULL);

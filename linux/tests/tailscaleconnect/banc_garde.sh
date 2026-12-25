@@ -49,7 +49,7 @@ cat > "$TMP/cfg/tailscaleconnect/garde.json" <<'EOF'
 }
 EOF
 export XDG_CONFIG_HOME="$TMP/cfg" XDG_STATE_HOME="$TMP/state" TSCONNECT_BANC_SILENCE=1
-export TSCONNECT_BANC_WHOIS="100.64.0.9=telephone-test/id-tel,100.64.0.10=tablette-test/id-tab,100.64.0.11=nas-test/id-nas,100.64.0.12=telephone-test/id-imposteur"
+export TSCONNECT_BANC_WHOIS="100.64.0.9=telephone-test/id-tel,100.64.0.10=tablette-test/id-tab,100.64.0.11=nas-test/id-nas,100.64.0.12=telephone-test/id-imposteur,100.64.0.13=montre-test/id-montre"
 
 "$BANC" up --no-serve --port "$PORT" --web-dir "$RACINE/web" > "$TMP/hote.log" 2>&1 &
 PIDS+=($!)
@@ -57,7 +57,8 @@ python3 -I "$ICI/faux_serve.py" "$AUTORITE" 100.64.0.11 18601 "$PORT" & PIDS+=($
 python3 -I "$ICI/faux_serve.py" "$AUTORITE" 100.64.0.9  18602 "$PORT" & PIDS+=($!)
 python3 -I "$ICI/faux_serve.py" "$AUTORITE" 100.64.0.10 18603 "$PORT" & PIDS+=($!)
 python3 -I "$ICI/faux_serve.py" "$AUTORITE" 100.64.0.12 18604 "$PORT" & PIDS+=($!)
-for _ in $(seq 50); do ss -ltn | grep -q "127.0.0.1:$PORT " && ss -ltn | grep -q "127.0.0.1:18604 " && break; sleep 0.2; done
+python3 -I "$ICI/faux_serve.py" "$AUTORITE" 100.64.0.13 18605 "$PORT" & PIDS+=($!)
+for _ in $(seq 50); do ss -ltn | grep -q "127.0.0.1:$PORT " && ss -ltn | grep -q "127.0.0.1:18605 " && break; sleep 0.2; done
 
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 corps() { curl -s "$@"; }
@@ -79,6 +80,20 @@ wait $!
 verifie "la page s'ouvre après l'accord" 200 "$(cat "$TMP/attente")"
 verifie "l'accord vaut pour l'API" 200 "$(code http://127.0.0.1:18602/api/status)"
 
+echo "« Regarder » répond aussi à la requête qui attendait"
+"$BANC" couper --port "$PORT" >/dev/null; sleep 0.3
+python3 -I - "$TMP/cfg/tailscaleconnect/garde.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1])); d["appareils"]["montre-test"] = {"controle": True}; open(sys.argv[1], "w").write(json.dumps(d, indent=2))
+PY
+sleep 1.2
+( code -m 70 -X POST -H 'Content-Type: application/json' --data '{"text":"pirate"}' http://127.0.0.1:18605/api/clipboard > "$TMP/ecrit" ) &
+sleep 1.5
+verifie "accepter pour regarder" "regarder seulement" "$("$BANC" accepter montre-test --regarder --port "$PORT")"
+wait $!
+verifie "l'écriture en attente est refusée" 403 "$(cat "$TMP/ecrit")"
+verifie "la lecture est permise" 200 "$(code http://127.0.0.1:18605/api/status)"
+
 echo "Nom volé (même nom, autre identifiant Tailscale)"
 verifie "empreinte notée au premier contact" "id-tel" "$(cat "$TMP/state/tailscaleconnect/empreintes.json")"
 verifie "imposteur refusé" "ce n'est pas lui" "$(corps http://127.0.0.1:18604/api/status)"
@@ -93,13 +108,18 @@ verifie "pas de nouvelle demande pendant 2 min" "deux minutes" "$(corps http://1
 
 echo "Regarder seulement (réglage relu à chaud)"
 sed -i 's/"accord_sur_le_pc": true/"accord_sur_le_pc": false/' "$TMP/cfg/tailscaleconnect/garde.json"
+python3 -I - "$TMP/cfg/tailscaleconnect/garde.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1])); d["appareils"]["montre-test"] = {"controle": False}; open(sys.argv[1], "w").write(json.dumps(d, indent=2))
+PY
 sleep 1.2
-verifie "statut lisible" 200 "$(code http://127.0.0.1:18603/api/status)"
-verifie "presse-papiers (lecture)" 403 "$(code http://127.0.0.1:18603/api/clipboard)"
-verifie "presse-papiers (écriture)" 403 "$(code -X POST -H 'Content-Type: application/json' --data '{}' http://127.0.0.1:18603/api/clipboard)"
-verifie "envoi de fichier" 403 "$(code -X POST --data x http://127.0.0.1:18603/api/files/upload)"
-verifie "sonde de dépôt (bouge le curseur)" 403 "$(code 'http://127.0.0.1:18603/api/drop-target?x=0.5&y=0.5')"
-verifie "écrans virtuels" 403 "$(code -X POST -H 'Content-Type: application/json' --data '{}' http://127.0.0.1:18603/api/displays)"
+verifie "un refus tient même sans accord demandé" "deux minutes" "$(corps http://127.0.0.1:18603/api/status)"
+verifie "statut lisible" 200 "$(code http://127.0.0.1:18605/api/status)"
+verifie "presse-papiers (lecture)" 403 "$(code http://127.0.0.1:18605/api/clipboard)"
+verifie "presse-papiers (écriture)" 403 "$(code -X POST -H 'Content-Type: application/json' --data '{}' http://127.0.0.1:18605/api/clipboard)"
+verifie "envoi de fichier" 403 "$(code -X POST --data x http://127.0.0.1:18605/api/files/upload)"
+verifie "sonde de dépôt (bouge le curseur)" 403 "$(code 'http://127.0.0.1:18605/api/drop-target?x=0.5&y=0.5')"
+verifie "écrans virtuels" 403 "$(code -X POST -H 'Content-Type: application/json' --data '{}' http://127.0.0.1:18605/api/displays)"
 sed -i 's/"accord_sur_le_pc": false/"accord_sur_le_pc": true/' "$TMP/cfg/tailscaleconnect/garde.json"
 sleep 1.2
 

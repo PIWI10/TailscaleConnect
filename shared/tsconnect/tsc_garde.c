@@ -279,6 +279,8 @@ static suivi_t *suivre(tsc_garde_t *g, const char *ip, uint64_t t) {
     return s;
 }
 
+static bool nom_de_reseau_local(const char *nom) { return (nom[0] | 32) == 'l' && (nom[1] | 32) == 'a' && (nom[2] | 32) == 'n' && nom[3] == '-'; }
+
 /* Première étiquette du nom MagicDNS ; en réseau local, « lan-192-168-1-20 ». Faux si elle ne tient pas. */
 static bool nom_court(const tsc_appelant_t *q, char *out, size_t cap) {
     out[0] = '\0';
@@ -403,6 +405,11 @@ tsc_decision_t tsc_garde_examiner(tsc_garde_t *g, uint64_t t, const tsc_appelant
         noter_refus(g, s, t, "refuse_inconnu", chemin);
         return refus(d, 403, "Cet appareil n'est pas autorisé à se connecter à ce PC.");
     }
+    /* Une entrée du réseau local n'a pas d'identifiant : un appareil du tailnet qui se renomme ainsi ne doit pas la prendre. */
+    if (!q->reseau_local && !a->id[0] && nom_de_reseau_local(s->nom)) {
+        noter_refus(g, s, t, "empreinte_differente", s->id);
+        return refus(d, 403, "Cet appareil porte le nom d'un appareil du réseau local, mais ce n'est pas lui.");
+    }
     if (!q->reseau_local && !empreinte_valide(g, a, s)) {
         noter_refus(g, s, t, "empreinte_differente", s->id);
         return refus(d, 403, "Cet appareil porte le nom d'un appareil autorisé, mais ce n'est pas lui.");
@@ -410,8 +417,8 @@ tsc_decision_t tsc_garde_examiner(tsc_garde_t *g, uint64_t t, const tsc_appelant
     d.controle = a->controle && !(s->etat == TSC_ACCORDE && regarde(g, s));
     if (est_code_de_la_page(methode, chemin)) return d;
     if (!d.controle && !permis_pour_regarder(methode, chemin)) return refus(d, 403, "Cet appareil peut seulement regarder ce PC.");
-    if (!g->accord_sur_le_pc || s->etat == TSC_ACCORDE) return d;
     if (s->etat == TSC_REFUSE) return refus(d, 403, "Accès refusé sur le PC. Réessayez dans deux minutes.");
+    if (!g->accord_sur_le_pc || s->etat == TSC_ACCORDE) return d;
     d.verdict = TSC_ATTENDRE;
     if (s->etat == TSC_AUCUN) {
         s->etat = TSC_EN_ATTENTE;
@@ -508,8 +515,9 @@ int tsc_garde_accorder_nom(tsc_garde_t *g, uint64_t t, const char *nom, const ts
 /* Cet appareil a-t-il encore le droit d'être là ? Accord en cours, ou session ouverte pendant un accord. Une requête acceptée puis
  * retenue par l'appelant ne passe donc pas une coupure ou un refus, même terminée longtemps après. */
 static bool en_regle(const tsc_garde_t *g, const suivi_t *s) {
+    if (s->etat == TSC_REFUSE) return false;
     if (!g->accord_sur_le_pc) return true;
-    return s->etat != TSC_REFUSE && !s->termine && (s->etat == TSC_ACCORDE || s->admise);
+    return !s->termine && (s->etat == TSC_ACCORDE || s->admise);
 }
 
 bool tsc_garde_regarder_seulement(const tsc_garde_t *g, const char *ip) {
@@ -578,7 +586,7 @@ int tsc_garde_nb_sessions(const tsc_garde_t *g) { return g->n_en_session; }
 void tsc_garde_couper(tsc_garde_t *g, uint64_t t, int fermees) {
     for (int i = 0; i < MAX_SUIVIS; ++i) {
         suivi_t *s = &g->suivis[i];
-        bool concerne = s->utilise && (s->etat != TSC_AUCUN || s->admise || en_session(g, s->ip));
+        bool concerne = s->utilise && (!g->accord_sur_le_pc || s->etat != TSC_AUCUN || s->admise || en_session(g, s->ip));
         s->admise = false;
         if (!concerne) continue;
         s->etat = TSC_REFUSE;      /* pas de reconnexion silencieuse juste après */

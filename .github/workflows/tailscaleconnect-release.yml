@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   arch:
@@ -24,7 +24,7 @@ jobs:
             image: archlinux:base-devel
           - arch: aarch64
             runner: ubuntu-24.04-arm
-            image: menci/archlinuxarm:base-devel
+            image: menci/archlinuxarm@sha256:013bd28f98217062fd73ac46da4c86c4697b895040b3ea2eb8e34c6f32cf9bce   # base-devel, figée : image d'un tiers
     runs-on: ${{ matrix.runner }}
     container: ${{ matrix.image }}
     steps:
@@ -64,7 +64,7 @@ jobs:
           test -f /usr/share/tailscaleconnect/omarchy/piwi.tailscaleconnect/manifest.json
           test -x /usr/bin/tailscaleconnect-widget
 
-      - name: Guard bench (28 checks)
+      - name: Guard bench (32 checks)
         if: matrix.arch == 'x86_64'
         run: |
           install -m 0755 linux/tests/tailscaleconnect/faux_tailscale.sh /usr/bin/tailscale
@@ -130,6 +130,8 @@ jobs:
     needs: [arch, deb]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Download
         uses: actions/download-artifact@v4

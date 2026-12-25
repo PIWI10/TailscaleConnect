@@ -195,7 +195,12 @@ std::optional<GardeRefus> Garde::filtrer(const Appelant& qui, const std::string&
         impl->cv.wait_for(lock, std::chrono::milliseconds(500));
     }
     if (impl->arret) return GardeRefus{503, "L'hôte s'arrête."};
-    if (etat == TSC_ACCORDE) return std::nullopt;
+    if (etat == TSC_ACCORDE) {
+        // L'accord a pu être donné pour regarder seulement : cette requête-ci est jugée avec lui.
+        const tsc_decision_t apres = tsc_garde_examiner(impl->g, Impl::maintenant(), &appelant, methode.c_str(), chemin.c_str());
+        if (apres.verdict == TSC_LAISSER) return std::nullopt;
+        if (apres.verdict == TSC_REFUSER) return GardeRefus{apres.statut, apres.message ? apres.message : ""};
+    }
     return GardeRefus{403, etat == TSC_REFUSE ? "Accès refusé sur le PC."
                                               : "Pas de réponse sur le PC. Rechargez la page pour redemander."};
 }

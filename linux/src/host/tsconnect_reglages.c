@@ -357,7 +357,8 @@ static int changer_liste(const char *prog, bool retirer, const char *nom, bool r
     tr_json_free(r);
     /* Un nouvel appareil doit exister sur le tailnet : son identifiant est retenu tout de suite, un autre qui prendrait son nom
      * est refusé. Les noms « lan-… » (réseau local) n'en ont pas. */
-    if (!retirer && !deja && strncmp(nom, "lan-", 4) != 0) {
+    const bool du_reseau_local = strncmp(nom, "lan-", 4) == 0;
+    if (!retirer && !deja) {
         const tr_ts_status_t *st = tailnet();
         size_t trouves = 0;
         for (size_t i = 0; st && i < st->peer_count && i < TR_TS_MAX_PEERS; ++i) {
@@ -367,7 +368,8 @@ static int changer_liste(const char *prog, bool retirer, const char *nom, bool r
             trouves++;
             snprintf(id, sizeof(id), "%s", st->peers[i].id);
         }
-        if (trouves != 1 || !id[0] || strlen(id) > 63) {
+        if (trouves == 0 && du_reseau_local) id[0] = '\0';
+        else if (trouves != 1 || !id[0] || strlen(id) > 63) {
             free(avant);
             fprintf(stderr, st ? "« %s » n'est pas un appareil de ton tailnet (voir : %s liste).\n" : "Tailscale n'est pas connecté : impossible de vérifier « %s ».\n", nom, prog);
             return 1;

@@ -341,7 +341,7 @@ static void rendre_place(int place) {
     pthread_mutex_unlock(&R.mu);
 }
 
-bool tsconnect_tls_appelant(const char *peer_ip, uint16_t peer_port, char *out, size_t cap) {
+static bool chercher_appelant(const char *peer_ip, uint16_t peer_port, char *out, size_t cap) {
     if (!peer_ip || strcmp(peer_ip, "127.0.0.1") != 0 || peer_port == 0) return false;
     bool trouve = false;
     pthread_mutex_lock(&R.mu);
@@ -352,6 +352,29 @@ bool tsconnect_tls_appelant(const char *peer_ip, uint16_t peer_port, char *out, 
     }
     pthread_mutex_unlock(&R.mu);
     return trouve;
+}
+
+/* L'appelant est résolu une seule fois, à l'arrivée de la requête : s'il ferme sa connexion pendant qu'on la traite, le relais l'oublie,
+ * et la requête ne doit pas se mettre à croire l'adresse écrite dans ses en-têtes. */
+static _Thread_local struct {
+    char ip[64];
+    uint16_t port;
+    bool connu, par_relais;
+    char appelant[64];
+} requete;
+
+void tsconnect_tls_requete(const char *peer_ip, uint16_t peer_port) {
+    snprintf(requete.ip, sizeof(requete.ip), "%s", peer_ip ? peer_ip : "");
+    requete.port = peer_port;
+    requete.appelant[0] = '\0';
+    requete.par_relais = chercher_appelant(peer_ip, peer_port, requete.appelant, sizeof(requete.appelant));
+    requete.connu = true;
+}
+
+bool tsconnect_tls_appelant(const char *peer_ip, uint16_t peer_port, char *out, size_t cap) {
+    if (!requete.connu || !peer_ip || requete.port != peer_port || strcmp(requete.ip, peer_ip) != 0) return chercher_appelant(peer_ip, peer_port, out, cap);
+    if (requete.par_relais && out && cap) snprintf(out, cap, "%s", requete.appelant);
+    return requete.par_relais;
 }
 
 /* Connexion vers le serveur local. Le port source est noté avant connect() : l'hôte ne peut pas recevoir une

@@ -1,4 +1,5 @@
 #include "tr_host_internal.h"
+#include "tsconnect_garde.h"
 #include "capture/tr_portal_session.h"
 
 #include <stdio.h>
@@ -307,6 +308,12 @@ void tr_host_handle_session_routes(tr_host_t *host, tailhttp_conn_t *conn,
         }
         const char *disp_id = tr_jv_str(tr_jv_get(body, "displayId"),
                                         tr_jv_str(tr_jv_get(body, "displayID"), ""));
+        /* TailscaleConnect : un appareil qui regarde seulement ne crée pas d'écran virtuel par ce chemin. */
+        if (disp_id[0] && tr_portal_virtual_is_id(disp_id) && tsconnect_garde_lecture_seule(owner)) {
+            tr_json_free(body);
+            tailhttp_send_error(conn, 403, "Cet appareil peut seulement regarder ce PC.", NULL, false);
+            return;
+        }
         if (!disp_id[0]) {
             tr_json_free(body);
             tailhttp_send_error(conn, 400, "Missing displayId", NULL, false);

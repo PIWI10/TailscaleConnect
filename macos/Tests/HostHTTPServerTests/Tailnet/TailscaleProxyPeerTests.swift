@@ -249,8 +249,8 @@ final class TailscaleProxyPeerTests: XCTestCase {
             )
         )
 
-        // Restricted PCB + root Tailscale daemon + empty netstat + socket stays ESTABLISHED.
-        XCTAssertTrue(
+        // TailscaleConnect : programme impossible à identifier → refusé, même si un tailscaled root tourne.
+        XCTAssertFalse(
             TailscaleProxyPeer.evaluateLoopbackProxy(
                 clientPort: clientPort,
                 serverPort: serverPort,
