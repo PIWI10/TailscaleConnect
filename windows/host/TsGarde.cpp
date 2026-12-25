@@ -8,6 +8,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <ctime>
+#include <map>
 #include <mutex>
 
 namespace tv {
@@ -48,6 +49,7 @@ struct Garde::Impl {
     std::mutex mutex;
     std::condition_variable cv;
     tsc_garde_t* g = tsc_garde_creer();
+    std::map<std::string, int> attentes;      // requêtes qui attendent un accord, par adresse
     std::wstring dossier;
     ULONGLONG dateReglages = 0;
     bool demarree = false;
@@ -129,8 +131,14 @@ void Garde::demarrer(const std::wstring& dossier, Demander demander, Montrer mon
         static_cast<Impl*>(d)->noter(e, a, ip, detail);
     }, impl_.get());
     impl_->recharger();
-    const std::string empreintes = impl_->demarree ? lire(impl_->fichier(L"empreintes.json")) : std::string{};
-    tsc_garde_lire_empreintes(impl_->g, empreintes.data(), empreintes.size());
+    if (impl_->demarree) {
+        const std::string empreintes = lire(impl_->fichier(L"empreintes.json"));
+        // Là, mais illisible (abîmé, ou pas au bon propriétaire) : personne n'est épinglé à neuf, et il n'est pas remplacé.
+        const std::wstring chemin = impl_->fichier(L"empreintes.json");
+        const DWORD attributs = GetFileAttributesW(chemin.c_str()), erreur = attributs == INVALID_FILE_ATTRIBUTES ? GetLastError() : 0;
+        const bool present = erreur != ERROR_FILE_NOT_FOUND && erreur != ERROR_PATH_NOT_FOUND;
+        if (present) tsc_garde_lire_empreintes(impl_->g, empreintes.data(), empreintes.size());
+    }
     if (impl_->demarree) impl_->noter("demarrage", "ce PC", nullptr, nullptr);
 }
 
@@ -173,6 +181,14 @@ std::optional<GardeRefus> Garde::filtrer(const Appelant& qui, const std::string&
         });
         lock.lock();
     }
+    // Un appareil ne peut pas occuper tout l'hôte à attendre : « couper » et « accepter » doivent toujours passer.
+    int& attentes = impl->attentes[qui.ip];
+    if (attentes >= 6) return GardeRefus{503, "Demande déjà en attente sur le PC."};
+    ++attentes;
+    struct Fin {
+        std::map<std::string, int>& m; std::string ip;
+        ~Fin() { if (--m[ip] <= 0) m.erase(ip); }      // verrou tenu : détruit avant lui
+    } fin{impl->attentes, qui.ip};
     tsc_etat_t etat = TSC_EN_ATTENTE;
     // La garde ferme elle-même une demande dépassée ; on regarde au moins deux fois par seconde.
     while (!impl->arret && (etat = tsc_garde_etat(impl->g, Impl::maintenant(), qui.ip.c_str())) == TSC_EN_ATTENTE) {

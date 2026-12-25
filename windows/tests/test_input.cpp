@@ -732,6 +732,21 @@ void testFileDeTexte() {      // TailscaleConnect : le texte se tape dans un fil
     CHECK(!input.fileOccupee() && sink.events.size() == 6);
     CHECK(sink.events[0].ki.wScan == L'a' && sink.events[2].ki.wScan == L'b' && (sink.events[2].ki.dwFlags & KEYEVENTF_UNICODE));
     CHECK((sink.events[4].ki.dwFlags & KEYEVENTF_SCANCODE) && (sink.events[5].ki.dwFlags & KEYEVENTF_KEYUP));
+    // Droit retiré pendant un long texte : la frappe s'arrête, ce qui attendait est oublié.
+    {
+        RecordedSink s2;
+        Input i2(RECT{0, 0, 1920, 1080}, &RecordedSink::callback, &s2);
+        std::atomic<bool> interdit{false};
+        i2.interdire([&] { return interdit.load(); });
+        i2.essayerLaFile();
+        auto t2 = makeBinaryText(std::string(1000, 'y'));
+        i2.receiveBinary(t2.data(), t2.size());
+        i2.receiveBinary(t2.data(), t2.size());
+        Sleep(60);
+        interdit = true;
+        for (int i = 0; i < 100 && i2.fileOccupee(); ++i) Sleep(5);
+        CHECK(!i2.fileOccupee() && s2.events.size() < 200);
+    }
     // Session coupée au milieu d'un long texte : il s'arrête tout de suite, et plus rien n'entre.
     const std::string longTexte(1000, 'x');
     auto l = makeBinaryText(longTexte);

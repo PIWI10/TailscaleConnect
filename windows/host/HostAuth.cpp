@@ -324,6 +324,11 @@ void registerTailnetAuth(http::Server& server, HostState& state) {
         }
         return http::Server::HandlerResponse::Unhandled;
     });
+    server.set_post_body_handler([&state](const Req& r, Res& res) {
+        return !state.local(r) && gardeRefuse(r, res, state, peerIP(r), false) ? http::Server::HandlerResponse::Handled
+                                                                              : http::Server::HandlerResponse::Unhandled;
+    });
+    server.set_stream_guard([&state](const Req& r) { return state.local(r) || !state.garde.regarderSeulement(peerIP(r)); });
 }
 
 void registerDirectAuth(http::Server& srv, HostState& state) {
@@ -474,6 +479,11 @@ void registerDirectAuth(http::Server& srv, HostState& state) {
         if (cookieAuth && gardeRefuse(r, res, state, peer, true)) return http::Server::HandlerResponse::Handled;
         return http::Server::HandlerResponse::Unhandled;
     });
+    srv.set_post_body_handler([&state](const Req& r, Res& res) {
+        return r.path != "/api/auth" && gardeRefuse(r, res, state, directPeerIP(r), true) ? http::Server::HandlerResponse::Handled
+                                                                                         : http::Server::HandlerResponse::Unhandled;
+    });
+    srv.set_stream_guard([&state](const Req& r) { return !state.garde.regarderSeulement(directPeerIP(r)); });
 
     srv.Post("/api/auth", [&](const Req& r, Res& res) {
         const std::string peer = directPeerIP(r);

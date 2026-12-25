@@ -47,6 +47,8 @@ int tsc_garde_nb_appareils(const tsc_garde_t *g);
 
 /* ---- identifiants épinglés (empreintes.json) ---- */
 
+/* json NULL : pas encore de fichier. Fichier présent mais illisible : passer "" ; seuls les appareils dont l'identifiant est écrit
+ * dans garde.json sont alors admis, et le fichier n'est pas remplacé. */
 void tsc_garde_lire_empreintes(tsc_garde_t *g, const char *json, size_t longueur);
 /* Texte à enregistrer si un appareil vient d'être épinglé, NULL sinon. À libérer par tsc_liberer. */
 char *tsc_garde_empreintes_a_ecrire(tsc_garde_t *g);
@@ -102,7 +104,8 @@ void tsc_garde_sans_reponse(tsc_garde_t *g, uint64_t maintenant_ms, const char *
 /* Réponse par le nom (commande, widget). On n'accorde qu'une demande en cours ; renvoie le nombre d'appareils changés. */
 int tsc_garde_repondre_nom(tsc_garde_t *g, uint64_t maintenant_ms, const char *nom, bool accepter, const char *source);
 
-/* Clavier, souris, presse-papiers et fichiers interdits à cette adresse ? Vrai pour toute adresse inconnue. */
+/* Clavier, souris, presse-papiers et fichiers interdits à cette adresse ? Vrai pour toute adresse inconnue, et pour un appareil
+ * refusé, coupé ou dont le temps est écoulé. À reposer au moment d'agir, pas seulement à l'arrivée de la requête. */
 bool tsc_garde_regarder_seulement(const tsc_garde_t *g, const char *ip);
 
 /* ---- sessions ---- */

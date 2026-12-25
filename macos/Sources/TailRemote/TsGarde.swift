@@ -53,7 +53,10 @@ final class Garde: @unchecked Sendable {
             guard let dossier else { return }
             try? FileManager.default.createDirectory(at: dossier, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
             recharger()
-            if let texte = try? String(contentsOf: dossier.appendingPathComponent("empreintes.json"), encoding: .utf8) {
+            let empreintes = dossier.appendingPathComponent("empreintes.json")
+            if FileManager.default.fileExists(atPath: empreintes.path) {
+                // Là, mais illisible : personne n'est épinglé à neuf, et il n'est pas remplacé.
+                let texte = (try? String(contentsOf: empreintes, encoding: .utf8)) ?? ""
                 tsc_garde_lire_empreintes(g, texte, texte.utf8.count)
             }
             noter("demarrage", "ce Mac", nil, nil)

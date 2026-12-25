@@ -94,14 +94,12 @@ enum TailscaleProxyPeer {
                 }
                 return isTrustedPID(pid)
             case .unavailable:
-                guard hasRootDaemon(),
-                      pcbLookup() == .restrictedServerEstablished else {
-                    return false
-                }
+                // TailscaleConnect : impossible de dire quel programme est au bout de la connexion. Un autre compte de ce Mac pourrait
+                // se faire passer pour Tailscale : on refuse, la page réessaie.
                 if let pid = findSameUserPID() {
                     return isSignedTailscalePID(pid)
                 }
-                return pcbLookup() == .restrictedServerEstablished
+                return false
             }
         case .unavailable:
             if let pid = findSameUserPID() {

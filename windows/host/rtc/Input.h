@@ -2,6 +2,7 @@
 #include <windows.h>
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <mutex>
 #include <string_view>
 #include <thread>
@@ -15,6 +16,8 @@ public:
     explicit Input(RECT bounds, InputSink sink = nullptr, void* sinkCtx = nullptr)
         : bounds_(bounds), sink_(sink), sinkCtx_(sinkCtx) {}
     ~Input() { fermerFile(); }
+    // Reposé avant chaque caractère : le droit a pu être retiré pendant un long texte.
+    void interdire(std::function<bool()> interdit) { interdit_ = std::move(interdit); }
     void essayerLaFile() { fileEssayee_ = true; }      // tests : passer par le fil même avec un récepteur factice
     bool fileOccupee() { std::lock_guard file(mutexFile_); return filActif_; }
     void setBounds(RECT bounds) { std::lock_guard lock(mutex_); bounds_ = bounds; }
@@ -34,6 +37,7 @@ private:
     bool filActif_ = false;
     bool fileFermee_ = false;
     bool fileEssayee_ = false;
+    std::function<bool()> interdit_;
 
     void sendInputs(UINT count, INPUT* events);
     void mouse(DWORD flags, LONG x = 0, LONG y = 0, DWORD data = 0);

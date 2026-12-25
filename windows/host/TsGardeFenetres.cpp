@@ -109,6 +109,20 @@ static void CALLBACK fermerSiRepondue(HWND, UINT, UINT_PTR, DWORD) {
     }, 0);
 }
 
+// Une boîte Oui / Non répond aussi à la lettre seule (« o » : Oui). Quelqu'un en train d'écrire accepterait sans le vouloir : les
+// lettres n'ont aucun effet, et le clavier entier est ignoré pendant la première seconde.
+static thread_local ULONGLONG tOuverte = 0;
+static LRESULT CALLBACK ignorerLettres(int code, WPARAM w, LPARAM l) {
+    if (code == MSGF_DIALOGBOX) {
+        const MSG& m = *reinterpret_cast<const MSG*>(l);
+        const bool clavier = m.message >= WM_KEYFIRST && m.message <= WM_KEYLAST;
+        const bool lettre = (m.message == WM_CHAR || m.message == WM_SYSCHAR) && m.wParam > 0x20;
+        const bool touche = (m.message == WM_KEYDOWN || m.message == WM_SYSKEYDOWN) && m.wParam >= '0' && m.wParam <= 'Z';
+        if (clavier && (lettre || touche || GetTickCount64() - tOuverte < 1000)) return 1;
+    }
+    return CallNextHookEx(nullptr, code, w, l);
+}
+
 Garde::Demander fenetreDemande() {
     return [](const std::string& nom, const std::string& ip, bool controle, Garde::Repondre repondre, std::function<bool()> attendue) {
         std::thread([nom, ip, controle, repondre = std::move(repondre), attendue = std::move(attendue)] {
@@ -125,9 +139,12 @@ Garde::Demander fenetreDemande() {
                                                 nullptr, nullptr, nullptr, nullptr);
             tAttendue = &attendue;
             const UINT_PTR minuteur = SetTimer(nullptr, 0, 400, fermerSiRepondue);
+            tOuverte = GetTickCount64();
+            const HHOOK lettres = SetWindowsHookExW(WH_MSGFILTER, ignorerLettres, nullptr, GetCurrentThreadId());
             const int r = avecDelai ? avecDelai(proprietaire, texte.c_str(), L"TailscaleConnect : demande d'accès", style, 0, kDelaiMs)
                                     : MessageBoxW(proprietaire, texte.c_str(), L"TailscaleConnect : demande d'accès", style);
             KillTimer(nullptr, minuteur);
+            if (lettres) UnhookWindowsHookEx(lettres);
             tAttendue = nullptr;
             if (proprietaire) DestroyWindow(proprietaire);
             // Fenêtre impossible (0) : la demande reste ouverte pour la commande, jusqu'à son délai.

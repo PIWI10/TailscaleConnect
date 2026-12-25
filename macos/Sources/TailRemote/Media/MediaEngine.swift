@@ -277,7 +277,8 @@ final class MediaEngine {
                 session.startPreparing(displayID: displayID, fps: fps, limits: limits, maxSize: maxCaptureSize, showCursor: showCursor)
             }
             guard sessions[id] != nil else { throw MediaError("Session closed.") }
-            if let clientID, !clientID.isEmpty {
+            // TailscaleConnect : un appareil qui regarde seulement ne prend la place de personne.
+            if let clientID, !clientID.isEmpty, !regarderSeulement(ownerClientIP) {
                 closeOtherClients(keeping: clientID, excluding: id)
             }
             return (id, result.sdp)

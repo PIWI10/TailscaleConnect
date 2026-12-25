@@ -1,3 +1,4 @@
+#include "tsconnect_garde.h"
 #include "tr_host_internal.h"
 #include "tr_wayland_dnd.h"
 
@@ -281,6 +282,10 @@ typedef struct {
 
 static bool upload_write_chunk(const uint8_t *data, size_t len, void *userdata) {
     upload_write_ctx_t *ctx = (upload_write_ctx_t *)userdata;
+    if (tsconnect_garde_appelant_coupe()) {      /* TailscaleConnect : coupé ou refusé pendant l'envoi */
+        ctx->ok = false;
+        return false;
+    }
     if (ctx->fd < 0) return true;
     tailhttp_pacer_pace(ctx->conn, len, true);
     size_t off = 0;

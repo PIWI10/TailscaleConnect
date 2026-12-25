@@ -256,6 +256,7 @@ void Input::viderFile() {
         std::vector<uint8_t> message;
         {
             std::lock_guard file(mutexFile_);
+            if (interdit_ && interdit_()) file_.clear();
             if (file_.empty() || fileFermee_) { filActif_ = false; return; }
             message = std::move(file_.front());
             file_.pop_front();
@@ -283,6 +284,7 @@ void Input::taperTexte(const uint8_t* data, size_t len) { // text: type(u8=7), b
     std::wstring chars(static_cast<size_t>(size), L'\0');
     if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, textPtr, static_cast<int>(byteLen), chars.data(), size) <= 0) return;
     for (wchar_t c : chars) {
+        if (interdit_ && interdit_()) return;
         {
             std::lock_guard lock(mutex_);
             if (closed_) return;      // session coupée au milieu d'un texte

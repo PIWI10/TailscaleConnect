@@ -1,4 +1,5 @@
 #include "tr_host_internal.h"
+#include "tsconnect_garde.h"
 #include "util/tr_curl.h"
 
 #include <stdio.h>
@@ -428,7 +429,8 @@ void tr_host_handle_offer(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp
         direct_revoked = true;
     }
     if (!stopping_now && !direct_revoked && !offer_invalidated && !offer_replaced) {
-        if (s->client_id[0]) {
+        /* TailscaleConnect : un appareil qui regarde seulement ne prend la place de personne. */
+        if (s->client_id[0] && !tsconnect_garde_lecture_seule(s->owner)) {
             for (int i = 0; i < TR_MAX_SESSIONS; ++i) {
                 tr_session_t *existing = host->sessions[i];
                 if (existing && strcmp(existing->client_id, s->client_id) != 0) {

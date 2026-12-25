@@ -176,7 +176,12 @@ bool tsconnect_garde_certificat(char *fichier, size_t cap_fichier, char *cle, si
 /* Appelé verrou tenu. */
 static void charger_empreintes(void) {
     FILE *f = fopen(G.chemin_empreintes, "r");
-    if (!f) return;
+    if (!f) {
+        if (errno == ENOENT) return;
+        tsc_garde_lire_empreintes(G.g, "", 0);      /* là, mais illisible : on n'épingle personne à neuf */
+        fprintf(stderr, "[tailscaleconnect] %s illisible : appareils refusés tant qu'il n'est pas réparé ou supprimé\n", G.chemin_empreintes);
+        return;
+    }
     char buf[8192];
     size_t n = fread(buf, 1, sizeof(buf) - 1, f);
     fclose(f);
@@ -635,8 +640,13 @@ static void route_locale(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_
 
 /* -------------------------------------------------------------- filtre */
 
+static _Thread_local char appelant[64];      /* de la requête en cours sur ce fil ; vide : ce PC */
+
+bool tsconnect_garde_appelant_coupe(void) { return appelant[0] && tsconnect_garde_lecture_seule(appelant); }
+
 bool tsconnect_garde_requete(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_req_t *req,
                            bool direct, bool local, bool direct_authentifie) {
+    appelant[0] = '\0';
     if (local) {     /* le PC lui-même (panneau, CLI) : clé locale déjà vérifiée par l'hôte */
         if (strncmp(req->path, "/api/tailscaleconnect/", strlen("/api/tailscaleconnect/")) != 0) return false;
         route_locale(host, conn, req);
@@ -644,6 +654,7 @@ bool tsconnect_garde_requete(tr_host_t *host, tailhttp_conn_t *conn, const tailh
     }
     char ip[64];
     tr_host_get_caller_ip(host, req, direct, ip, sizeof(ip));
+    snprintf(appelant, sizeof(appelant), "%s", ip);
     char nom[64] = "", id[64] = "";
 
     pthread_mutex_lock(&G.mu);

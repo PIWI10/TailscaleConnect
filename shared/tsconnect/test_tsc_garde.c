@@ -327,7 +327,69 @@ static void demandes_numerotees(void) {
     tsc_garde_detruire(g);
 }
 
+/* Requête acceptée puis retenue : la session qu'elle ouvre après une coupure ou un refus n'a plus d'accord, même une fois le refus de
+ * deux minutes passé. Elle ne donne ni l'image ni le contrôle. */
+static void session_retenue(void) {
+    const char *ips[] = { tel.ip };
+    for (int cas = 0; cas < 3; ++cas) {
+        tsc_garde_t *g = neuve(REGLAGES);
+        accorder(g, 1, &tel);
+        VERIFIE(!tsc_garde_regarder_seulement(g, tel.ip));
+        tsc_garde_tour(g, 2, ips, 1);
+        VERIFIE(tsc_garde_session_permise(g, tel.ip));
+        uint64_t t = 1000;
+        if (cas == 0) tsc_garde_couper(g, t, 1);
+        if (cas == 1) VERIFIE(tsc_garde_repondre_nom(g, t, "tel", false, "test") == 1);
+        if (cas == 2) t = 241 * 60000, tsc_garde_tour(g, t, ips, 1), tsc_garde_couper(g, t, 1);      /* accord déjà expiré */
+        VERIFIE(!tsc_garde_session_permise(g, tel.ip) && tsc_garde_regarder_seulement(g, tel.ip));
+        tsc_garde_tour(g, t + 1000, NULL, 0);
+        t += TSC_DUREE_REFUS_MS + 5000;
+        tsc_garde_tour(g, t, NULL, 0);
+        VERIFIE(tsc_garde_regarder_seulement(g, tel.ip));              /* avant même le tour suivant */
+        tsc_garde_tour(g, t + 1000, ips, 1);
+        VERIFIE(!tsc_garde_session_permise(g, tel.ip) && tsc_garde_regarder_seulement(g, tel.ip));
+        VERIFIE(v(g, t + 2000, &tel, "GET", "/") == TSC_ATTENDRE && !tsc_garde_session_permise(g, tel.ip));
+        tsc_garde_detruire(g);
+    }
+    /* Une session bien ouverte survit à la fin des 4 h, contrôle compris ; sans accord demandé, rien ne change. */
+    tsc_garde_t *g = neuve(REGLAGES);
+    accorder(g, 1, &tel);
+    tsc_garde_tour(g, 2, ips, 1);
+    tsc_garde_tour(g, 300 * 60000, ips, 1);
+    VERIFIE(tsc_garde_session_permise(g, tel.ip) && !tsc_garde_regarder_seulement(g, tel.ip));
+    /* Le téléphone change de réseau : dix secondes d'absence ne la font pas perdre, une minute si. */
+    uint64_t t4 = 300 * 60000;
+    tsc_garde_tour(g, t4 + 1000, NULL, 0);
+    tsc_garde_tour(g, t4 + 11000, ips, 1);
+    VERIFIE(tsc_garde_session_permise(g, tel.ip) && !tsc_garde_regarder_seulement(g, tel.ip));
+    tsc_garde_tour(g, t4 + 12000, NULL, 0);
+    tsc_garde_tour(g, t4 + 60000, NULL, 0);
+    tsc_garde_tour(g, t4 + 61000, ips, 1);
+    VERIFIE(!tsc_garde_session_permise(g, tel.ip) && tsc_garde_regarder_seulement(g, tel.ip));
+    tsc_garde_detruire(g);
+    const char *libre = "{\"appareils\":{\"tel\":{}},\"accord_sur_le_pc\":false}";
+    g = neuve(libre);
+    VERIFIE(v(g, 1, &tel, "GET", "/") == TSC_LAISSER && !tsc_garde_regarder_seulement(g, tel.ip));
+    tsc_garde_tour(g, 2, ips, 1);
+    VERIFIE(tsc_garde_session_permise(g, tel.ip));
+    tsc_garde_detruire(g);
+}
+
+/* empreintes.json présent mais abîmé : personne n'est épinglé à neuf, le fichier n'est pas remplacé. */
+static void empreintes_abimees(void) {
+    tsc_garde_t *g = neuve(REGLAGES);
+    tsc_garde_lire_empreintes(g, "{\"tel\":", 7);
+    VERIFIE(v(g, 1, &tel, "GET", "/") == TSC_REFUSER && tsc_garde_empreintes_a_ecrire(g) == NULL);
+    tsc_appelant_t fixe = { "100.64.0.12", "fixe.exemple.ts.net", "nFIXE", false };
+    VERIFIE(v(g, 1, &fixe, "GET", "/") == TSC_ATTENDRE);               /* identifiant écrit dans garde.json : pas besoin d'elles */
+    tsc_garde_lire_empreintes(g, "{\"tel\":\"nTEL\"}", 14);
+    VERIFIE(v(g, 2, &tel, "GET", "/") == TSC_ATTENDRE);
+    tsc_garde_detruire(g);
+}
+
 int main(void) {
+    session_retenue();
+    empreintes_abimees();
     accords_limites();
     regarder_cette_fois();
     sessions_a_fermer();

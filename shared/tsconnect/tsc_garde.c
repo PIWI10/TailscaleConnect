@@ -10,6 +10,7 @@
 #define MAX_SUIVIS         32
 #define MAX_SESSIONS       16
 #define JOURNAL_REPET_MS   60000
+#define ABSENCE_MS         30000
 #define DUREE_MAX_MIN      (7 * 24 * 60)
 
 typedef struct {
@@ -37,6 +38,8 @@ typedef struct {
     bool regarder;             /* accord donné pour regarder seulement ; vaut jusqu'au prochain accord */
     bool limite;               /* accord d'une durée choisie : la session s'arrête avec lui */
     bool termine;              /* cette durée est passée */
+    uint64_t absente_ms;       /* depuis quand elle ne répond plus ; 0 : elle est là */
+    bool admise;               /* sa session en cours s'est ouverte avec un accord valable : elle peut lui survivre */
 } suivi_t;
 
 struct tsc_garde {
@@ -51,6 +54,7 @@ struct tsc_garde {
     empreinte_t empreintes[MAX_APPAREILS];
     int n_empreintes;
     bool empreintes_changees;
+    bool empreintes_illisibles;
 
     suivi_t suivis[MAX_SUIVIS];
     uint32_t derniere_demande;
@@ -181,6 +185,7 @@ static const appareil_t *appareil_par_nom(const tsc_garde_t *g, const char *nom)
 void tsc_garde_lire_empreintes(tsc_garde_t *g, const char *json, size_t longueur) {
     g->n_empreintes = 0;
     g->empreintes_changees = false;
+    g->empreintes_illisibles = false;
     tr_jv_t *r = json ? tr_json_parse(json, longueur) : NULL;
     if (tr_jv_is_obj(r)) {
         for (size_t i = 0; i < r->u.obj.count && g->n_empreintes < MAX_APPAREILS; ++i) {
@@ -191,6 +196,10 @@ void tsc_garde_lire_empreintes(tsc_garde_t *g, const char *json, size_t longueur
             copier(e->nom, sizeof(e->nom), p->key);
             copier(e->id, sizeof(e->id), id);
         }
+    } else if (json) {
+        /* Un fichier abîmé ne vaut pas « aucune empreinte » : un autre appareil pourrait prendre un nom à neuf. */
+        g->empreintes_illisibles = true;
+        noter(g, "empreintes_illisibles", "ce PC", NULL, NULL);
     }
     tr_json_free(r);
 }
@@ -211,6 +220,7 @@ char *tsc_garde_empreintes_a_ecrire(tsc_garde_t *g) {
 static bool empreinte_valide(tsc_garde_t *g, const appareil_t *a, const suivi_t *s) {
     if (!s->id[0]) return false;
     if (a->id[0]) return strcmp(a->id, s->id) == 0;
+    if (g->empreintes_illisibles) return false;
     for (int i = 0; i < g->n_empreintes; ++i) {
         if (meme_nom(g->empreintes[i].nom, s->nom)) return strcmp(g->empreintes[i].id, s->id) == 0;
     }
@@ -370,7 +380,7 @@ tsc_decision_t tsc_garde_examiner(tsc_garde_t *g, uint64_t t, const tsc_appelant
     if (s->nom[0] && (strcmp(s->id, id) != 0 || !meme_nom(s->nom, nom)) && s->etat != TSC_REFUSE) {
         s->etat = TSC_AUCUN;
         s->echeance_ms = 0;
-        s->regarder = s->limite = s->termine = false;
+        s->regarder = s->limite = s->termine = s->admise = false;
     }
     s->reseau_local = q->reseau_local;
     copier(s->nom, sizeof(s->nom), nom);
@@ -431,7 +441,10 @@ static void decider(tsc_garde_t *g, suivi_t *s, uint64_t t, bool accepter, const
         if (j != s && !jumeaux(j, s)) continue;
         j->etat = accepter ? TSC_ACCORDE : TSC_REFUSE;
         j->echeance_ms = echeance;
-        if (!accepter) continue;
+        if (!accepter) {
+            j->admise = false;
+            continue;
+        }
         j->regarder = regarder;
         j->limite = choisie > 0;
         j->termine = false;
@@ -492,12 +505,19 @@ int tsc_garde_accorder_nom(tsc_garde_t *g, uint64_t t, const char *nom, const ts
     return repondre_nom(g, t, nom, true, accord, source);
 }
 
+/* Cet appareil a-t-il encore le droit d'être là ? Accord en cours, ou session ouverte pendant un accord. Une requête acceptée puis
+ * retenue par l'appelant ne passe donc pas une coupure ou un refus, même terminée longtemps après. */
+static bool en_regle(const tsc_garde_t *g, const suivi_t *s) {
+    if (!g->accord_sur_le_pc) return true;
+    return s->etat != TSC_REFUSE && !s->termine && (s->etat == TSC_ACCORDE || s->admise);
+}
+
 bool tsc_garde_regarder_seulement(const tsc_garde_t *g, const char *ip) {
     if (!ip || !ip[0]) return true;
     if (est_ce_pc(ip)) return false;
     const suivi_t *s = suivi_par_ip((tsc_garde_t *)g, ip);
     const appareil_t *a = s ? appareil_par_nom(g, s->nom) : NULL;
-    return !a || !a->controle || regarde(g, s);
+    return !a || !a->controle || regarde(g, s) || !en_regle(g, s);
 }
 
 /* ------------------------------------------------------------------ sessions */
@@ -520,7 +540,20 @@ void tsc_garde_tour(tsc_garde_t *g, uint64_t t, const char *const *ips, int n) {
     for (int j = 0; j < g->n_en_session; ++j) {
         bool reste = false;
         for (int i = 0; i < m; ++i) if (strcmp(g->en_session[j], actuelles[i]) == 0) reste = true;
+        suivi_t *s = reste ? NULL : suivi_par_ip(g, g->en_session[j]);
+        if (s) s->absente_ms = t ? t : 1;
         if (!reste) noter(g, "session_fermee", nom_de(g, g->en_session[j]), g->en_session[j], NULL);
+    }
+    for (int i = 0; i < m; ++i) {
+        suivi_t *s = suivi_par_ip(g, actuelles[i]);
+        if (!s) continue;
+        s->absente_ms = 0;
+        if (!g->accord_sur_le_pc || s->etat == TSC_ACCORDE) s->admise = true;
+    }
+    /* Un téléphone qui change de réseau revient en quelques secondes ; au-delà, la session suivante devra être acceptée. */
+    for (int i = 0; i < MAX_SUIVIS; ++i) {
+        suivi_t *s = &g->suivis[i];
+        if (s->utilise && s->absente_ms && t - s->absente_ms > ABSENCE_MS) s->admise = false, s->absente_ms = 0;
     }
     if (m) memcpy(g->en_session, actuelles, (size_t)m * sizeof(actuelles[0]));
     g->n_en_session = m;
@@ -531,7 +564,7 @@ bool tsc_garde_session_permise(const tsc_garde_t *g, const char *ip) {
     if (est_ce_pc(ip)) return true;
     const suivi_t *s = suivi_par_ip((tsc_garde_t *)g, ip);
     if (!s || !appareil_par_nom(g, s->nom) || (s->reseau_local && !g->reseau_local)) return false;
-    return !g->accord_sur_le_pc || (s->etat != TSC_REFUSE && !s->termine);
+    return en_regle(g, s);
 }
 
 void tsc_garde_noter_arret(tsc_garde_t *g, const char *ip) {
@@ -545,7 +578,9 @@ int tsc_garde_nb_sessions(const tsc_garde_t *g) { return g->n_en_session; }
 void tsc_garde_couper(tsc_garde_t *g, uint64_t t, int fermees) {
     for (int i = 0; i < MAX_SUIVIS; ++i) {
         suivi_t *s = &g->suivis[i];
-        if (!s->utilise || s->etat == TSC_AUCUN) continue;
+        bool concerne = s->utilise && (s->etat != TSC_AUCUN || s->admise || en_session(g, s->ip));
+        s->admise = false;
+        if (!concerne) continue;
         s->etat = TSC_REFUSE;      /* pas de reconnexion silencieuse juste après */
         s->echeance_ms = t + TSC_DUREE_REFUS_MS;
     }

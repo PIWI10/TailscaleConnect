@@ -46,6 +46,8 @@ bool tsconnect_garde_refuse_direct(tailhttp_conn_t *conn, const tailhttp_req_t *
 /* Vrai si l'appareil connecté depuis cette IP n'a le droit que de regarder.
  * Bloque par défaut : seule une session du PC lui-même ou d'un appareil « contrôle » passe. */
 bool tsconnect_garde_lecture_seule(const char *ip);
+/* Pendant un long envoi : l'appelant de la requête traitée par ce fil a-t-il perdu ses droits depuis ? Faux pour ce PC. */
+bool tsconnect_garde_appelant_coupe(void);
 
 /* Sous-commandes `couper`, `accepter`, `refuser`, `garde`. Renvoie -1 si argv[1] n'en est pas une. */
 int tsconnect_cli(int argc, char **argv);

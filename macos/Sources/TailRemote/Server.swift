@@ -368,7 +368,7 @@ actor HostHTTPServer {
 
     // MARK: - Shared File & API Handlers
 
-    private nonisolated func handleFileUpload(_ request: HTTPRequest) async -> HostResponse {
+    private nonisolated func handleFileUpload(_ request: HTTPRequest, interdit: @escaping @Sendable () -> Bool) async -> HostResponse {
         let filename = request.headers["x-filename"] ?? "file"
         let relativePath = request.headers["x-relative-path"]
         let transferId = request.headers["x-transfer-id"]
@@ -393,6 +393,7 @@ actor HostHTTPServer {
             var pending = Data()
             do {
                 while let chunk = try await request.nextBodyChunk() {
+                    if interdit() { throw CancellationError() }      // TailscaleConnect : coupé pendant l'envoi, le fichier est retiré
                     try await pacer.pace(bytes: chunk.count)
                     let batch: Data
                     if pending.isEmpty && chunk.count >= writeThreshold {
@@ -507,7 +508,7 @@ actor HostHTTPServer {
             guard originMatches(request.headers["origin"], expected: origin) else {
                 return .error("Open this action from TailRemote.", status: 403)
             }
-            return await handleFileUpload(request)
+            return await handleFileUpload(request, interdit: { [garde] in !local && garde.regarderSeulement(clientIP) })
         }
         if request.path == "/api/files/download" && request.method == "GET" {
             return await handleFileDownload(request)
@@ -520,10 +521,13 @@ actor HostHTTPServer {
             let maxBytes = request.path == "/api/clipboard" ? (12 * 1024 * 1024 + 4096) : (512 * 1024)
             let token = direct ? directConfig.token : nil
             do {
+                let corps = try await request.readBodyData(maxBytes: maxBytes)
+                // TailscaleConnect : le corps a pu mettre longtemps à venir. Coupé ou refusé entre-temps, l'appelant n'entre plus.
+                if !local, request.method != "GET", let refus = await gardeRefuse(request, ip: clientIP, reseauLocal: direct) { return refus }
                 let input = HostRequest(
                     method: request.method,
                     path: request.path,
-                    body: try await request.readBodyData(maxBytes: maxBytes),
+                    body: corps,
                     local: local,
                     direct: direct,
                     directToken: token,

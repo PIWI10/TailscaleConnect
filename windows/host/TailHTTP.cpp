@@ -459,7 +459,12 @@ void Server::serve(SOCKET s, std::string peer, int port) {
             });
             if (route == routes.end()) {
                 if (method != "GET" || !staticFile(req.path, res)) res.status = 404;
-            } else if (route->stream) route->stream(req, res, read);
+            } else if (route->stream) {
+                ContentReader surveille = [&](const Sink& sink) {
+                    return read([&](const char* p, size_t n) { return (!pendantEnvoi || pendantEnvoi(req)) && sink(p, n); });
+                };
+                route->stream(req, res, surveille);
+            }
             else {
                 bool ok = (method == "GET");
                 if (!ok) {
@@ -470,7 +475,8 @@ void Server::serve(SOCKET s, std::string peer, int port) {
                     } bodyReset{input};
                     ok = read([&](const char* p, size_t n){ req.body.append(p, n); return true; });
                 }
-                if (ok) route->handler(req, res);
+                if (ok && (method == "GET" || !apresCorps || apresCorps(req, res) == HandlerResponse::Unhandled)) route->handler(req, res);
+                else if (ok) { /* refusé par la garde : la réponse est déjà écrite */ }
                 else res.status = 400;
             }
         }

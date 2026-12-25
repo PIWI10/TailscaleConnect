@@ -268,7 +268,8 @@ void registerSessionRoutes(http::Server& srv, bool isDirect, HostState& state) {
             if (sessions.find(key) == sessions.end()) {
                 return replyError(res, isDirect ? "Authentication required." : "Session closed", isDirect ? 401 : 404);
             }
-            if (!clientId.empty()) {
+            // TailscaleConnect : un appareil qui regarde seulement ne prend la place de personne.
+            if (!clientId.empty() && !state.garde.regarderSeulement(owner)) {
                 for (auto it = sessions.begin(); it != sessions.end(); ) {
                     if (it->first != key && it->second.clientId != clientId) {
                         displaced.push_back(std::move(it->second.session));

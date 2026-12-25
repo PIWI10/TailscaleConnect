@@ -71,6 +71,9 @@ public:
     void Post(std::string path, Handler h) { routes.push_back({"POST", std::move(path), std::move(h), {}}); }
     void Post(std::string path, StreamHandler h) { routes.push_back({"POST", std::move(path), {}, std::move(h)}); }
     void set_pre_routing_handler(PreRoute h) { pre = std::move(h); }
+    // TailscaleConnect : la garde est reposée une fois le corps reçu, et pendant un envoi : l'appelant a pu être coupé entre-temps.
+    void set_post_body_handler(PreRoute h) { apresCorps = std::move(h); }
+    void set_stream_guard(std::function<bool(const Request&)> g) { pendantEnvoi = std::move(g); }
     void mount(const std::wstring& path);
     int bind_to_any_port(const char* address) { return bind(address, 0); }
     bool bind_to_port(const char* address, int port) { return bind(address, port) > 0; }
@@ -84,6 +87,8 @@ private:
     std::wstring root;
     std::vector<Route> routes;
     PreRoute pre;
+    PreRoute apresCorps;
+    std::function<bool(const Request&)> pendantEnvoi;
     bool wsaOk_ = false;
     SOCKET listener = INVALID_SOCKET;
     std::atomic<bool> stopping_{false};
