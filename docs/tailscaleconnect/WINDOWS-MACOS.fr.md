@@ -85,7 +85,9 @@ leurs réglages.
 | Windows | `C:\ProgramData\TailRemote\garde.json` |
 | macOS | `~/Library/Application Support/TailRemote/garde.json` |
 
-La liste est vide au départ : personne n'entre. Ajoute ton téléphone par son nom Tailscale ; c'est pris en compte aussitôt :
+La liste est vide au départ : personne n'entre. Clic droit sur l'icône près de l'horloge (Windows) ou clic sur celle de la barre des menus
+(Mac), puis **Appareils** : autoriser un appareil de ton tailnet, choisir ce qu'il peut faire, **Toujours accepter** ou le retirer. Le même menu
+montre l'**Historique** et **Tout couper**. Tout est aussi dans ce fichier, relu aussitôt :
 
 ```json
 {
@@ -97,15 +99,17 @@ La liste est vide au départ : personne n'entre. Ajoute ton téléphone par son 
 ```
 
 `controle: false` : regarder seulement. `"sans_demander": true` à côté de l'`"id"` Tailscale de l'appareil le laisse entrer sans
-demander ; pas encore de bouton pour ça ici. Le journal, `journal.jsonl`, est dans le même dossier.
+demander (« Toujours accepter »). Le journal, `journal.jsonl`, est dans le même dossier.
 
 Une demande ouvre une fenêtre sur l'ordinateur : **Non** est le choix par défaut, et sans réponse en 50 s elle est refusée.
+Sur Mac, une case, décochée au départ, permet de toujours accepter l'appareil.
 Pendant une session, un bandeau rouge nomme l'appareil ; un clic dessus coupe tout. Dans un terminal :
-`tailremote garde`, `tailremote accepter <nom>` (`--duree 15` pour 15 minutes, `--regarder` pour regarder seulement), `tailremote refuser <nom>`, `tailremote couper`.
+`tailremote garde`, `tailremote accepter <nom>` (`--duree 15` pour 15 minutes, `--regarder` pour regarder seulement), `tailremote refuser <nom>`, `tailremote couper`,
+`tailremote liste`, `autoriser`, `retirer`, `toujours`, `demander`, `historique`.
 
 ## Différences avec Linux
 
-- Pas de widget, de QR code ni de liste de tes autres ordinateurs, et pas de HTTPS intégré pour Headscale : il faut
+- Un menu au lieu d'un widget, pas de QR code ni de liste de tes autres ordinateurs, et pas de HTTPS intégré pour Headscale : il faut
   Tailscale.
 - Mettre à jour une appli Mac non signée peut faire redemander par macOS l'Enregistrement de l'écran et l'Accessibilité.
   Fais-le devant le Mac, pas à distance : sans eux, il n'y a plus d'image pour cliquer.

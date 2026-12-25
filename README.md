@@ -318,7 +318,9 @@ changes can be merged every week with `scripts/tailscaleconnect-amont.sh` (merge
 | `linux/src/x11/tsconnect_x11.c/.h` | X11 desktops (Linux Mint…): capture (XShm, XDamage), input (XTest), red frame around the screen |
 | `linux/src/host/tsconnect_bordure.c` | Hyprland border colour conversion (tested alone, hex only) |
 | `linux/src/host/tsconnect_regarder.c/.js` | `regarder` sub-command: opens the other PC's page in a separate Chromium window (driven through a pipe, no debugging port) with a script that blocks every input before the page loads |
-| `linux/src/host/tsconnect_reglages.c/.h`, `tsconnect_fichiers.c/.h` | `liste`, `autoriser`, `retirer`, `historique`: the allow-list rewritten without losing anything else in the file, the journal read back |
+| `linux/src/host/tsconnect_reglages.c/.h`, `tsconnect_fichiers.c/.h` | the `liste`, `autoriser`, `retirer`, `toujours`, `demander` and `historique` commands: files and output |
+| `shared/tsconnect/tsc_liste.c/.h` | what they do, shared by the three hosts: the allow-list rewritten without losing anything else in the file, the journal read back |
+| `windows/host/TsGardeMenu.cpp`, `macos/.../TsGardeMenu.swift` | devices, history and cut-off in the tray menu |
 | `linux/src/host/tsconnect_chromium.c/.h` | recognises Chromium and Electron windows, which need their own way of typing emoji on Wayland |
 | `linux/src/host/tsconnect_appareils.c/.h` | `appareils` sub-command: online computers of the tailnet, TCP probe of port 7443 (never reaches the other guard) |
 | `linux/src/host/tsconnect_tls.c/.h`, `tsconnect_publier.c/.h` | built-in HTTPS relay on the tailnet interface, and the choice between it and `tailscale serve` |

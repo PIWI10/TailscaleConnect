@@ -108,6 +108,10 @@ accroche macos/Sources/TailRemote/DirectNetwork.swift 1 'Politique\.reseauLocalD
 # « Regarder seulement » : tout message de saisie passe par ces contrôles, quel que soit son numéro.
 accroche linux/src/host/tr_host_media.c 1 '^    if \(tsconnect_garde_lecture_seule\(s->owner\)\) in = NULL;'
 accroche windows/host/rtc/Session.cpp 2 'saisieInterdite_\(\)'
+accroche windows/host/Main.cpp 2 'garde\.(ajouter|choisir)'
+accroche windows/host/Host.cpp 3 'api/tailscaleconnect/(liste|historique|appareil)'
+accroche macos/Sources/TailRemote/App.swift 1 'gardeMenu\.ajouter'
+accroche macos/Sources/TailRemote/HostController.swift 3 'api/tailscaleconnect/(liste|historique|appareil)'
 [ "$(grep -c 'controls.handle(data)' macos/Sources/TailRemote/Media/MediaEngine.swift)" = 1 ] || { echo "macOS : une saisie passe sans contrôle (MediaEngine.swift)" >&2; exit 3; }
 grep -q 'shutil.rmtree(i18n_dir)' scripts/minify-web.py && { echo "Les traductions seraient retirées des paquets : scripts/minify-web.py" >&2; exit 3; }
 

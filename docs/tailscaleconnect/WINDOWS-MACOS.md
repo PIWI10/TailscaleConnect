@@ -78,7 +78,9 @@ The app is still called TailRemote on both systems. Do not install it next to th
 | Windows | `C:\ProgramData\TailRemote\garde.json` |
 | macOS | `~/Library/Application Support/TailRemote/garde.json` |
 
-The list is empty at first, so nobody gets in. Add your phone by its Tailscale name; the change applies at once:
+The list is empty at first, so nobody gets in. Right-click the icon near the clock (Windows) or click the one in the menu bar (Mac), then
+**Appareils** (devices): allow a device of your tailnet, choose what it may do, always accept it, or remove it. The same menu shows the history
+and **Tout couper** (cut everything). It is all in this file too, read again at once:
 
 ```json
 {
@@ -89,17 +91,19 @@ The list is empty at first, so nobody gets in. Add your phone by its Tailscale n
 }
 ```
 
-`controle: false` means view-only. `"sans_demander": true` next to the device's Tailscale `"id"` lets it in without asking; there is no button for it
-here yet. The journal, `journal.jsonl`, is in the same folder.
+`controle: false` means view-only. `"sans_demander": true` next to the device's Tailscale `"id"` lets it in without asking
+(« Toujours accepter »). The journal, `journal.jsonl`, is in the same folder.
 
-A request opens a window on the computer: **No** is the default, and no answer within 50 s refuses it. During a session a
+A request opens a window on the computer: **No** is the default, and no answer within 50 s refuses it. On a Mac, a box, off
+by default, always accepts the device. During a session a
 red banner names the device; clicking it closes everything. In a terminal:
-`tailremote garde`, `tailremote accepter <name>` (`--duree 15` for 15 minutes, `--regarder` to watch only), `tailremote refuser <name>`, `tailremote couper`.
+`tailremote garde`, `tailremote accepter <name>` (`--duree 15` for 15 minutes, `--regarder` to watch only), `tailremote refuser <name>`, `tailremote couper`,
+`tailremote liste`, `autoriser`, `retirer`, `toujours`, `demander`, `historique`.
 
 ## Differences from Linux
 
-- The window and the banner are in French only.
-- No bar widget, QR code or list of your other computers, and no built-in HTTPS for Headscale: Tailscale is needed.
+- The window, the menu and the banner are in French only.
+- A menu instead of a widget, no QR code or list of your other computers, and no built-in HTTPS for Headscale: Tailscale is needed.
 - Updating an unsigned Mac app can make macOS ask again for Screen Recording and Accessibility. Do it in front of the Mac,
   not remotely: without them there is no picture to click on.
 - A locked computer cannot show the request, so nobody new gets in. A device approved less than `duree_accord_min` ago
