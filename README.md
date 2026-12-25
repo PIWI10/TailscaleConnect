@@ -326,7 +326,7 @@ changes can be merged every week with `scripts/tailscaleconnect-amont.sh` (merge
 | `linux/src/host/tsconnect_lien.c/.h` | `lien` sub-command: connection link and QR matrix (TailRemote's MiniQr) for the widget and the terminal |
 | `web/tsconnect-eveil.js` | keeps the phone screen on during a session |
 | `omarchy/piwi.tailscaleconnect/` | the glass bar widget (Omarchy's Tailscale widget, MIT, plus `GlassPopup.qml` and friends) |
-| `linux/tests/tailscaleconnect/` | end-to-end guard bench (45 checks), performance bench, Linux Mint / GNOME / KDE benches |
+| `linux/tests/tailscaleconnect/` | end-to-end guard bench (46 checks), performance bench, Linux Mint / GNOME / KDE benches |
 | `linux/packaging/tailscaleconnect/` | per-user install on Omarchy (`installer.sh`), Arch and `.deb` packages, and the small GTK window for other desktops (`appli.py`), which only runs the commands below |
 
 Hooks in TailRemote's code: `tr_host_http.c` (LAN mode refused up front, caller address from the HTTPS relay, guard before API routing),
@@ -437,7 +437,7 @@ this fork**. Details, method and raw data:
 cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build linux/build
 ctest --test-dir linux/build                     # 27 tests (TailRemote's + shared guard + border + text + layout + link + devices + watch + HTTPS relay)
 node --test tests/*.test.mjs                     # viewer page, touch keyboard included
-linux/tests/tailscaleconnect/banc_garde.sh       # 45 checks of the guard, no browser, nothing on screen
+linux/tests/tailscaleconnect/banc_garde.sh       # 46 checks of the guard, no browser, nothing on screen
 linux/tests/tailscaleconnect/banc_sessions.sh    # real sessions: they end when they should, notification answers
 linux/tests/tailscaleconnect/banc_chromium.sh    # phone text and emoji in Chromium, in an invisible sway
 linux/tests/tailscaleconnect/compare_encodeurs.sh nvenc 15   # performance bench
@@ -460,7 +460,7 @@ fcitx5: foot, kitty (X11), Zen (Firefox), Chromium on Wayland and X11.
 | **Omarchy** (Hyprland) | everything, every day, on a real PC |
 | **Linux Mint 22** (Cinnamon, X11) | in a container: picture, mouse, AZERTY keys, phone keyboard with emoji, clipboard both ways, view-only, red frame, Accept from the notification; `.deb` install, start from the menu and at login. Not on a real PC yet: sound, several screens, hardware encoding |
 | **GNOME 51, KDE Plasma 6.8** (Wayland) | in a container, desktop apps and Chromium: picture, mouse, keys, phone keyboard with emoji, clipboard, view-only; the sharing window on GNOME (KDE's was not seen, its answer was set beforehand). No red frame: the desktop shows its own sharing indicator. Not on a real PC yet |
-| **sway** | headless: display list, 30 fps stream, keyboard text, the 45-check guard bench. No red border (notifications only) |
+| **sway** | headless: display list, 30 fps stream, keyboard text, the 46-check guard bench. No red border (notifications only) |
 
 Xfce and MATE use the same X11 code and were not tried. Older GNOME and KDE versions (Ubuntu 24.04, Debian 13) were not tried
 either. On KDE, the `.deb` is built with a `libei` too old to send free text: characters missing from the keyboard layout (emoji,

@@ -121,6 +121,11 @@ verifie "pas pour le réseau local" "réseau local" "$("$BANC" toujours lan-192-
 verifie "pas pour un appareil hors liste" "pas sur la liste" "$("$BANC" toujours nas-test 2>&1 || true)"
 verifie "pas avec une durée" "ne va pas" "$("$BANC" accepter cadran-test --toujours --duree 15 2>&1 || true)"
 
+sed -i 's/"accord_sur_le_pc": true/"accord_sur_le_pc": false/' "$G"
+"$BANC" demander horloge-test >/dev/null
+verifie "partant d'un PC qui ne demande à personne : lui seul redemande" "True None True True" "$(python3 -I -c 'import json,sys; d=json.load(open(sys.argv[1])); a=d["appareils"]; print(d["accord_sur_le_pc"], a["horloge-test"].get("sans_demander"), a["cadran-test"]["sans_demander"], a["telephone-test"]["sans_demander"])' "$G")"
+"$BANC" demander telephone-test >/dev/null
+
 echo "Nom volé (même nom, autre identifiant Tailscale)"
 verifie "empreinte notée au premier contact" "id-tel" "$(cat "$TMP/state/tailscaleconnect/empreintes.json")"
 verifie "imposteur refusé" "ce n'est pas lui" "$(corps http://127.0.0.1:18604/api/status)"

@@ -85,7 +85,15 @@ static void confiance(void) {
     VERIF(!tsconnect_reglages_confiance("{\"appareils\":", "x", "n", true, &r) && r == TSC_LISTE_ILLISIBLE);
     char *l = tsconnect_liste_json("{\"appareils\":{\"a\":{\"id\":\"n\",\"sans_demander\":true},\"b\":{\"sans_demander\":true}}}", NULL);
     VERIF(l && strstr(l, "\"nom\":\"a\"") && strstr(l, "\"sans_demander\":true") && strstr(strstr(l, "\"nom\":\"b\""), "\"sans_demander\":false"));
-    free(a); free(b); free(c); free(d); free(e); free(f); free(l);
+    /* Le PC ne demande à personne : la liste le dit, et le réglage se change seul. */
+    char *m = tsconnect_liste_json("{\"appareils\":{\"a\":true},\"accord_sur_le_pc\":false}", NULL);
+    VERIF(m && strstr(m, "\"sans_demander\":true"));
+    char *n = tsconnect_reglages_accord("{\"accord_sur_le_pc\": false, \"appareils\": {\"a\": true}, \"autre\": 3}", true);
+    VERIF(n && strstr(n, "\"accord_sur_le_pc\": true") && strstr(n, "\"a\": true") && strstr(n, "\"autre\": 3") && nb(n) == 1);
+    char *o = tsconnect_reglages_accord("{}", true), *q = tsconnect_reglages_accord("{\"x\":1}", false);
+    VERIF(o && strstr(o, "{\n  \"accord_sur_le_pc\": true\n}") && q && strstr(q, "\"x\": 1,\n  \"accord_sur_le_pc\": false"));
+    VERIF(!tsconnect_reglages_accord("[1]", true) && !tsconnect_reglages_accord(NULL, true));
+    free(a); free(b); free(c); free(d); free(e); free(f); free(l); free(m); free(n); free(o); free(q);
 }
 
 static void liste(void) {

@@ -171,6 +171,37 @@ char *tsconnect_reglages_autoriser(const char *json, const char *nom, const char
 char *tsconnect_reglages_confiance(const char *json, const char *nom, const char *id, bool sans_demander, tsc_liste_t *res) {
     return reecrire(json, nom, id, sans_demander, CONFIANCE, res);
 }
+/* Le réglage « demander l'accord sur ce PC », pour tous. Le reste du fichier ne bouge pas. */
+char *tsconnect_reglages_accord(const char *json, bool demander) {
+    tr_jv_t *r = tr_json_parse(json ? json : "", json ? strlen(json) : 0);
+    char *out = NULL;
+    size_t taille = 0;
+    FILE *f = tr_jv_is_obj(r) ? open_memstream(&out, &taille) : NULL;
+    if (!f) {
+        tr_json_free(r);
+        return NULL;
+    }
+    fputc('{', f);
+    bool ecrit = false;
+    for (size_t i = 0; i < r->u.obj.count; ++i) {
+        const tr_jv_pair_t *p = &r->u.obj.pairs[i];
+        const bool lui = strcmp(p->key, "accord_sur_le_pc") == 0;
+        if (lui && ecrit) continue;
+        if (i) fputc(',', f);
+        marge(f, 1);
+        texte_json(f, p->key, strlen(p->key));
+        fputs(": ", f);
+        if (lui) fputs(demander ? "true" : "false", f), ecrit = true;
+        else valeur_json(f, p->val, 1);
+    }
+    if (!ecrit) fprintf(f, "%s\n  \"accord_sur_le_pc\": %s", r->u.obj.count ? "," : "", demander ? "true" : "false");
+    fputs("\n}\n", f);
+    bool ok = !ferror(f);
+    ok = fclose(f) == 0 && ok;
+    tr_json_free(r);
+    if (!ok) { free(out); return NULL; }
+    return out;
+}
 char *tsconnect_reglages_retirer(const char *json, const char *nom, tsc_liste_t *res) { return reecrire(json, nom, NULL, false, RETRAIT, res); }
 
 /* Première étiquette du nom MagicDNS : le nom que compare la garde. */
@@ -181,7 +212,7 @@ static void nom_court(const tr_ts_peer_t *p, char *out, size_t cap) {
     out[n] = '\0';
 }
 
-static void element(tr_jb_t *jb, const char *nom, const tr_ts_peer_t *p, const tr_jv_t *autorise) {
+static void element(tr_jb_t *jb, const char *nom, const tr_ts_peer_t *p, const tr_jv_t *autorise, bool accord) {
     tr_jb_obj_begin(jb);
     tr_jb_kv_str(jb, "nom", nom);
     tr_jb_kv_str(jb, "os", p ? p->os : "");
@@ -190,13 +221,14 @@ static void element(tr_jb_t *jb, const char *nom, const tr_ts_peer_t *p, const t
     tr_jb_kv_bool(jb, "connu", p != NULL);
     tr_jb_kv_bool(jb, "autorise", autorise != NULL);
     tr_jb_kv_bool(jb, "controle", autorise && droit(autorise));
-    tr_jb_kv_bool(jb, "sans_demander", autorise && de_confiance(autorise));
+    tr_jb_kv_bool(jb, "sans_demander", autorise && (!accord || de_confiance(autorise)));      /* ce qui se passe vraiment */
     tr_jb_obj_end(jb);
 }
 
 char *tsconnect_liste_json(const char *reglages, const tr_ts_status_t *st) {
     tr_jv_t *r = reglages ? tr_json_parse(reglages, strlen(reglages)) : NULL;
     const tr_jv_t *app = tr_jv_get(r, "appareils");
+    const bool accord = tr_jv_bool(tr_jv_get(r, "accord_sur_le_pc"), true);
     size_t n = tr_jv_is_obj(app) ? app->u.obj.count : 0, m = st ? st->peer_count : 0;
     if (m > TR_TS_MAX_PEERS) m = TR_TS_MAX_PEERS;
     tr_jb_t jb;
@@ -212,13 +244,13 @@ char *tsconnect_liste_json(const char *reglages, const tr_ts_status_t *st) {
             nom_court(&st->peers[j], nom, sizeof(nom));
             if (strcasecmp(nom, p->key) == 0) pair = &st->peers[j];
         }
-        element(&jb, p->key, pair, p->val);
+        element(&jb, p->key, pair, p->val, accord);
     }
     for (size_t j = 0; j < m; ++j) {
         nom_court(&st->peers[j], nom, sizeof(nom));
         bool deja = !nom[0];
         for (size_t i = 0; i < n && !deja; ++i) deja = compte(app->u.obj.pairs[i].val) && strcasecmp(app->u.obj.pairs[i].key, nom) == 0;
-        if (!deja) element(&jb, nom, &st->peers[j], NULL);
+        if (!deja) element(&jb, nom, &st->peers[j], NULL, accord);
     }
     tr_jb_arr_end(&jb);
     tr_jb_obj_end(&jb);
@@ -435,6 +467,25 @@ static bool trouver_id(const char *nom, char *id, size_t cap) {
     return trouves == 1 && id[0] && strlen(id) < 64;
 }
 
+/* Ce PC ne demandait rien à personne et doit redemander à `nom` : l'accord redevient la règle, et les autres appareils de la liste
+ * gardent leur entrée libre un par un. Celui dont l'identifiant est introuvable devra être accepté. */
+static char *accord_un_par_un(const char *json, const char *nom) {
+    char *texte = tsconnect_reglages_accord(json, true);
+    tr_jv_t *r = tr_json_parse(json, strlen(json));
+    const tr_jv_t *app = tr_jv_get(r, "appareils");
+    for (size_t i = 0; texte && tr_jv_is_obj(app) && i < app->u.obj.count; ++i) {
+        const tr_jv_pair_t *p = &app->u.obj.pairs[i];
+        char id[128] = "";
+        if (!compte(p->val) || !nom_valide(p->key) || strcasecmp(p->key, nom) == 0 || strncasecmp(p->key, "lan-", 4) == 0) continue;
+        if (!a_un_id(p->val) && !trouver_id(p->key, id, sizeof(id))) continue;
+        tsc_liste_t res;
+        char *plus = tsconnect_reglages_confiance(texte, p->key, id, true, &res);
+        if (plus) free(texte), texte = plus;
+    }
+    tr_json_free(r);
+    return texte;
+}
+
 int tsconnect_changer_confiance(const char *prog, const char *nom, bool sans_demander) {
     if (!nom || !nom_valide(nom)) {
         fprintf(stderr, "Usage : %s %s <nom de l'appareil>\n", prog, sans_demander ? "toujours" : "demander");
@@ -454,7 +505,12 @@ int tsconnect_changer_confiance(const char *prog, const char *nom, bool sans_dem
         const tr_jv_pair_t *p = &app->u.obj.pairs[i];
         if (strcasecmp(p->key, nom) == 0 && compte(p->val)) connu = true, epingle = a_un_id(p->val);
     }
+    const bool pour_tous = tr_jv_is_obj(r) && !tr_jv_bool(tr_jv_get(r, "accord_sur_le_pc"), true);
     tr_json_free(r);
+    if (connu && !sans_demander && pour_tous) {
+        char *texte = accord_un_par_un(avant, nom);
+        if (texte) free(avant), avant = texte;
+    }
     if (connu && sans_demander && !epingle && !trouver_id(nom, id, sizeof(id))) {
         free(avant);
         fprintf(stderr, "Identifiant Tailscale de « %s » introuvable : Tailscale est-il connecté ? Rien n'a été changé.\n", nom);
