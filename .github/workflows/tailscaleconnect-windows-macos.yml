@@ -46,6 +46,20 @@ jobs:
           cp -R "$app" dmg/ && ln -s /Applications dmg/Applications
           hdiutil create -quiet -volname TailscaleConnect -srcfolder dmg -format UDZO "dist/TailscaleConnect-$v-macos-arm64-unsigned.dmg"
           ls -l dist
+      - name: Start the app and use its commands
+        run: |
+          tsc=macos/.build/TailscaleConnect.app/Contents/MacOS/TailscaleConnect
+          "$tsc" start --headless || true      # no Tailscale here: the host still starts
+          for _ in $(seq 20); do "$tsc" garde >/dev/null 2>&1 && break; sleep 1; done
+          "$tsc" garde | tee garde.txt
+          grep -q 'Appareils autorisés' garde.txt
+          "$tsc" liste --json | grep -q '"appareils"'
+          if "$tsc" autoriser nas; then exit 1; fi      # Tailscale is not there to vouch for it
+          test -f "$HOME/Library/Application Support/TailscaleConnect/garde.json"
+          test ! -e "$HOME/Library/Application Support/TailRemote"
+          "$tsc" couper
+          "$tsc" historique | grep -q 'tout coupé'
+          "$tsc" stop
       - name: Upload
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
