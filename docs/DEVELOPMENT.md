@@ -16,7 +16,7 @@ open ~/Applications/TailRemote.app
 
 This builds `TailRemote.app`, installs it to `~/Applications/TailRemote.app`, and symlinks the CLI to `/opt/homebrew/bin/tailremote`.
 
-Settings are persisted in `~/Library/Application Support/TailRemote/settings.json`.
+Settings are persisted in `~/Library/Application Support/TailscaleConnect/settings.json`.
 
 ### Windows
 Requires CMake 3.24+ and Visual Studio 2022 Build Tools. See [windows/README.md](../windows/README.md) for full Windows setup and build instructions:

@@ -82,7 +82,7 @@ extension HostHTTPServer {
         // Handle POST /api/auth before checking cookie.
         if request.path == "/api/auth" && request.method == "POST" {
             guard originMatches(headers["origin"], expected: origin) else {
-                return .error("Open this action from TailRemote.", status: 403)
+                return .error("Open this action from TailscaleConnect.", status: 403)
             }
             return await handleDirectAuth(request, peerIP: peerIP)
         }

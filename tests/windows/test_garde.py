@@ -1,6 +1,6 @@
 """TailscaleConnect : la garde, vérifiée sur l'hôte Windows complet (routes de production), avec un tailnet inventé.
 
-    python tests/windows/test_garde.py --host chemin/tailremote-http-test.exe
+    python tests/windows/test_garde.py --host chemin/tailscaleconnect-http-test.exe
 
 Le relais de Tailscale est imité par les en-têtes Host et X-Forwarded-For : seul le programme d'essai l'accepte."""
 import http.client

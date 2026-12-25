@@ -16,7 +16,7 @@ import time
 import unittest
 from urllib.parse import quote
 
-EXE = Path(os.environ['LOCALAPPDATA']) / 'TailRemoteBuild-tailrtc/build-x64/Release/tailremote-http-test.exe'
+EXE = Path(os.environ['LOCALAPPDATA']) / 'TailscaleConnectBuild-tailrtc/build-x64/Release/tailscaleconnect-http-test.exe'
 if '--host' in sys.argv:
     i = sys.argv.index('--host')
     EXE = Path(sys.argv[i + 1]); del sys.argv[i:i + 2]
@@ -73,7 +73,7 @@ def unused_port():
 
 class HTTPContract(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix='tailremote-http-')
+        self.tmp = tempfile.TemporaryDirectory(prefix='tailscaleconnect-http-')
         self.root = Path(self.tmp.name); self.web = self.root / 'Web'; self.web.mkdir()
         self.files = self.root / 'files'; self.files.mkdir()
         self.index = b'<!doctype html><title>HTTP contract fixture</title>'

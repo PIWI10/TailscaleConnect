@@ -21,7 +21,7 @@ final class DirectBonjourTests: XCTestCase {
     }
 
     func testLiveBonjourPublishResolveAndStop() throws {
-        let serviceName = "TailRemoteTest-\(ProcessInfo.processInfo.processIdentifier)"
+        let serviceName = "TailscaleConnectTest-\(ProcessInfo.processInfo.processIdentifier)"
         let advertiser = DirectNetworkAdvertiser()
         XCTAssertFalse(advertiser.isAdvertising)
 
@@ -89,7 +89,7 @@ final class DirectBonjourTests: XCTestCase {
     }
 
     func testLiveBonjourTailscaleServePublishResolveAndStop() throws {
-        let serviceName = "TailRemoteTS-\(ProcessInfo.processInfo.processIdentifier)"
+        let serviceName = "TailscaleConnectTS-\(ProcessInfo.processInfo.processIdentifier)"
         let serveURL = "https://studio-mac.tail1234.ts.net:7443"
         let advertiser = DirectNetworkAdvertiser()
         XCTAssertFalse(advertiser.isAdvertising)

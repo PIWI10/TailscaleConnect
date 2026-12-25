@@ -27,7 +27,7 @@ final class HostHTTPServerTests: XCTestCase {
     private let index = Data("<!doctype html><title>HTTP contract fixture</title>".utf8)
 
     override func setUp() async throws {
-        root = FileManager.default.temporaryDirectory.appendingPathComponent("TailRemote-contract-\(UUID())")
+        root = FileManager.default.temporaryDirectory.appendingPathComponent("TailscaleConnect-contract-\(UUID())")
         uploads = root.appendingPathComponent("uploads")
         try FileManager.default.createDirectory(at: uploads, withIntermediateDirectories: true)
         let webRoot = root.appendingPathComponent("Web")
@@ -771,7 +771,7 @@ final class HostHTTPServerTests: XCTestCase {
             .deletingLastPathComponent() // HostHTTPServerTests
             .deletingLastPathComponent() // Tests
             .deletingLastPathComponent() // macos
-            .appendingPathComponent("Packaging/TailRemote.icns")
+            .appendingPathComponent("Packaging/TailscaleConnect.icns")
         XCTAssertTrue(FileManager.default.fileExists(atPath: icnsURL.path))
 
         let rendered = try XCTUnwrap(HostHTTPServer.renderAppleTouchIconPNG(from: icnsURL))

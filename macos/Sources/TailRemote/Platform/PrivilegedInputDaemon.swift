@@ -8,9 +8,9 @@ import SystemConfiguration
 /// Manages the embedded SMAppService LaunchDaemon used to inject HID events on the macOS Lock Screen.
 @MainActor
 enum PrivilegedDaemonService {
-    static let plistName = "com.reddawn.tailremote.daemon.plist"
-    nonisolated static let socketDirectory = "/var/run/tailremote"
-    nonisolated static let socketPath = "/var/run/tailremote/input.sock"
+    static let plistName = "io.github.piwi10.tailscaleconnect.daemon.plist"
+    nonisolated static let socketDirectory = "/var/run/tailscaleconnect"
+    nonisolated static let socketPath = "/var/run/tailscaleconnect/input.sock"
 
     static var service: SMAppService {
         SMAppService.daemon(plistName: plistName)
@@ -311,7 +311,7 @@ enum PrivilegedInputDaemon {
         )
         guard let store = SCDynamicStoreCreate(
             nil,
-            "com.reddawn.tailremote.daemon.console-monitor" as CFString,
+            "io.github.piwi10.tailscaleconnect.daemon.console-monitor" as CFString,
             { store, _, info in
                 guard let info else { return }
                 let registry = Unmanaged<ActiveClientRegistry>.fromOpaque(info).takeUnretainedValue()
@@ -344,7 +344,7 @@ enum PrivilegedInputDaemon {
 
         let serverFD = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
         guard serverFD >= 0 else {
-            NSLog("TailRemote daemon: socket() failed (%d)", errno)
+            NSLog("TailscaleConnect daemon: socket() failed (%d)", errno)
             exit(1)
         }
 
@@ -362,16 +362,16 @@ enum PrivilegedInputDaemon {
             }
         }
         guard bound == 0, Darwin.listen(serverFD, 4) == 0 else {
-            NSLog("TailRemote daemon: bind/listen failed (%d)", errno)
+            NSLog("TailscaleConnect daemon: bind/listen failed (%d)", errno)
             Darwin.close(serverFD)
             exit(1)
         }
         chmod(path, 0o666)
-        NSLog("TailRemote daemon: listening on %@", path)
+        NSLog("TailscaleConnect daemon: listening on %@", path)
 
-        let acceptQueue = DispatchQueue(label: "com.reddawn.tailremote.daemon.accept", qos: .userInteractive)
-        let monitorQueue = DispatchQueue(label: "com.reddawn.tailremote.daemon.console-monitor", qos: .userInteractive)
-        let clientQueue = DispatchQueue(label: "com.reddawn.tailremote.daemon.client", qos: .userInteractive, attributes: .concurrent)
+        let acceptQueue = DispatchQueue(label: "io.github.piwi10.tailscaleconnect.daemon.accept", qos: .userInteractive)
+        let monitorQueue = DispatchQueue(label: "io.github.piwi10.tailscaleconnect.daemon.console-monitor", qos: .userInteractive)
+        let clientQueue = DispatchQueue(label: "io.github.piwi10.tailscaleconnect.daemon.client", qos: .userInteractive, attributes: .concurrent)
         let clientRegistry = ActiveClientRegistry()
         let clientGroup = DispatchGroup()
         let consoleMonitor = startConsoleUserMonitor(registry: clientRegistry, queue: monitorQueue)
@@ -384,7 +384,7 @@ enum PrivilegedInputDaemon {
             }
             let shouldExit = refreshGate.tryTrigger()
             if shouldExit {
-                NSLog("TailRemote daemon: executable replaced on disk, exiting for respawn")
+                NSLog("TailscaleConnect daemon: executable replaced on disk, exiting for respawn")
                 performRefreshShutdown(
                     serverFD: serverFD,
                     incomingFD: incomingFD,
@@ -489,7 +489,7 @@ enum PrivilegedInputDaemon {
     private static func handleClient(_ fd: Int32, peerUID: uid_t, registry: ActiveClientRegistry) {
         let store = peerUID == 0
             ? nil
-            : SCDynamicStoreCreate(nil, "com.reddawn.tailremote.daemon" as CFString, nil, nil)
+            : SCDynamicStoreCreate(nil, "io.github.piwi10.tailscaleconnect.daemon" as CFString, nil, nil)
         var sessions: [String: PlatformInputSession] = [:]
         processClientStream(
             fd: fd,
@@ -548,7 +548,7 @@ enum PrivilegedInputDaemon {
             let n = Darwin.read(fd, &chunk, chunk.count)
             if n <= 0 { break }
             if buffer.count + n > maxBufferBytes {
-                NSLog("TailRemote daemon: client exceeded max line buffer (%d bytes)", maxBufferBytes)
+                NSLog("TailscaleConnect daemon: client exceeded max line buffer (%d bytes)", maxBufferBytes)
                 break
             }
             buffer.append(chunk, count: n)

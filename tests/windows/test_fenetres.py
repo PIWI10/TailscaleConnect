@@ -1,6 +1,6 @@
 """TailscaleConnect : la fenêtre d'accord et le bandeau rouge, affichés pour de vrai sur le bureau de la machine d'essai.
 
-    python tests/windows/test_fenetres.py --host chemin/tailremote-http-test.exe --images dossier"""
+    python tests/windows/test_fenetres.py --host chemin/tailscaleconnect-http-test.exe --images dossier"""
 import ctypes
 import queue
 import subprocess

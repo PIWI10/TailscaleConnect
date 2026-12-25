@@ -41,7 +41,7 @@ Un Mac mini sans écran, joint depuis Linux par Tailscale :
 - même pour l'appareil accepté, réglages, réseau local, appareils, mises à jour et commandes de la garde sont refusés, y
   compris avec un en-tête falsifié ;
 - le son ; « regarder seulement » pendant une session (touches, clics et texte copié bloqués) ; la fenêtre d'accord à l'écran,
-  avec une réponse par `tailremote accepter`.
+  avec une réponse par `tailscaleconnect accepter`.
 
 Pas vérifié dessus : cliquer à la main dans la fenêtre d'accord.
 
@@ -58,9 +58,9 @@ Windows 11 Pro en français, sans carte graphique, joint par le réseau local (m
 - « regarder seulement », activé en pleine session : clics, touches, texte injecté et routes interdites ne font rien, et le
   texte copié n'est pas envoyé ;
 - un clic sur le bandeau rouge ferme la session et retire l'accord ;
-- `tailremote accepter` répond à la place de la fenêtre, qui se ferme alors ;
+- `tailscaleconnect accepter` répond à la place de la fenêtre, qui se ferme alors ;
 - installeur et désinstalleur : SmartScreen prévient d'abord ; la désinstallation retire le service, les règles de pare-feu
-  et les raccourcis, et garde `garde.json` et le journal dans `C:\ProgramData\TailRemote` ;
+  et les raccourcis, et garde `garde.json` et le journal dans `C:\ProgramData\TailscaleConnect` ;
 - avec le déverrouillage à distance : une demande sur un PC verrouillé n'affiche rien sur l'écran de verrouillage et est
   refusée au bout de 50 s ; un appareil déjà accepté voit cet écran et peut y taper ; un redémarrage retire tous les accords.
   Un programme lancé dans ta session ne peut pas cliquer **Oui** à ta place.
@@ -78,15 +78,17 @@ fichier (il faut un compte GitHub ; ces fichiers expirent) :
 - **CI Checks** : `macos-unsigned-app` (Apple Silicon). Gatekeeper le bloque tant que tu ne l'autorises pas dans
   *Confidentialité et sécurité*.
 
-L'appli s'appelle toujours TailRemote sur les deux systèmes. Ne l'installe pas à côté de l'originale : elles partagent
-leurs réglages.
+Depuis la v0.7.0, l'appli a son propre nom, ses dossiers, son service et son identifiant : **TailscaleConnect**. Elle s'installe à côté de
+l'original TailRemote, mais les deux ne tournent pas en même temps : ils utilisent le même port Tailscale. Les versions d'essai d'avant
+s'appelaient TailRemote : désinstalle-les, et copie `garde.json` depuis l'ancien dossier `TailRemote` pour garder ta liste. Sur un Mac, il
+faut autoriser de nouveau l'Enregistrement de l'écran et l'Accessibilité.
 
 ## Réglages
 
 | | Fichier |
 |---|---|
-| Windows | `C:\ProgramData\TailRemote\garde.json` |
-| macOS | `~/Library/Application Support/TailRemote/garde.json` |
+| Windows | `C:\ProgramData\TailscaleConnect\garde.json` |
+| macOS | `~/Library/Application Support/TailscaleConnect/garde.json` |
 
 La liste est vide au départ : personne n'entre. Clic droit sur l'icône près de l'horloge (Windows) ou clic sur celle de la barre des menus
 (Mac), puis **Appareils** : autoriser un appareil de ton tailnet, choisir ce qu'il peut faire, **Toujours accepter** ou le retirer. Le même menu
@@ -107,8 +109,8 @@ demander (« Toujours accepter »). Le journal, `journal.jsonl`, est dans le mê
 Une demande ouvre une fenêtre sur l'ordinateur : **Non** est le choix par défaut, et sans réponse en 50 s elle est refusée.
 Sur Mac, une case, décochée au départ, permet de toujours accepter l'appareil.
 Pendant une session, un bandeau rouge nomme l'appareil ; un clic dessus coupe tout. Dans un terminal :
-`tailremote garde`, `tailremote accepter <nom>` (`--duree 15` pour 15 minutes, `--regarder` pour regarder seulement), `tailremote refuser <nom>`, `tailremote couper`,
-`tailremote liste`, `autoriser`, `retirer`, `toujours`, `demander`, `historique`.
+`tailscaleconnect garde`, `tailscaleconnect accepter <nom>` (`--duree 15` pour 15 minutes, `--regarder` pour regarder seulement), `tailscaleconnect refuser <nom>`, `tailscaleconnect couper`,
+`tailscaleconnect liste`, `autoriser`, `retirer`, `toujours`, `demander`, `historique`.
 
 ## Différences avec Linux
 

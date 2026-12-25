@@ -37,7 +37,7 @@ A Mac mini with no monitor, reached from Linux over Tailscale:
   the network;
 - for the approved device too, settings, LAN mode, peers, updates and guard commands are refused, even with a forged header;
 - sound; view-only during a session (keys, clicks and copied text blocked); the approval window on screen, answered with
-  `tailremote accepter`.
+  `tailscaleconnect accepter`.
 
 Not checked on it: clicking the approval window by hand.
 
@@ -53,9 +53,9 @@ Windows 11 Pro in French, no graphics card, reached over the local network (LAN 
 - view-only, switched on during a session: clicks, keys, injected text and forbidden routes do nothing, and copied text is not
   sent;
 - one click on the red banner closes the session and withdraws the approval;
-- `tailremote accepter` answers instead of the window, which then closes;
+- `tailscaleconnect accepter` answers instead of the window, which then closes;
 - installer and uninstaller: SmartScreen warns first; removing takes away the service, firewall rules and shortcuts, and
-  keeps `garde.json` and the journal in `C:\ProgramData\TailRemote`;
+  keeps `garde.json` and the journal in `C:\ProgramData\TailscaleConnect`;
 - with remote unlock turned on: a request on a locked PC shows nothing on the lock screen and is refused after 50 s; an
   already approved device sees the lock screen and can type there; a restart withdraws every approval. A program running in
   your session cannot click **Yes** for you.
@@ -72,14 +72,17 @@ GitHub account is needed; artifacts expire):
 - **Take a build from 2026-12-25 or later**: older ones miss the fixes of the [security review](../../SECURITY.md).
 - **CI Checks**: `macos-unsigned-app` (Apple Silicon). Gatekeeper blocks it until you allow it in *Privacy & Security*.
 
-The app is still called TailRemote on both systems. Do not install it next to the original: they share their settings.
+Since v0.7.0 the app has its own name, folders, service and identifier: **TailscaleConnect**. It can be installed next to the original
+TailRemote, but the two cannot run at the same time: they use the same Tailscale port. Test builds from before were called TailRemote:
+uninstall them, and copy `garde.json` from the old `TailRemote` folder if you want to keep your list. On a Mac, Screen Recording and
+Accessibility have to be allowed again.
 
 ## Settings
 
 | | File |
 |---|---|
-| Windows | `C:\ProgramData\TailRemote\garde.json` |
-| macOS | `~/Library/Application Support/TailRemote/garde.json` |
+| Windows | `C:\ProgramData\TailscaleConnect\garde.json` |
+| macOS | `~/Library/Application Support/TailscaleConnect/garde.json` |
 
 The list is empty at first, so nobody gets in. Right-click the icon near the clock (Windows) or click the one in the menu bar (Mac), then
 **Appareils** (devices): allow a device of your tailnet, choose what it may do, always accept it, or remove it. The same menu shows the history
@@ -100,8 +103,8 @@ and **Tout couper** (cut everything). It is all in this file too, read again at 
 A request opens a window on the computer: **No** is the default, and no answer within 50 s refuses it. On a Mac, a box, off
 by default, always accepts the device. During a session a
 red banner names the device; clicking it closes everything. In a terminal:
-`tailremote garde`, `tailremote accepter <name>` (`--duree 15` for 15 minutes, `--regarder` to watch only), `tailremote refuser <name>`, `tailremote couper`,
-`tailremote liste`, `autoriser`, `retirer`, `toujours`, `demander`, `historique`.
+`tailscaleconnect garde`, `tailscaleconnect accepter <name>` (`--duree 15` for 15 minutes, `--regarder` to watch only), `tailscaleconnect refuser <name>`, `tailscaleconnect couper`,
+`tailscaleconnect liste`, `autoriser`, `retirer`, `toujours`, `demander`, `historique`.
 
 ## Differences from Linux
 

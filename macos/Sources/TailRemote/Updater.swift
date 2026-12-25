@@ -4,7 +4,7 @@ import Foundation
 @MainActor
 final class AppUpdater {
     static let shared = AppUpdater()
-    static let didChangeNotification = Notification.Name("TailRemoteAppUpdaterDidChange")
+    static let didChangeNotification = Notification.Name("TailscaleConnectAppUpdaterDidChange")
 
     static let manifestURL = URL(string: "https://updates.tailremote.com/latest.json")!
 
@@ -91,8 +91,8 @@ final class AppUpdater {
 
     private func requireInstalledApp() throws -> InstalledAppBundle {
         guard let installed = resolveInstalledApp() else {
-            throw NSError(domain: "TailRemoteUpdater", code: 10, userInfo: [
-                NSLocalizedDescriptionKey: "Automatic updates are only available when running from TailRemote.app."
+            throw NSError(domain: "TailscaleConnectUpdater", code: 10, userInfo: [
+                NSLocalizedDescriptionKey: "Automatic updates are only available when running from TailscaleConnect.app."
             ])
         }
         return installed
@@ -141,7 +141,7 @@ final class AppUpdater {
         }
         guard let installed = resolveInstalledApp() else {
             if manual {
-                let message = "Automatic updates are only available when running from TailRemote.app."
+                let message = "Automatic updates are only available when running from TailscaleConnect.app."
                 state = .idle
                 if showAlerts {
                     showErrorAlert(
@@ -217,7 +217,7 @@ final class AppUpdater {
                         )
                     }
                 } else {
-                    NSLog("TailRemote update check: %@", error.localizedDescription)
+                    NSLog("TailscaleConnect update check: %@", error.localizedDescription)
                 }
                 completion?(error.localizedDescription)
             }
@@ -252,7 +252,7 @@ final class AppUpdater {
         }
         let opID = cancelActiveOperation()
         guard let installed = resolveInstalledApp() else {
-            state = .error("Automatic updates are only available when running from TailRemote.app.")
+            state = .error("Automatic updates are only available when running from TailscaleConnect.app.")
             return
         }
         lastCheckedAt = Date()
@@ -271,7 +271,7 @@ final class AppUpdater {
             case .failure(let error):
                 if let urlError = error as? URLError, urlError.code == .cancelled { return }
                 self.state = .error(error.localizedDescription)
-                NSLog("TailRemote update retry failed: %@", error.localizedDescription)
+                NSLog("TailscaleConnect update retry failed: %@", error.localizedDescription)
             }
         }
         activeCancel = { task.cancel() }
@@ -307,14 +307,14 @@ final class AppUpdater {
         do {
             target = try requireInstalledApp()
             guard SemVer.isNewer(release.version, than: target.version) else {
-                throw NSError(domain: "TailRemoteUpdater", code: 11, userInfo: [
+                throw NSError(domain: "TailscaleConnectUpdater", code: 11, userInfo: [
                     NSLocalizedDescriptionKey: "Update version \(release.version) is not newer than installed version \(target.version)."
                 ])
             }
             try Self.checkInstallWritable(for: target)
         } catch {
             state = .error(error.localizedDescription)
-            NSLog("TailRemote update install rejected: %@", error.localizedDescription)
+            NSLog("TailscaleConnect update install rejected: %@", error.localizedDescription)
             return
         }
         state = .downloading(version: release.version, progress: 0)
@@ -345,7 +345,7 @@ final class AppUpdater {
                         self.state = .available(release)
                     } else {
                         self.state = .error(error.localizedDescription)
-                        NSLog("TailRemote update install failed: %@", error.localizedDescription)
+                        NSLog("TailscaleConnect update install failed: %@", error.localizedDescription)
                     }
                 case .success(let zipURL):
                     self.state = .verifying
@@ -366,7 +366,7 @@ final class AppUpdater {
                             switch stagedResult {
                             case .failure(let error):
                                 self.state = .error(error.localizedDescription)
-                                NSLog("TailRemote update install failed: %@", error.localizedDescription)
+                                NSLog("TailscaleConnect update install failed: %@", error.localizedDescription)
                             case .success(let staged):
                                 var helperLaunched = false
                                 defer {
@@ -375,8 +375,8 @@ final class AppUpdater {
                                 do {
                                     let liveTarget = try self.requireInstalledApp()
                                     guard liveTarget.bundleURL == target.bundleURL else {
-                                        throw NSError(domain: "TailRemoteUpdater", code: 12, userInfo: [
-                                            NSLocalizedDescriptionKey: "Installed TailRemote.app location changed during update verification."
+                                        throw NSError(domain: "TailscaleConnectUpdater", code: 12, userInfo: [
+                                            NSLocalizedDescriptionKey: "Installed TailscaleConnect.app location changed during update verification."
                                         ])
                                     }
                                     try Self.checkInstallWritable(for: liveTarget)
@@ -392,7 +392,7 @@ final class AppUpdater {
                                     }
                                 } catch {
                                     self.state = .error(error.localizedDescription)
-                                    NSLog("TailRemote update install failed: %@", error.localizedDescription)
+                                    NSLog("TailscaleConnect update install failed: %@", error.localizedDescription)
                                 }
                             }
                         }

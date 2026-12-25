@@ -53,6 +53,7 @@ if grep -rnE "https?://[a-z0-9.-]*tailremote\.com" web/*.js | grep -v "SKILL.md"
     exit 3
 fi
 
+python3 -I scripts/tailscaleconnect-nom.py      # TailRemote -> TailscaleConnect dans les nouveautés Windows et macOS
 # Windows et macOS : mêmes portes, vérifiées ici par leur présence et dans la CI par leurs tests (test_garde.py, GardeTests).
 accroche() {  # fichier, nombre minimal, motif
     [ "$(grep -cE "$3" "$1")" -ge "$2" ] || { echo "Point d'accroche perdu : $1 ($3)" >&2; exit 3; }

@@ -79,32 +79,32 @@ HttpResult localApi(const wchar_t* method, const wchar_t* path, const std::strin
 
 void printHelp() {
     std::fputs(
-        "TailRemote - Remote desktop over Tailscale\n"
+        "TailscaleConnect - Remote desktop over Tailscale\n"
         "\n"
         "Usage:\n"
-        "  tailremote                         Open the TailRemote desktop window\n"
-        "  tailremote start [--headless]      Launch host in background and wait until ready\n"
-        "  tailremote stop                    Stop the running TailRemote host\n"
-        "  tailremote status                  Show host status, URL, displays, and online peers\n"
-        "  tailremote url                     Print this device's HTTPS remote desktop URL\n"
-        "  tailremote garde [--json]          TailscaleConnect : appareils autorisés, demandes, sessions\n"
-        "  tailremote accepter|refuser <nom>  TailscaleConnect : répondre à une demande d'accès\n"
+        "  tailscaleconnect                         Open the TailscaleConnect desktop window\n"
+        "  tailscaleconnect start [--headless]      Launch host in background and wait until ready\n"
+        "  tailscaleconnect stop                    Stop the running TailscaleConnect host\n"
+        "  tailscaleconnect status                  Show host status, URL, displays, and online peers\n"
+        "  tailscaleconnect url                     Print this device's HTTPS remote desktop URL\n"
+        "  tailscaleconnect garde [--json]          TailscaleConnect : appareils autorisés, demandes, sessions\n"
+        "  tailscaleconnect accepter|refuser <nom>  TailscaleConnect : répondre à une demande d'accès\n"
         "                                     accepter : [--duree minutes] [--regarder] | --toujours\n"
-        "  tailremote liste | historique      TailscaleConnect : les appareils de ton tailnet, les dernières connexions [--json]\n"
-        "  tailremote autoriser <nom>         TailscaleConnect : ajouter un appareil [--regarder : sans rien toucher]\n"
-        "  tailremote retirer <nom>           TailscaleConnect : le retirer, et fermer sa session\n"
-        "  tailremote toujours|demander <nom> TailscaleConnect : ne plus demander l'accord pour lui, ou le redemander\n"
-        "  tailremote couper                  TailscaleConnect : fermer toutes les sessions\n"
-        "  tailremote direct on [--port N]    Enable Direct Network (LAN / VPN) listener\n"
-        "  tailremote direct off              Disable Direct Network listener\n"
-        "  tailremote direct rotate-token     Generate a new Direct Network passcode\n"
-        "  tailremote display add [--width W] [--height H] [--hidpi]\n"
+        "  tailscaleconnect liste | historique      TailscaleConnect : les appareils de ton tailnet, les dernières connexions [--json]\n"
+        "  tailscaleconnect autoriser <nom>         TailscaleConnect : ajouter un appareil [--regarder : sans rien toucher]\n"
+        "  tailscaleconnect retirer <nom>           TailscaleConnect : le retirer, et fermer sa session\n"
+        "  tailscaleconnect toujours|demander <nom> TailscaleConnect : ne plus demander l'accord pour lui, ou le redemander\n"
+        "  tailscaleconnect couper                  TailscaleConnect : fermer toutes les sessions\n"
+        "  tailscaleconnect direct on [--port N]    Enable Direct Network (LAN / VPN) listener\n"
+        "  tailscaleconnect direct off              Disable Direct Network listener\n"
+        "  tailscaleconnect direct rotate-token     Generate a new Direct Network passcode\n"
+        "  tailscaleconnect display add [--width W] [--height H] [--hidpi]\n"
         "                                     Create or resize the virtual display\n"
-        "  tailremote display remove          Remove the virtual display\n"
-        "  tailremote wake <peer|mac>         Send Wake-on-LAN packet to an offline peer or MAC\n"
-        "  tailremote --help                  Show this help message\n"
+        "  tailscaleconnect display remove          Remove the virtual display\n"
+        "  tailscaleconnect wake <peer|mac>         Send Wake-on-LAN packet to an offline peer or MAC\n"
+        "  tailscaleconnect --help                  Show this help message\n"
         "\n"
-        "Troubleshooting & agent guide: https://tailremote.com/SKILL.md\n",
+        "Troubleshooting & agent guide: https://github.com/PIWI10/TailscaleConnect/blob/main/SKILL.md\n",
         stdout);
     std::fflush(stdout);
 }
@@ -112,7 +112,7 @@ void printHelp() {
 int runUrl() {
     auto status = fetchStatus();
     if (!status) {
-        return fail("TailRemote is not running. Run `tailremote start` first.");
+        return fail("TailscaleConnect is not running. Run `tailscaleconnect start` first.");
     }
     auto url = status->root().str("url");
     if (url.empty()) {
@@ -128,11 +128,11 @@ int runUpdate() {
     auto checkRes = localApi(L"POST", L"/api/update/check", R"({"manual":true})", 15000);
     if (checkRes.status == 0) {
         if (isHostNotRunningError(checkRes.winHttpError)) {
-            return fail("TailRemote is not running. Run `tailremote start` first.");
+            return fail("TailscaleConnect is not running. Run `tailscaleconnect start` first.");
         }
         return fail(checkRes.winHttpError == ERROR_WINHTTP_TIMEOUT
-                        ? "Timed out waiting for TailRemote host to check for updates."
-                        : ("Could not communicate with TailRemote host (WinHTTP error " +
+                        ? "Timed out waiting for TailscaleConnect host to check for updates."
+                        : ("Could not communicate with TailscaleConnect host (WinHTTP error " +
                            std::to_string(checkRes.winHttpError) + ")."));
     }
     auto checkDoc = JsonDoc::parse(checkRes.body);
@@ -163,11 +163,11 @@ int runUpdate() {
     auto installRes = localApi(L"POST", L"/api/update/install", {}, 15000);
     if (installRes.status == 0) {
         if (isHostNotRunningError(installRes.winHttpError)) {
-            return fail("TailRemote is not running. Run `tailremote start` first.");
+            return fail("TailscaleConnect is not running. Run `tailscaleconnect start` first.");
         }
         return fail(installRes.winHttpError == ERROR_WINHTTP_TIMEOUT
-                        ? "Timed out waiting for TailRemote host to start update."
-                        : ("Could not communicate with TailRemote host (WinHTTP error " +
+                        ? "Timed out waiting for TailscaleConnect host to start update."
+                        : ("Could not communicate with TailscaleConnect host (WinHTTP error " +
                            std::to_string(installRes.winHttpError) + ")."));
     }
     auto installDoc = JsonDoc::parse(installRes.body);
@@ -232,7 +232,7 @@ int runGarde(const std::vector<std::string>& args) {
     if (cmd == "liste" || cmd == "historique") return runListe(args);
     if (cmd == "autoriser" || cmd == "retirer" || cmd == "toujours" || cmd == "demander") {
         const bool regarder = cmd == "autoriser" && args.size() == 4 && args[3] == "--regarder";
-        if (args.size() < 3 || (args.size() > 3 && !regarder)) return fail("Usage : tailremote " + cmd + " <nom-de-l-appareil>" + (cmd == "autoriser" ? " [--regarder]" : ""));
+        if (args.size() < 3 || (args.size() > 3 && !regarder)) return fail("Usage : tailscaleconnect " + cmd + " <nom-de-l-appareil>" + (cmd == "autoriser" ? " [--regarder]" : ""));
         return changerAppareil(args[2], regarder ? "regarder" : cmd);
     }
     if (cmd == "garde") {
@@ -264,7 +264,7 @@ int runGarde(const std::vector<std::string>& args) {
         std::fputs("Tout est coupé, les accords en cours sont retirés.\n", stdout);
         return 0;
     }
-    if (args.size() < 3) return fail("Usage : tailremote accepter|refuser <nom-de-l-appareil>");
+    if (args.size() < 3) return fail("Usage : tailscaleconnect accepter|refuser <nom-de-l-appareil>");
     int minutes = 0;
     bool regarder = false, toujours = false;
     for (size_t i = 3; i < args.size(); ++i) {      // une option mal écrite n'accorde pas plus que voulu
@@ -299,7 +299,7 @@ std::optional<int> intFlag(const std::string& name, const std::vector<std::strin
 
 int runDirect(const std::vector<std::string>& args) {
     if (args.size() < 3) {
-        return fail("Usage: tailremote direct on [--port N] | off | rotate-token");
+        return fail("Usage: tailscaleconnect direct on [--port N] | off | rotate-token");
     }
     const std::string& action = args[2];
     auto payloadDoc = MutJsonDoc::object();
@@ -327,8 +327,8 @@ int runDirect(const std::vector<std::string>& args) {
     if (res.status == 0) {
         if (!isHostNotRunningError(res.winHttpError)) {
             return fail(res.winHttpError == ERROR_WINHTTP_TIMEOUT
-                            ? "Timed out waiting for TailRemote host to update Direct Network settings."
-                            : ("Could not communicate with TailRemote host (WinHTTP error " +
+                            ? "Timed out waiting for TailscaleConnect host to update Direct Network settings."
+                            : ("Could not communicate with TailscaleConnect host (WinHTTP error " +
                                std::to_string(res.winHttpError) + ")."));
         }
         DirectConfig cfg = loadDirectConfig();
@@ -347,7 +347,7 @@ int runDirect(const std::vector<std::string>& args) {
         if (!saveDirectConfig(cfg, &saveErr)) {
             return fail(saveErr.empty() ? "Could not save Direct Network settings." : saveErr);
         }
-        std::fprintf(stdout, "Direct:   %s (port %d; starts on next `tailremote start`)\n",
+        std::fprintf(stdout, "Direct:   %s (port %d; starts on next `tailscaleconnect start`)\n",
                      cfg.enabled ? "enabled" : "disabled", cfg.port);
         if (cfg.enabled && !cfg.token.empty()) {
             auto ifaces = listDirectInterfaces();
@@ -383,13 +383,13 @@ int runDirect(const std::vector<std::string>& args) {
 
 int runDisplay(const std::vector<std::string>& args) {
     if (args.size() < 3) {
-        return fail("Usage: tailremote display <add|remove> [--width W] [--height H] [--hidpi]");
+        return fail("Usage: tailscaleconnect display <add|remove> [--width W] [--height H] [--hidpi]");
     }
     const auto& action = args[2];
     if (action == "remove") {
         auto res = localApi(L"DELETE", L"/api/displays/virtual", {}, 15000);
         if (res.status == 0) {
-            return fail("TailRemote is not running. Run `tailremote start` first.");
+            return fail("TailscaleConnect is not running. Run `tailscaleconnect start` first.");
         }
         auto parsed = JsonDoc::parse(res.body);
         if (res.status != 200) {
@@ -424,7 +424,7 @@ int runDisplay(const std::vector<std::string>& args) {
     payloadDoc.root().set("width", width).set("height", height).set("hiDPI", hiDPI);
     auto res = localApi(L"POST", L"/api/displays", payloadDoc.dump(), 15000);
     if (res.status == 0) {
-        return fail("TailRemote is not running. Run `tailremote start` first.");
+        return fail("TailscaleConnect is not running. Run `tailscaleconnect start` first.");
     }
     auto parsed = JsonDoc::parse(res.body);
     if (res.status != 200 || !parsed.isObject()) {
@@ -447,7 +447,7 @@ int runWake(const std::vector<std::string>& args) {
             if (i + 1 >= args.size()) return fail("Missing IPv4 address after --broadcast.");
             broadcastOverride = args[++i];
         } else if (arg == "--help" || arg == "-h") {
-            std::fputs("Usage: tailremote wake <peer|mac> [--broadcast <ip>]\n", stdout);
+            std::fputs("Usage: tailscaleconnect wake <peer|mac> [--broadcast <ip>]\n", stdout);
             std::fflush(stdout);
             return 0;
         } else if (!arg.empty() && arg[0] == '-') {
@@ -459,7 +459,7 @@ int runWake(const std::vector<std::string>& args) {
         }
     }
     if (target.empty()) {
-        return fail("Usage: tailremote wake <peer|mac> [--broadcast <ip>]");
+        return fail("Usage: tailscaleconnect wake <peer|mac> [--broadcast <ip>]");
     }
     if (!broadcastOverride.empty() && !wol::isValidBroadcastIPv4(broadcastOverride)) {
         return fail("Invalid broadcast IPv4 address: " + broadcastOverride);
@@ -479,7 +479,7 @@ int runWake(const std::vector<std::string>& args) {
             return 0;
         }
         return fail("No cached MAC address found for '" + target +
-                    "'. Run `tailremote status` while the peer is online first, or pass a MAC address (XX:XX:XX:XX:XX:XX).");
+                    "'. Run `tailscaleconnect status` while the peer is online first, or pass a MAC address (XX:XX:XX:XX:XX:XX).");
     }
 
     std::vector<TailnetPeer> onlinePeers;

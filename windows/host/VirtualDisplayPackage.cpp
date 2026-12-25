@@ -47,11 +47,11 @@ std::string driverPlatformKey() {
 
 bool httpGetString(const std::wstring& url, std::string& out, int timeoutMs) {
     std::string err;
-    return tv::http::getString(url, out, err, L"TailRemote-VDD/1.0", nullptr, 2 * 1024 * 1024, timeoutMs, timeoutMs);
+    return tv::http::getString(url, out, err, L"TailscaleConnect-VDD/1.0", nullptr, 2 * 1024 * 1024, timeoutMs, timeoutMs);
 }
 
 bool httpDownloadFile(const std::wstring& url, const std::wstring& dest, std::string& error) {
-    return tv::http::downloadFile(url, dest, error, L"TailRemote-VDD/1.0", 64ULL * 1024ULL * 1024ULL, 10000, 15000);
+    return tv::http::downloadFile(url, dest, error, L"TailscaleConnect-VDD/1.0", 64ULL * 1024ULL * 1024ULL, 10000, 15000);
 }
 
 std::wstring findFileRecursive(const std::wstring& root, const wchar_t* filename) {
@@ -244,7 +244,7 @@ PreparedDriver prepareVerifiedDriverPackage(const std::wstring& stagePrefix,
     if (onStage) onStage("downloading");
     auto spec = resolveDriverSpec();
 
-    out.workDir = fs::createProtectedStagingDir(L"TailRemoteVDD-" + stagePrefix, isProcessElevated());
+    out.workDir = fs::createProtectedStagingDir(L"TailscaleConnectVDD-" + stagePrefix, isProcessElevated());
     if (out.workDir.empty()) {
         out.error = "Could not prepare Virtual Display Driver staging folder.";
         return out;
@@ -329,10 +329,10 @@ InstallResult downloadAndInstallDriver(HWND parentHwnd,
     if (onStage) onStage("installing");
     wchar_t selfPath[MAX_PATH]{};
     GetModuleFileNameW(nullptr, selfPath, MAX_PATH);
-    auto hostExe = fs::join(fs::parentPath(selfPath), L"TailRemote.exe");
+    auto hostExe = fs::join(fs::parentPath(selfPath), L"TailscaleConnect.exe");
     if (!fs::exists(hostExe)) {
         fs::removeAll(prep.workDir);
-        res.error = "TailRemote.exe not found next to panel.";
+        res.error = "TailscaleConnect.exe not found next to panel.";
         return res;
     }
 

@@ -239,9 +239,9 @@ final class PrivilegedInputDaemonTests: XCTestCase {
     func testIsBinaryReplacedDetectsAtomicReplaceUnchangedMissingAndSignatureGate() throws {
         let fm = FileManager.default
         let tempRoot = fm.temporaryDirectory.appendingPathComponent("tr-daemon-id-\(UUID().uuidString)")
-        let contentsDir = tempRoot.appendingPathComponent("TailRemote.app/Contents")
+        let contentsDir = tempRoot.appendingPathComponent("TailscaleConnect.app/Contents")
         let macosDir = contentsDir.appendingPathComponent("MacOS")
-        let execURL = macosDir.appendingPathComponent("TailRemote")
+        let execURL = macosDir.appendingPathComponent("TailscaleConnect")
         let plistURL = contentsDir.appendingPathComponent("Info.plist")
         try fm.createDirectory(at: macosDir, withIntermediateDirectories: true)
         defer { try? fm.removeItem(at: tempRoot) }
@@ -271,7 +271,7 @@ final class PrivilegedInputDaemonTests: XCTestCase {
         ))
         XCTAssertEqual(verifyCalls, 0)
 
-        let stagedURL = macosDir.appendingPathComponent("TailRemote.new")
+        let stagedURL = macosDir.appendingPathComponent("TailscaleConnect.new")
         try Data("v2".utf8).write(to: stagedURL)
         XCTAssertEqual(rename(stagedURL.path, execURL.path), 0)
 
@@ -424,13 +424,13 @@ final class PrivilegedInputDaemonTests: XCTestCase {
             proc.waitUntilExit()
             XCTAssertEqual(proc.terminationStatus, 0)
         }
-        try sign(origURL, "com.reddawn.tailremote.test.refresh")
-        try sign(replacementURL, "com.reddawn.tailremote.test.refresh")
-        try sign(wrongIDURL, "com.reddawn.tailremote.test.other")
+        try sign(origURL, "io.github.piwi10.tailscaleconnect.test.refresh")
+        try sign(replacementURL, "io.github.piwi10.tailscaleconnect.test.refresh")
+        try sign(wrongIDURL, "io.github.piwi10.tailscaleconnect.test.other")
 
         var preCapturedReq: SecRequirement?
         let status = SecRequirementCreateWithString(
-            #"identifier "com.reddawn.tailremote.test.refresh""# as CFString,
+            #"identifier "io.github.piwi10.tailscaleconnect.test.refresh""# as CFString,
             [],
             &preCapturedReq
         )

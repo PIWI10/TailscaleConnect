@@ -563,12 +563,9 @@ final class HubViewController: NSViewController {
     }
 
     private func troubleshootingURL() -> URL {
-        let map = [
-            "zh-Hans": "/zh", "zh-Hant": "/zh-tw", "ja": "/ja", "ko": "/ko",
-            "de": "/de", "fr": "/fr", "es": "/es", "pt": "/pt"
-        ]
-        let prefix = map[AppLanguage.shared.resolvedCode] ?? ""
-        return URL(string: "https://tailremote.com\(prefix)/docs#troubleshooting")!
+        // TailscaleConnect : sa propre page, pas celle de TailRemote.
+        let page = AppLanguage.shared.resolvedCode == "fr" ? "WINDOWS-MACOS.fr.md" : "WINDOWS-MACOS.md"
+        return URL(string: "https://github.com/PIWI10/TailscaleConnect/blob/main/docs/tailscaleconnect/" + page)!
     }
 
     @objc private func toggleRemoteUnlock(_ sender: NSButton) {
