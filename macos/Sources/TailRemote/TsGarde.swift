@@ -124,10 +124,8 @@ final class Garde: @unchecked Sendable {
     func filtrer(ip: String?, reseauLocal: Bool, methode: String, chemin: String) async -> Refus? {
         let adresse = ip ?? ""
         let qui = reseauLocal || adresse.isEmpty ? nil : await identifier(adresse)
-        let decision: tsc_decision_t? = verrou.withLock {
-            guard !arret else { return nil }
-            recharger()
-            let d = adresse.withCString { ipC in
+        func examiner() -> tsc_decision_t {      // verrou tenu
+            adresse.withCString { ipC in
                 (qui?.nom ?? "").withCString { nomC in
                     (qui?.id ?? "").withCString { idC in
                         var appelant = tsc_appelant_t(ip: ipC, nom: nomC, id: idC, reseau_local: reseauLocal)
@@ -135,6 +133,11 @@ final class Garde: @unchecked Sendable {
                     }
                 }
             }
+        }
+        let decision: tsc_decision_t? = verrou.withLock {
+            guard !arret else { return nil }
+            recharger()
+            let d = examiner()
             sauverEmpreintes()
             return d
         }
@@ -163,7 +166,12 @@ final class Garde: @unchecked Sendable {
         while true {
             let (etat, fini) = verrou.withLock { (tsc_garde_etat(g, Self.maintenant(), adresse), arret) }
             if fini || Task.isCancelled { return Refus(statut: 503, message: "L'hôte s'arrête.") }
-            if etat == TSC_ACCORDE { return nil }
+            if etat == TSC_ACCORDE {
+                // L'accord a pu être donné pour regarder seulement : cette requête-ci est jugée avec lui.
+                let apres = verrou.withLock { examiner() }
+                if apres.verdict == TSC_LAISSER { return nil }
+                return Refus(statut: apres.verdict == TSC_REFUSER ? Int(apres.statut) : 403, message: apres.message.map { String(cString: $0) } ?? "")
+            }
             if etat == TSC_REFUSE { return Refus(statut: 403, message: "Accès refusé sur le Mac.") }
             if etat != TSC_EN_ATTENTE {
                 return Refus(statut: 403, message: "Pas de réponse sur le Mac. Rechargez la page pour redemander.")

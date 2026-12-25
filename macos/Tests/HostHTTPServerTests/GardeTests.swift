@@ -153,6 +153,20 @@ final class GardeTests: XCTestCase {
         XCTAssertLessThanOrEqual(vu?["reste_s"] as? Int ?? 9999, 900)
     }
 
+    /// « Regarder » répond aussi à la requête qui attendait : une écriture ne passe pas, une lecture oui.
+    func testRegarderJugeLaRequeteEnAttente() async throws {
+        async let ecriture = distant("100.64.0.9", "/api/clipboard", "POST")
+        async let copie = distant("100.64.0.9", "/api/clipboard")
+        async let lecture = distant("100.64.0.9", "/api/status")
+        try await attendre("telephone")
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(garde.decider(nom: "telephone", accepter: true, regarder: true), 1)
+        let (e, c, l) = try await (ecriture, copie, lecture)
+        XCTAssertEqual(e.0, 403, e.1)
+        XCTAssertEqual(c.0, 403, c.1)
+        XCTAssertEqual(l.0, 200, l.1)
+    }
+
     func testFenetre() async throws {
         await fermer()
         try await lancer(demander: { _, _, controle, repondre, _ in repondre(controle) })
