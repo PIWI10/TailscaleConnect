@@ -23,11 +23,12 @@ final class Garde: @unchecked Sendable {
     /// Les appareils du tailnet ; nil si Tailscale ne répond pas.
     typealias Tailnet = @Sendable () async -> [Noeud]?
     typealias Identifier = @Sendable (_ ip: String) async -> Identite?
-    /// Affiche la demande ; rappelle avec vrai, faux, ou nil si elle s'est fermée sans réponse. `attendue` devient faux quand
+    enum Reponse: Sendable { case non, oui, toujours }
+    /// Affiche la demande ; rappelle avec la réponse, ou nil si elle s'est fermée sans réponse. `attendue` devient faux quand
     /// elle n'a plus d'objet (réponse par la commande, délai, arrêt) : la fenêtre doit alors se fermer.
     typealias Demander = @Sendable (
         _ nom: String, _ ip: String, _ controle: Bool,
-        _ repondre: @escaping @Sendable (Bool?) -> Void, _ attendue: @escaping @Sendable () -> Bool
+        _ repondre: @escaping @Sendable (Reponse?) -> Void, _ attendue: @escaping @Sendable () -> Bool
     ) -> Void
 
     private let verrou = NSLock()
@@ -169,11 +170,12 @@ final class Garde: @unchecked Sendable {
                 guard let self else { return }
                 self.verrou.withLock {
                     if let reponse {
-                        _ = tsc_garde_repondre(self.g, Self.maintenant(), adresse, reponse, "fenêtre")
+                        _ = tsc_garde_repondre(self.g, Self.maintenant(), adresse, reponse != .non, "fenêtre")
                     } else {
                         tsc_garde_sans_reponse(self.g, Self.maintenant(), adresse)
                     }
                 }
+                if reponse == .toujours { Task { _ = await self.changer(nom: nom, action: "toujours") } }
             }, { [weak self] in
                 guard let self else { return false }
                 return self.verrou.withLock { !self.arret && tsc_garde_etat(self.g, Self.maintenant(), adresse) == TSC_EN_ATTENTE }

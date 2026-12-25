@@ -45,6 +45,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             tailnet: Garde.duTailnet
         ))
     }()
+    private lazy var gardeMenu = GardeMenu(garde: host.garde, couper: { [weak host] in _ = host?.couperTout() })
     private let updater: AppUpdater
     var statusItem: NSStatusItem!
 
@@ -372,6 +373,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(item)
         }
         menu.addItem(.separator())
+        gardeMenu.ajouter(a: menu)      // TailscaleConnect
         menu.addItem(withTitle: AppLanguage.t("menu.open"), action: #selector(openMainWindow), keyEquivalent: ",").target = self
         if host.networkError != nil {
             menu.addItem(withTitle: AppLanguage.t("menu.connectTailscale"), action: #selector(connectAgain), keyEquivalent: "").target = self

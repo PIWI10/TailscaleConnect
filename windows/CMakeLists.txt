@@ -134,6 +134,7 @@ add_library(host STATIC
   host/Tailnet.cpp
   host/TsGarde.cpp
   host/TsGardeFenetres.cpp
+  host/TsGardeMenu.cpp
   ../shared/tsconnect/tsc_garde.c
   ../shared/tsconnect/tsc_liste.c
   ../linux/src/tr_json.c

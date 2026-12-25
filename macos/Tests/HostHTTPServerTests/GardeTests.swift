@@ -201,7 +201,7 @@ final class GardeTests: XCTestCase {
 
     func testFenetre() async throws {
         await fermer()
-        try await lancer(demander: { _, _, controle, repondre, _ in repondre(controle) })
+        try await lancer(demander: { _, _, controle, repondre, _ in repondre(controle ? .oui : .non) })
         let oui = try await distant("100.64.0.9")
         XCTAssertEqual(oui.0, 200)
         let non = try await distant("100.64.0.10")
@@ -335,7 +335,7 @@ final class SecondExemplaireTests: XCTestCase {
 /// TailscaleConnect : la demande et le bandeau rouge, affichés pour de vrai sur la machine d'essai.
 @MainActor
 final class GardeFenetresTests: XCTestCase {
-    private final class Reponses: @unchecked Sendable { var liste: [Bool?] = [] }
+    private final class Reponses: @unchecked Sendable { var liste: [Garde.Reponse?] = [] }
 
     /// Dessin de la fenêtre, gardé par la CI pour être regardé (TSC_IMAGES).
     private func garderImage(_ fenetre: NSWindow, _ nom: String) throws {
@@ -350,18 +350,69 @@ final class GardeFenetresTests: XCTestCase {
     func testDemande() throws {
         _ = NSApplication.shared
         let recu = Reponses()
-        for (bouton, attendu) in [(0, false), (1, true)] {
+        for (bouton, coche, attendu) in [(0, false, Garde.Reponse.non), (1, false, .oui), (0, true, .non), (1, true, .toujours)] {
             GardeFenetres.demander(nom: "telephone", ip: "100.64.0.9", controle: true, attendue: { true }) { recu.liste.append($0) }
             let alerte = try XCTUnwrap(NonModalAlert.activeAlert(tag: "tailscaleconnect-100.64.0.9"))
             XCTAssertTrue(alerte.window.isVisible)
             XCTAssertGreaterThanOrEqual(alerte.window.level.rawValue, NSWindow.Level.floating.rawValue)
             XCTAssertEqual(alerte.buttons.map(\.title), ["Refuser", "Accepter"])
             XCTAssertEqual(alerte.buttons.map(\.keyEquivalent), ["\r", ""], "Entrée doit refuser")
-            try garderImage(alerte.window, "demande.png")
+            XCTAssertEqual(alerte.suppressionButton?.state, .off, "jamais « toujours » sans l'avoir coché")
+            alerte.suppressionButton?.state = coche ? .on : .off
+            try garderImage(alerte.window, coche ? "demande-toujours.png" : "demande.png")
             XCTAssertTrue(NonModalAlert.clickButton(tag: "tailscaleconnect-100.64.0.9", index: bouton))
             XCTAssertEqual(recu.liste.last, .some(.some(attendu)))
             XCTAssertFalse(alerte.window.isVisible)
         }
+    }
+
+    func testDemandeDuReseauLocal() throws {
+        _ = NSApplication.shared
+        let recu = Reponses()
+        GardeFenetres.demander(nom: "lan-192-0-2-7", ip: "192.0.2.7", controle: true, attendue: { true }) { recu.liste.append($0) }
+        let alerte = try XCTUnwrap(NonModalAlert.activeAlert(tag: "tailscaleconnect-192.0.2.7"))
+        XCTAssertFalse(alerte.showsSuppressionButton)
+        XCTAssertTrue(NonModalAlert.clickButton(tag: "tailscaleconnect-192.0.2.7", index: 0))
+    }
+
+    /// Le menu de l'icône : ce qu'il montre, et ce que fait chaque entrée.
+    func testMenu() async throws {
+        let dossier = FileManager.default.temporaryDirectory.appendingPathComponent("tsconnect-menu-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: dossier) }
+        let garde = Garde(dossier: dossier, tailnet: {
+            [.init(dns: "nas.exemple.ts.net.", id: "nNAS", os: "linux", ip: "100.64.0.11", enLigne: true)]
+        })
+        var coupures = 0
+        let menu = GardeMenu(garde: garde, couper: { coupures += 1 }), barre = NSMenu()
+        func entree(_ m: NSMenu, _ titre: String) throws -> NSMenuItem { try XCTUnwrap(m.items.first { $0.title.hasPrefix(titre) }, titre) }
+        func cliquer(_ m: NSMenu, _ titre: String) throws {
+            let i = m.items.firstIndex(of: try entree(m, titre))
+            m.performActionForItem(at: try XCTUnwrap(i))
+        }
+        func attendre(_ quoi: String, _ f: () -> Bool) async throws {
+            for _ in 0..<100 where !f() { try await Task.sleep(for: .milliseconds(20)) }
+            XCTAssertTrue(f(), quoi)
+        }
+        for _ in 0..<2 {      // rouvert : toujours une seule fois chaque entrée
+            barre.removeAllItems()
+            menu.ajouter(a: barre)
+        }
+        XCTAssertEqual(barre.items.map(\.title), ["Appareils", "Historique", "Tout couper", ""])
+        await menu.relire()
+        let ajout = try XCTUnwrap(try entree(menu.appareils, "Autoriser").submenu)
+        try cliquer(try XCTUnwrap(try entree(ajout, "nas").submenu), "Regarde seulement")
+        try await attendre("ajouté") { menu.appareils.items.first?.title == "nas  :  regarde seulement" }
+        try cliquer(try XCTUnwrap(menu.appareils.items.first?.submenu), "Toujours accepter")
+        try await attendre("toujours") { menu.appareils.items.first?.title == "nas  :  regarde seulement, sans demander" }
+        let choix = try XCTUnwrap(menu.appareils.items.first?.submenu)
+        XCTAssertEqual(try entree(choix, "Toujours accepter").state, .on)
+        XCTAssertEqual(try entree(choix, "Regarde seulement").state, .on)
+        XCTAssertEqual(try entree(choix, "Voit et contrôle").state, .off)
+        XCTAssertTrue(menu.historique.items.contains { $0.title.contains("entre sans demander") && !$0.isEnabled })
+        try cliquer(choix, "Retirer")
+        try await attendre("retiré") { menu.appareils.items.first?.title == "Aucun appareil autorisé" }
+        try cliquer(barre, "Tout couper")
+        XCTAssertEqual(coupures, 1)
     }
 
     func testReponduParLaCommande() async throws {

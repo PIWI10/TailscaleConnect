@@ -4,6 +4,7 @@
 #include "Firewall.h"
 #include "Host.h"
 #include "I18n.h"
+#include "TsGardeMenu.h"
 #include "Json.h"
 #include "Service.h"
 #include "SettingsStore.h"
@@ -62,6 +63,25 @@ uint16_t trayApiPort() {
         return 17581;
     }();
     return cached;
+}
+
+// TailscaleConnect : une route locale de l'hôte, avec la clé de ce PC.
+std::string appelerGarde(const wchar_t* methode, const wchar_t* chemin, const std::string& corps) {
+    const uint16_t port = trayApiPort();
+    const std::string cle = tv::settings::readLocalKey();
+    if (cle.empty()) return {};
+    std::wstring headers = L"Origin: http://127.0.0.1:" + std::to_wstring(port) + L"\r\nContent-Type: application/json\r\n";
+    headers += tv::settings::kLocalKeyHeaderW;
+    headers += L": " + tv::i18n::toWide(cle) + L"\r\n";
+    tv::http::RequestOptions opts;
+    opts.method = methode;
+    opts.path = chemin;
+    opts.headers = headers.c_str();
+    opts.body = corps;
+    opts.maxBytes = 256 * 1024;
+    opts.shouldCancel = [] { return quitting.load(); };
+    auto resp = tv::http::requestDirect(L"127.0.0.1", port, opts, 500, 500, 500, 1500);
+    return resp.transportOk && !resp.truncated && resp.status == 200 ? resp.body : std::string{};
 }
 
 bool fetchTrayUpdateState(TrayUpdateState& out) {
@@ -254,10 +274,16 @@ LRESULT CALLBACK messages(HWND window, UINT msg, WPARAM w, LPARAM l) {
             AppendMenuW(menu, MF_STRING, 3, updateLabel.c_str());
         }
         AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+        tv::MenuGarde garde(appelerGarde);      // TailscaleConnect
+        garde.ajouter(menu);
         AppendMenuW(menu, MF_STRING, 2, tv::i18n::tr(lang, tv::i18n::Key::TrayQuit).c_str());
         POINT pt{}; GetCursorPos(&pt); SetForegroundWindow(window);
         auto choice = TrackPopupMenu(menu, TPM_RETURNCMD | TPM_RIGHTBUTTON, pt.x, pt.y, 0, window, nullptr);
         DestroyMenu(menu);
+        if (std::wstring refus; garde.choisir(static_cast<UINT>(choice), refus)) {
+            if (!refus.empty()) MessageBoxW(window, refus.c_str(), L"TailscaleConnect", MB_ICONWARNING);
+            return 0;
+        }
         if (choice == 1) panel();
         if (choice == 3) {
             const bool inFlight = cachedUpdate.state == "downloading" ||

@@ -9,7 +9,7 @@ enum GardeFenetres {
 
     static func demander(
         nom: String, ip: String, controle: Bool,
-        attendue: @escaping @Sendable () -> Bool, repondre: @escaping @Sendable (Bool?) -> Void
+        attendue: @escaping @Sendable () -> Bool, repondre: @escaping @Sendable (Garde.Reponse?) -> Void
     ) {
         let etiquette = "tailscaleconnect-" + ip
         let alerte = NSAlert()
@@ -19,10 +19,15 @@ enum GardeFenetres {
         // « Refuser » en premier : une touche Entrée tapée au même moment ne doit ouvrir à personne.
         alerte.addButton(withTitle: "Refuser").keyEquivalent = "\r"
         alerte.addButton(withTitle: "Accepter").keyEquivalent = ""
+        // Décochée au départ. Pas pour le réseau local : on n'y connaît qu'une adresse.
+        if !nom.lowercased().hasPrefix("lan-") {
+            alerte.showsSuppressionButton = true
+            alerte.suppressionButton?.title = "Toujours accepter cet appareil, sans demander"
+        }
         NonModalAlert.present(alerte, tag: etiquette) { reponse in
             switch reponse {
-            case .alertFirstButtonReturn: repondre(false)
-            case .alertSecondButtonReturn: repondre(true)
+            case .alertFirstButtonReturn: repondre(.non)
+            case .alertSecondButtonReturn: repondre(alerte.suppressionButton?.state == .on ? .toujours : .oui)
             default: repondre(nil)
             }
         }
