@@ -35,7 +35,9 @@ def ecran():
         if not b: break
         d += b
     os.close(lit)
-    return Image.frombuffer("RGBA", (int(r["width"]), int(r["height"])), d, "raw", "BGRA", int(r["stride"]), 1).convert("RGB")
+    # QImage::Format : 4 à 6, bleu d'abord (ARGB32) ; 16 à 18, rouge d'abord (RGBA8888).
+    ordre = "RGBA" if int(r["format"]) in (16, 17, 18) else "BGRA"
+    return Image.frombuffer("RGBA", (int(r["width"]), int(r["height"])), d, "raw", ordre, int(r["stride"]), 1).convert("RGB")
 
 
 def texte():
@@ -171,4 +173,50 @@ async def dans_chromium(nav):
     finally: c.terminate(); await ctx.close()
 
 
-asyncio.run(m.principal((sur_pc, sur_telephone, dans_chromium, regarder_seulement)))
+async def appli(nav):
+    """La petite fenêtre : ouverte sur le bureau, pilotée par le visiteur lui-même, à travers la session."""
+    print("La petite appli", flush=True)
+    dans('''mkdir -p /tmp/appli && bash /src/linux/packaging/tailscaleconnect/installer-appli.sh /tmp/appli && mkdir -p $HOME/.local/share && cp -r /tmp/appli/usr/share/icons $HOME/.local/share/
+      printf '#!/bin/sh\\ncase "$1" in garde|accepter|refuser|couper) exec /out/tailscaleconnect-banc "$@" --port 17472 ;; *) exec /out/tailscaleconnect-banc "$@" ;; esac\\n' > /tmp/tsc; chmod +x /tmp/tsc''')
+    barre = None
+    if BUREAU == "kde":      # la barre de Plasma, qui accueille les icônes
+        barre = subprocess.Popen(["plasmashell"], stdout=open(f"{SORTIE}/plasma.log", "w"), stderr=subprocess.STDOUT); await asyncio.sleep(10)
+    hote(True, False); await pret()
+    ctx, pg = await ouvrir(nav)
+    if await video(pg) is None: return dit("l'image arrive", False)
+    a = subprocess.Popen(["env", "TAILSCALECONNECT=/tmp/tsc", "/tmp/appli/usr/bin/tailscaleconnect-appli"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    await pg.wait_for_timeout(5000); im = ecran(); im.save(f"{SORTIE}/appli.png"); im.save("/tmp/qr.png")
+    q = dans("zbarimg -q --raw /tmp/qr.png").strip(); dit("un lecteur de QR code y lit le lien", q == "https://atelier.exemple.ts.net:7443", q)
+
+    # Les couleurs : la fenêtre est rouge pendant une session, et l'image reçue doit l'être autant que l'écran.
+    pire = 999
+    for _ in range(4):
+        r, e = await video(pg), ecran()
+        if BUREAU == "kde": r = r.resize(e.size)
+        a1, b1 = (np.asarray(x.convert("RGB").resize((L, H)), np.float32) for x in (r, e)); z = np.abs((a1 - b1).reshape(H // 40, 40, L // 40, 40, 3).mean(axis=(1, 3))).max()
+        if z < pire: pire = z; r.save(f"{SORTIE}/appli-recue.png"); e.save(f"{SORTIE}/appli-ecran.png")
+        await pg.wait_for_timeout(500)
+    rouge = np.asarray(e, np.int16); rouge = ((rouge[:, :, 0] - rouge[:, :, 2]) > 60).sum(); bleu = np.asarray(r, np.int16); bleu = ((bleu[:, :, 2] - bleu[:, :, 0]) > 60).sum() if BUREAU == "kde" else 0
+    dit("mêmes couleurs à l'écran et dans l'image reçue", pire < 14 and rouge > 200 and bleu < 200, f"écart {pire:.0f}, rouge {rouge}, bleu {bleu}")
+
+    async def cliquer_mot(mot):
+        i = ecran(); p = m.chercher_texte(i, mot)
+        if p is None: i.save(f"{SORTIE}/appli-{mot}.png"); return False
+        x0, y0, l, h = await pg.evaluate(CADRE)
+        await pg.mouse.click(x0 + int(p[0]) * l / i.size[0], y0 + int(p[1]) * h / i.size[1]); await pg.wait_for_timeout(1500); return True
+    ok = await cliquer_mot("Copier"); c = m.api("/api/clipboard"); dit("« Copier le lien » le met dans le presse-papiers", ok and "https://atelier.exemple.ts.net:7443" in c[1], (ok, c))
+    ok = await cliquer_mot("Historique"); ecran().save(f"{SORTIE}/appli-historique.png"); i = m.lu(ecran()); dit("la page Historique s'ouvre", ok and any(x in i.lower() for x in ("connexions", "en ce moment", "connecte en", "connecté en")), (ok, i[-200:]))
+    ok = await cliquer_mot("Appareils"); ecran().save(f"{SORTIE}/appli-appareils.png"); i = m.lu(ecran()); dit("la page Appareils montre le téléphone", ok and "telephone-test" in i, ok)
+    ok = await cliquer_mot("couper"); fini = False
+    for _ in range(20):
+        await asyncio.sleep(0.4); fini = json.loads(dans("/tmp/tsc garde --json"))["etat"]["sessions"] == 0
+        if fini: break
+    dit("« Tout couper » ferme la session", ok and fini, (ok, fini)); await ctx.close()
+    dit("l'appli tourne toujours", a.poll() is None); ecran().save(f"{SORTIE}/appli-fin.png")
+    a.terminate(); s = a.communicate(timeout=10)[0].decode()
+    if "Traceback" in s or "Error" in s: dit("sans erreur", False, s[-900:])
+    if barre: barre.terminate()
+
+
+ETAPES = {"pc": sur_pc, "telephone": sur_telephone, "chromium": dans_chromium, "regarder": regarder_seulement, "appli": appli}
+asyncio.run(m.principal([ETAPES[e] for e in (os.environ.get("ETAPES") or "pc telephone chromium regarder appli").split()]))

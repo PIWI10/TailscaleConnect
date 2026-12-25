@@ -8,7 +8,7 @@ from datetime import datetime
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-from gi.repository import Gdk, Gio, GLib, Gtk, Pango
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Pango
 
 ICI = os.path.dirname(os.path.realpath(__file__))
 CMD = os.environ.get("TAILSCALECONNECT", "tailscaleconnect")
@@ -31,6 +31,7 @@ window.tsc { background: #131316; }
 .tsc .petit { font-size: 12px; color: rgba(255,255,255,.60); }
 .tsc .vert { color: #5ccf99; } .tsc .ambre { color: #f6cf8f; font-weight: 600; } .tsc .alerte { color: #ff9a9c; }
 .tsc .section { font-size: 11px; font-weight: 600; letter-spacing: 1.5px; color: rgba(255,255,255,.45); }
+.tsc .qr { background: white; border-radius: 16px; }
 .tsc button { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); border-radius: 999px; box-shadow: none; padding: 5px 13px; min-height: 20px; outline-color: rgba(255,255,255,.5); }
 .tsc .demande button { padding: 5px 6px; }
 .tsc button label { font-size: 12px; font-weight: 600; }
@@ -52,7 +53,8 @@ def lancer(args, fini=None):
     try:
         p = Gio.Subprocess.new(args, Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE)
     except GLib.Error as e:
-        if fini: GLib.idle_add(lambda: fini(127, "", e.message) and False)
+        message = e.message      # « e » n'existe plus une fois sorti d'ici
+        if fini: GLib.idle_add(lambda: fini(127, "", message) and False)
         return
 
     def suite(proc, res):
@@ -99,26 +101,20 @@ def ranger(b, *elements, etirer=()):
     return b
 
 
-class QR(Gtk.DrawingArea):
-    """Noir sur blanc, quatre modules de marge : ce qu'exigent les lecteurs."""
+class QR(Gtk.Box):
+    """Noir sur blanc, quatre modules de marge : ce qu'exigent les lecteurs. Dessiné à la main : cairo pour Python n'est pas partout."""
+    COTE = 200
+
     def __init__(self):
-        super().__init__()
-        self.n, self.modules = 0, ""
-        self.set_size_request(200, 200); self.set_halign(Gtk.Align.CENTER)
-        self.connect("draw", self.dessiner)
+        super().__init__(halign=Gtk.Align.CENTER)
+        self.get_style_context().add_class("qr"); self.set_size_request(self.COTE, self.COTE)
+        self.image = Gtk.Image(); self.pack_start(self.image, True, True, 0)
 
-    def montrer(self, n, modules): self.n, self.modules = n, modules; self.queue_draw()
-
-    def dessiner(self, _, c):
-        l = min(self.get_allocated_width(), self.get_allocated_height()); r = 16
-        for x, y, a in ((l - r, r, -1.5708), (l - r, l - r, 0), (r, l - r, 1.5708), (r, r, 3.1416)): c.arc(x, y, r, a, a + 1.5708)
-        c.close_path(); c.set_source_rgb(1, 1, 1); c.fill()
-        if not self.n: return
-        m = max(1, l // (self.n + 8)); o = (l - m * self.n) // 2
-        c.set_source_rgb(0.05, 0.05, 0.06)
-        for i, v in enumerate(self.modules):
-            if v == "1": c.rectangle(o + i % self.n * m, o + i // self.n * m, m, m)
-        c.fill()
+    def montrer(self, n, modules):
+        if not n: return self.image.clear()
+        m = max(1, self.COTE // (n + 8)); cote = m * n
+        lignes = [b"".join((b"\x0d\x0d\x10" if v == "1" else b"\xff\xff\xff") * m for v in modules[i:i + n]) * m for i in range(0, n * n, n)]
+        self.image.set_from_pixbuf(GdkPixbuf.Pixbuf.new_from_bytes(GLib.Bytes.new(b"".join(lignes)), GdkPixbuf.Colorspace.RGB, False, 8, cote, cote, cote * 3))
 
 
 class Fenetre(Gtk.ApplicationWindow):
@@ -240,7 +236,7 @@ class Fenetre(Gtk.ApplicationWindow):
 
     def montrer_lien(self):
         a = self.app
-        self.qr.montrer(a.qr[0], a.qr[1]); self.qr.set_visible(bool(a.url)); self.copier.set_sensitive(bool(a.url))
+        self.qr.montrer(a.qr[0], a.qr[1]); self.qr.set_visible(bool(a.url)); self.copier.set_visible(bool(a.url)); self.copier.set_sensitive(bool(a.url))
         self.adresse.set_text(a.url[8:] if a.url else "Pas encore de lien")
         self.aide.set_text(("Scanne ce code avec ton téléphone, ou ouvre le lien. L'appareil doit être sur ton Tailscale et dans « Appareils »."
                             if a.actif else "Allume le bureau à distance pour que ce lien réponde.") if a.url else a.raison)
