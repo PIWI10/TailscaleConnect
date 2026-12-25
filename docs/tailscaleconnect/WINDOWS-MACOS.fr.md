@@ -71,6 +71,7 @@ Ouvre la dernière exécution verte dans [Actions](https://github.com/PIWI10/Tai
 fichier (il faut un compte GitHub ; ces fichiers expirent) :
 
 - **Build Windows (Unsigned)** : `windows-x64-unsigned-packages`. SmartScreen prévient, car rien n'est signé.
+- **Prends une version du 2026-12-25 ou plus récente** : les autres n'ont pas les corrections de la [relecture de sécurité](../../SECURITY.md).
 - **CI Checks** : `macos-unsigned-app` (Apple Silicon). Gatekeeper le bloque tant que tu ne l'autorises pas dans
   *Confidentialité et sécurité*.
 

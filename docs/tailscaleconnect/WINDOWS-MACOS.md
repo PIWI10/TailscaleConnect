@@ -66,6 +66,7 @@ Open the latest green run in [Actions](https://github.com/PIWI10/TailscaleConnec
 GitHub account is needed; artifacts expire):
 
 - **Build Windows (Unsigned)**: `windows-x64-unsigned-packages`. SmartScreen warns because nothing is signed.
+- **Take a build from 2026-12-25 or later**: older ones miss the fixes of the [security review](../../SECURITY.md).
 - **CI Checks**: `macos-unsigned-app` (Apple Silicon). Gatekeeper blocks it until you allow it in *Privacy & Security*.
 
 The app is still called TailRemote on both systems. Do not install it next to the original: they share their settings.

@@ -34,7 +34,8 @@ cut or a refusal; a request waiting for an answer went through with full rights 
 effect when the PC does not ask; a view-only device could take the place of the one in control; with your own
 certificate (Headscale mode), a device could pass for another one; on macOS, an unidentified local program could
 speak for a device; on Windows, typing the letter O answered the approval box. **Releases up to v0.5.0 are
-affected: update.**
+affected: update.** On macOS, one of them was fixed only on the evening of 2026-12-25: a device accepted to watch could still read the
+clipboard once. Windows and macOS test builds older than that are affected too.
 
 Not reviewed: X11 input, most of the GNOME and KDE portal code, Windows remote unlock, the macOS helper, the installer, TailRTC and the HTTP
 parser. These readers were AI models, not an outside audit.
