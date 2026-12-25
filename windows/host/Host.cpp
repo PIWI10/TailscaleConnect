@@ -582,6 +582,34 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
         doc.root().set("appareils_modifies", static_cast<uint64_t>(n));
         reply(res, doc);
     });
+    // Les appareils du tailnet, vus par l'hôte : l'identifiant ne vient jamais de la requête. Rien si Tailscale n'est pas connecté.
+    auto appareilsDuTailnet = [&]() -> std::optional<std::vector<tsc_pair_t>> {
+        std::lock_guard lock(mutex);
+        if (net.authority.empty()) return std::nullopt;
+        std::vector<tsc_pair_t> out(net.peers.size());
+        for (size_t i = 0; i < out.size(); ++i) {
+            const auto& p = net.peers[i];
+            tsc_pair_remplir(&out[i], p.dns.c_str(), p.id.c_str(), p.os.c_str(), p.ips.empty() ? "" : p.ips.front().c_str(), p.online);
+        }
+        return out;
+    };
+    server.Get("/api/tailscaleconnect/liste", [&, appareilsDuTailnet](const Req& r, Res& res){
+        if (!state.local(r)) return replyError(res, "Réservé à ce PC.", 403);
+        res.set_content(state.garde.liste(appareilsDuTailnet()), "application/json");
+    });
+    server.Get("/api/tailscaleconnect/historique", [&](const Req& r, Res& res){
+        if (!state.local(r)) return replyError(res, "Réservé à ce PC.", 403);
+        res.set_content(state.garde.historique(40), "application/json");
+    });
+    server.Post("/api/tailscaleconnect/appareil", [&, appareilsDuTailnet](const Req& r, Res& res){
+        if (!state.local(r)) return replyError(res, "Réservé à ce PC.", 403);
+        auto corps = parseBody(r.body);
+        const std::string nom = corps ? corps.root().str("appareil") : std::string{}, action = corps ? corps.root().str("action") : std::string{};
+        const auto c = state.garde.changer(nom, action, appareilsDuTailnet());
+        auto doc = MutJsonDoc::object();
+        doc.root().set("fait", c.fait).set("message", c.message);
+        reply(res, doc);
+    });
     if (state.port == 0) state.port = server.bind_to_any_port("127.0.0.1");
     else if (!server.bind_to_port("127.0.0.1", state.port)) state.port = -1;
     if (state.port <= 0) {

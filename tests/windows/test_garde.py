@@ -174,6 +174,7 @@ class Garde(unittest.TestCase):
         self.accepter(TEL, 'telephone')
         for m, c in (('POST', '/api/update/install'), ('POST', '/api/update/check'), ('POST', '/api/settings'), ('POST', '/api/direct'),
                      ('GET', '/api/peers'), ('GET', '/api/tailscaleconnect/etat'), ('POST', '/api/tailscaleconnect/decision'),
+                     ('GET', '/api/tailscaleconnect/liste'), ('GET', '/api/tailscaleconnect/historique'), ('POST', '/api/tailscaleconnect/appareil'),
                      ('POST', '/api/tailscaleconnect/couper')):
             self.assertEqual(self.distant(TEL, m, c, {} if m == 'POST' else None)[0], 403, (m, c))
         hote = f'127.0.0.1:{self.port}'
@@ -242,6 +243,47 @@ class Garde(unittest.TestCase):
         self.assertLess(time.time() - t0, 12)
         self.assertNotEqual(recu, [200])
         self.lancer(None)
+
+
+    def appareil(self, nom, action):
+        s, r = self.local('POST', '/api/tailscaleconnect/appareil', {'appareil': nom, 'action': action})
+        self.assertEqual(s, 200, r)
+        return json.loads(r)
+
+    def test_liste(self):
+        # Hors liste, puis ajouté pour regarder, puis toujours accepté : il entre sans rien demander, et sans rien toucher.
+        self.assertEqual(self.distant(NAS)[0], 403)
+        self.assertTrue(self.appareil('nas', 'regarder')['fait'])
+        self.assertTrue(self.appareil('nas', 'toujours')['fait'])
+        self.assertEqual(json.loads(self.reglages.read_text(encoding='utf-8'))['appareils']['nas'], {'controle': False, 'id': 'nNAS', 'sans_demander': True})
+        self.assertEqual(self.distant(NAS)[0], 200)
+        self.assertEqual(self.distant(NAS, 'GET', '/api/clipboard')[0], 403)
+        liste = json.loads(self.local('GET', '/api/tailscaleconnect/liste')[1])['appareils']
+        nas = next(a for a in liste if a['nom'] == 'nas')
+        self.assertTrue(nas['autorise'] and nas['sans_demander'] and not nas['controle'])
+        # Redemander, puis retirer.
+        self.assertTrue(self.appareil('nas', 'demander')['fait'])
+        self.assertTrue(self.appareil('nas', 'retirer')['fait'])
+        self.assertEqual(self.distant(NAS)[0], 403)
+        # Refus : deux appareils portent ce nom, inconnu, action ou nom douteux. Rien n'est écrit.
+        avant = self.reglages.read_text(encoding='utf-8')
+        for nom, action in (('inconnu', 'autoriser'), ('nas', 'toujours'), ('nas', 'tout'), ('a"b', 'autoriser'), ('', 'retirer')):
+            r = self.appareil(nom, action)
+            self.assertFalse(r['fait'], (nom, action))
+            self.assertTrue(r['message'])
+        self.assertEqual(self.reglages.read_text(encoding='utf-8'), avant)
+        textes = [e['texte'] for e in json.loads(self.local('GET', '/api/tailscaleconnect/historique')[1])['evenements']]
+        for t in ('retiré de la liste', 'entre sans demander', 'autorisé : regarder seulement'):
+            self.assertIn(t, textes)
+
+    def test_regarder_juge_la_requete_en_attente(self):
+        recu = []
+        t = threading.Thread(target=lambda: recu.append(self.distant(TEL, 'GET', '/api/clipboard', delai=30)[0]))
+        t.start()
+        self.attendre('telephone')
+        s, _ = self.local('POST', '/api/tailscaleconnect/decision', {'appareil': 'telephone', 'decision': 'accepter', 'regarder': True})
+        t.join(10)
+        self.assertEqual((s, recu), (200, [403]))
 
 
 if __name__ == '__main__':

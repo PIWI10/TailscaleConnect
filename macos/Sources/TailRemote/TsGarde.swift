@@ -12,6 +12,16 @@ final class Garde: @unchecked Sendable {
         let statut: Int
         let message: String
     }
+    /// Un appareil du tailnet, pour la liste.
+    struct Noeud: Sendable {
+        let dns: String
+        let id: String
+        let os: String
+        let ip: String
+        let enLigne: Bool
+    }
+    /// Les appareils du tailnet ; nil si Tailscale ne répond pas.
+    typealias Tailnet = @Sendable () async -> [Noeud]?
     typealias Identifier = @Sendable (_ ip: String) async -> Identite?
     /// Affiche la demande ; rappelle avec vrai, faux, ou nil si elle s'est fermée sans réponse. `attendue` devient faux quand
     /// elle n'a plus d'objet (réponse par la commande, délai, arrêt) : la fenêtre doit alors se fermer.
@@ -25,6 +35,7 @@ final class Garde: @unchecked Sendable {
     private let dossier: URL?
     private let identifier: Identifier
     private let demander: Demander?
+    private let tailnet: Tailnet
     private var dateReglages: Date?
     private var arret = false
     private var enSession: [String] = []
@@ -34,13 +45,15 @@ final class Garde: @unchecked Sendable {
         dossier: URL? = nil,
         reglages: String? = nil,
         identifier: @escaping Identifier = { _ in nil },
-        demander: Demander? = nil
+        demander: Demander? = nil,
+        tailnet: @escaping Tailnet = { nil }
     ) {
         guard let g = tsc_garde_creer() else { fatalError("Garde indisponible") }   // jamais d'hôte sans garde
         self.g = g
         self.dossier = dossier
         self.identifier = identifier
         self.demander = demander
+        self.tailnet = tailnet
         tsc_garde_journal(g, { donnees, evenement, appareil, ip, detail in
             guard let donnees, let evenement, let appareil else { return }
             Unmanaged<Garde>.fromOpaque(donnees).takeUnretainedValue().noter(
@@ -109,12 +122,15 @@ final class Garde: @unchecked Sendable {
         if let dossier { ecrire(String(cString: json) + "\n", dans: dossier.appendingPathComponent("empreintes.json")) }
     }
 
-    private func ecrire(_ texte: String, dans url: URL) {
+    @discardableResult
+    private func ecrire(_ texte: String, dans url: URL) -> Bool {
         do {
             try Data(texte.utf8).write(to: url, options: .atomic)
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            return true
         } catch {
             NSLog("TailscaleConnect : %@ impossible à écrire", url.lastPathComponent)
+            return false
         }
     }
 
@@ -228,6 +244,66 @@ final class Garde: @unchecked Sendable {
         }
     }
 
+    // MARK: - Liste des appareils, pour la commande et le menu de l'icône
+
+    /// L'identifiant vient de Tailscale, jamais de l'appelant.
+    func changer(nom: String, action: String) async -> (fait: Bool, message: String) {
+        let noeuds = await tailnet()
+        return verrou.withLock {
+            guard let dossier, !arret else { return (false, "L'hôte démarre ou s'arrête.") }
+            recharger()      // crée le fichier s'il manque
+            let url = dossier.appendingPathComponent("garde.json"), connues = dossier.appendingPathComponent("empreintes.json")
+            let avant = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+            let empreintes: String? = FileManager.default.fileExists(atPath: connues.path) ? ((try? String(contentsOf: connues, encoding: .utf8)) ?? "") : nil
+            var res = TSC_CHG_ILLISIBLE
+            let apres = Self.avecPaires(noeuds) { p, n in tsc_liste_changer(avant, empreintes, p, n, nom, action, &res) }
+            if let apres {
+                defer { tsc_liste_liberer(apres) }
+                guard ecrire(String(cString: apres), dans: url) else { return (false, "Impossible d'écrire garde.json.") }
+                var detail: UnsafePointer<CChar>?
+                if let evenement = tsc_changement_evenement(action, &detail) {
+                    noter(String(cString: evenement), nom, nil, detail.map { String(cString: $0) })
+                }
+                dateReglages = nil
+                recharger()
+            }
+            var message = [CChar](repeating: 0, count: 256)
+            tsc_changement_message(res, nom, action, &message, message.count)
+            return (res == TSC_CHG_FAIT, String(cString: message))
+        }
+    }
+
+    func liste() async -> [String: Any] {
+        let noeuds = await tailnet()
+        let reglages = verrou.withLock { () -> String? in
+            recharger()
+            return dossier.flatMap { try? String(contentsOf: $0.appendingPathComponent("garde.json"), encoding: .utf8) }
+        }
+        return Self.objet(Self.avecPaires(noeuds) { p, n in tsc_liste_json(reglages, p, n) }) ?? ["appareils": []]
+    }
+
+    func historique(max: Int) -> [String: Any] {
+        guard let url = dossier?.appendingPathComponent("journal.jsonl"), let f = try? FileHandle(forReadingFrom: url) else { return ["evenements": []] }
+        defer { try? f.close() }
+        let taille = (try? f.seekToEnd()) ?? 0, garde: UInt64 = 512 * 1024      // la fin suffit
+        try? f.seek(toOffset: taille > garde ? taille - garde : 0)
+        let texte = String(decoding: (try? f.readToEnd()) ?? Data(), as: UTF8.self)
+        return Self.objet(tsc_historique_json(texte, max)) ?? ["evenements": []]
+    }
+
+    private static func avecPaires<R>(_ noeuds: [Noeud]?, _ f: (UnsafePointer<tsc_pair_t>?, Int) -> R) -> R {
+        guard let noeuds else { return f(nil, 0) }
+        var paires = [tsc_pair_t](repeating: tsc_pair_t(), count: max(noeuds.count, 1))
+        for (i, n) in noeuds.enumerated() { tsc_pair_remplir(&paires[i], n.dns, n.id, n.os, n.ip, n.enLigne) }
+        return paires.withUnsafeBufferPointer { f($0.baseAddress, noeuds.count) }
+    }
+
+    private static func objet(_ json: UnsafeMutablePointer<CChar>?) -> [String: Any]? {
+        guard let json else { return nil }
+        defer { tsc_liste_liberer(json) }
+        return (try? JSONSerialization.jsonObject(with: Data(String(cString: json).utf8))) as? [String: Any]
+    }
+
     func couper(sessionsFermees: Int) {
         verrou.withLock { tsc_garde_couper(g, Self.maintenant(), Int32(sessionsFermees)) }
     }
@@ -272,5 +348,15 @@ actor IdentitesTailnet {
         lues = .now
         pretes = true
         return suivantes[ip]
+    }
+}
+
+extension Garde {
+    /// Les appareils du tailnet, par le même programme Tailscale vérifié que les identités.
+    static let duTailnet: Tailnet = {
+        let noeuds: [TSAccess.Node]? = await withCheckedContinuation { cont in
+            TSAccess.peers { cont.resume(returning: try? $0.get()) }
+        }
+        return noeuds?.map { Noeud(dns: $0.DNSName, id: $0.ID, os: $0.OS, ip: $0.TailscaleIPs?.first ?? "", enLigne: $0.Online) }
     }
 }

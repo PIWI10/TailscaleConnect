@@ -924,5 +924,5 @@ int tsconnect_cli(int argc, char **argv) {
     if (duree) printf(" pour %ld min", duree);
     puts(regarder ? ", pour regarder seulement." : ".");
     /* L'accord d'abord : « toujours » ne s'écrit que pour un appareil qui demande vraiment, là, maintenant. */
-    return toujours ? tsconnect_changer_confiance(argv[0], nom, true) : 0;
+    return toujours ? tsconnect_changer_liste(argv[0], nom, "toujours") : 0;
 }

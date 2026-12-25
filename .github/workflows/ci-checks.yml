@@ -276,6 +276,9 @@ jobs:
           cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -Ishared/tsconnect -Ilinux/src \
             shared/tsconnect/test_tsc_garde.c shared/tsconnect/tsc_garde.c linux/src/tr_json.c -o "$RUNNER_TEMP/test_tsc_garde"
           "$RUNNER_TEMP/test_tsc_garde"
+          cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -Ishared/tsconnect -Ilinux/src \
+            shared/tsconnect/test_tsc_liste.c shared/tsconnect/tsc_liste.c shared/tsconnect/tsc_garde.c linux/src/tr_json.c -o "$RUNNER_TEMP/test_tsc_liste"
+          "$RUNNER_TEMP/test_tsc_liste"
 
       - name: Run macOS HostHTTPServerTests
         env:

@@ -41,7 +41,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 Task { @MainActor in
                     GardeFenetres.demander(nom: nom, ip: ip, controle: controle, attendue: attendue, repondre: repondre)
                 }
-            }
+            },
+            tailnet: Garde.duTailnet
         ))
     }()
     private let updater: AppUpdater

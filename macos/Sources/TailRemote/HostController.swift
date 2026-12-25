@@ -258,6 +258,15 @@ final class HostController {
             }
             let response: Any
             switch (req.method, req.path) {
+            // TailscaleConnect : réservé au Mac, comme le reste de /api/tailscaleconnect/ (handleSyncRoute l'a déjà vérifié).
+            case ("GET", "/api/tailscaleconnect/liste"):
+                response = await garde.liste()
+            case ("GET", "/api/tailscaleconnect/historique"):
+                response = garde.historique(max: 40)
+            case ("POST", "/api/tailscaleconnect/appareil"):
+                let corps = try JSONObject.decode(req.body)
+                let r = await garde.changer(nom: corps["appareil"] as? String ?? "", action: corps["action"] as? String ?? "")
+                response = ["fait": r.fait, "message": r.message] as [String: Any]
             case ("GET", "/api/status"):
                 let system = await PlatformStatusCache.shared.snapshot()
                 let sessions = await media.sessionSummaries()

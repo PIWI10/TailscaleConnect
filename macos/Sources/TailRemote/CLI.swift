@@ -7,7 +7,7 @@ enum TailRemoteCLI {
     static func shouldHandle(_ args: [String]) -> Bool {
         guard args.count >= 2 else { return false }
         switch args[1] {
-        case "garde", "accepter", "refuser", "couper",      // TailscaleConnect
+        case "garde", "accepter", "refuser", "couper", "liste", "historique", "autoriser", "retirer", "toujours", "demander",      // TailscaleConnect
              "start", "stop", "url", "status", "update", "display", "direct", "wake", "help", "--help", "-h":
             return true
         default:
@@ -42,7 +42,7 @@ enum TailRemoteCLI {
             code = runURL()
         case "status":
             code = runStatus()
-        case "garde", "accepter", "refuser", "couper":
+        case "garde", "accepter", "refuser", "couper", "liste", "historique", "autoriser", "retirer", "toujours", "demander":
             exit(runGarde(args))
         case "update":
             code = runUpdate()
@@ -161,7 +161,38 @@ enum TailRemoteCLI {
             guard case .response(200, let reponse) = localRequest(method: methode, path: "/api/tailscaleconnect/" + route, body: data) else { return nil }
             return parseJSON(reponse)
         }
+        /// Change la liste par l'hôte : lui seul connaît l'identifiant Tailscale des appareils et écrit garde.json.
+        func changer(_ nom: String, _ action: String) -> Int32 {
+            guard let r = appeler("POST", "appareil", ["appareil": nom, "action": action]) else { return fail(notRunningMsg) }
+            guard r["fait"] as? Bool == true else { return fail(rawStr(r, "message") ?? "") }
+            out(rawStr(r, "message") ?? "")
+            return 0
+        }
         switch commande {
+        case "autoriser", "retirer", "toujours", "demander":
+            let regarder = commande == "autoriser" && args.count == 4 && args[3] == "--regarder"
+            guard args.count == 3 || regarder else {
+                return fail("Usage : tailremote \(commande) <nom-de-l-appareil>" + (commande == "autoriser" ? " [--regarder]" : ""))
+            }
+            return changer(args[2], regarder ? "regarder" : commande)
+        case "liste", "historique":
+            guard args.count == 2 || (args.count == 3 && args[2] == "--json") else { return fail("Option inconnue : " + args[2]) }
+            guard let r = appeler("GET", commande) else { return fail(notRunningMsg) }
+            if args.count == 3 {
+                guard let d = try? JSONSerialization.data(withJSONObject: r) else { return 1 }
+                out(String(decoding: d, as: UTF8.self))
+                return 0
+            }
+            for e in r["evenements"] as? [NSDictionary] ?? [] {
+                out("  " + (rawStr(e, "quand") ?? "").prefix(16).replacingOccurrences(of: "T", with: " ") + "  " + (rawStr(e, "appareil") ?? "") + " : "
+                    + (rawStr(e, "texte") ?? "") + ((e["en_cours"] as? Bool ?? false) ? ", en ce moment" : ""))
+            }
+            for a in r["appareils"] as? [NSDictionary] ?? [] {
+                let droits = !(a["autorise"] as? Bool ?? false) ? "pas sur la liste"
+                    : ((a["controle"] as? Bool ?? false) ? "autorisé" : "regarder seulement") + ((a["sans_demander"] as? Bool ?? false) ? ", sans demander" : "")
+                out("  " + (rawStr(a, "nom") ?? "") + " (" + (rawStr(a, "os") ?? "") + ((a["en_ligne"] as? Bool ?? false) ? ", en ligne" : ", hors ligne") + ") : " + droits)
+            }
+            return 0
         case "garde":
             guard let etat = appeler("GET", "etat") else { return fail(notRunningMsg) }
             out("Accord sur le Mac : " + ((etat["accord_sur_le_pc"] as? Bool ?? true) ? "oui" : "non"))
@@ -183,12 +214,14 @@ enum TailRemoteCLI {
             out("Tout est coupé, les accords en cours sont retirés.")
             return 0
         default:
-            guard args.count > 2 else { return fail("Usage : tailremote accepter|refuser <nom-de-l-appareil> [--duree minutes] [--regarder]") }
+            guard args.count > 2 else { return fail("Usage : tailremote accepter|refuser <nom-de-l-appareil> [--duree minutes] [--regarder] | --toujours") }
             var corps: [String: Any] = ["appareil": args[2], "decision": commande]
-            var i = 3
+            var i = 3, toujours = false
             while i < args.count {      // une option mal écrite n'accorde pas plus que voulu
                 if commande == "accepter", args[i] == "--regarder" {
                     corps["regarder"] = true
+                } else if commande == "accepter", args[i] == "--toujours" {
+                    toujours = true
                 } else if commande == "accepter", args[i] == "--duree", i + 1 < args.count {
                     i += 1
                     guard let m = Int(args[i]), (1...10080).contains(m) else { return fail("--duree : un nombre de minutes, de 1 à 10080 (7 jours).") }
@@ -198,10 +231,11 @@ enum TailRemoteCLI {
                 }
                 i += 1
             }
+            guard !toujours || corps.count == 2 else { return fail("--toujours ne va pas avec --duree ni --regarder.") }
             guard let r = appeler("POST", "decision", corps) else { return fail(notRunningMsg) }
             guard (r["appareils_modifies"] as? Int ?? 0) > 0 else { return fail("Aucune demande en cours pour cet appareil.") }
             out(commande == "accepter" ? "Accès accordé." : "Accès refusé.")
-            return 0
+            return toujours ? changer(args[2], "toujours") : 0
         }
     }
 

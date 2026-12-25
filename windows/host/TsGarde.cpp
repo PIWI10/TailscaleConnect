@@ -14,8 +14,10 @@
 namespace tv {
 namespace {
 constexpr size_t kMaxReglages = 64 * 1024;
+constexpr size_t kMaxJournal = 512 * 1024;
 
-std::string lire(const std::wstring& chemin) {
+// finSeulement : un fichier plus gros que max est lu par la fin (journal) ; sinon il est ignoré.
+std::string lire(const std::wstring& chemin, size_t max = kMaxReglages, bool finSeulement = false) {
     HANDLE f = CreateFileW(chemin.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
                            OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
     if (f == INVALID_HANDLE_VALUE) return {};
@@ -23,8 +25,11 @@ std::string lire(const std::wstring& chemin) {
     BY_HANDLE_FILE_INFORMATION info{};
     LARGE_INTEGER taille{};
     if (settings::proprietaireDeConfiance(f) && GetFileInformationByHandle(f, &info) && !(info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) &&
-        GetFileSizeEx(f, &taille) && taille.QuadPart > 0 && taille.QuadPart <= static_cast<LONGLONG>(kMaxReglages)) {
-        out.resize(static_cast<size_t>(taille.QuadPart));
+        GetFileSizeEx(f, &taille) && taille.QuadPart > 0 && (finSeulement || taille.QuadPart <= static_cast<LONGLONG>(max))) {
+        LARGE_INTEGER debut{};
+        debut.QuadPart = std::max<LONGLONG>(0, taille.QuadPart - static_cast<LONGLONG>(max));
+        if (debut.QuadPart > 0) SetFilePointerEx(f, debut, nullptr, FILE_BEGIN);
+        out.resize(static_cast<size_t>(taille.QuadPart - debut.QuadPart));
         DWORD lu = 0;
         if (!ReadFile(f, out.data(), static_cast<DWORD>(out.size()), &lu, nullptr)) lu = 0;
         out.resize(lu);
@@ -236,6 +241,60 @@ int Garde::decider(const std::string& nom, bool accepter, int minutes, bool rega
     }
     impl_->cv.notify_all();
     return n;
+}
+
+Garde::Changement Garde::changer(const std::string& nom, const std::string& action, const std::optional<std::vector<tsc_pair_t>>& pairs) {
+    tsc_changement_t res = TSC_CHG_ILLISIBLE;
+    bool ecrit = true;
+    {
+        std::lock_guard lock(impl_->mutex);
+        if (!impl_->demarree || impl_->arret) return {false, "L'hôte démarre ou s'arrête."};
+        impl_->recharger();      // crée le fichier s'il manque
+        const std::wstring chemin = impl_->fichier(L"garde.json"), empreintes = impl_->fichier(L"empreintes.json");
+        const std::string avant = lire(chemin), connues = lire(empreintes);
+        const bool presentes = fs::exists(empreintes);
+        char* apres = tsc_liste_changer(avant.c_str(), presentes ? connues.c_str() : nullptr, pairs ? pairs->data() : nullptr, pairs ? pairs->size() : 0,
+                                        nom.c_str(), action.c_str(), &res);
+        if (apres) {
+            const std::string texte = apres;
+            tsc_liste_liberer(apres);
+            ecrit = fs::writeFileAtomicExclusive(chemin, L"garde", texte.data(), texte.size());
+            if (ecrit) {
+                const char* detail = nullptr;
+                const char* evenement = tsc_changement_evenement(action.c_str(), &detail);
+                impl_->noter(evenement, nom.c_str(), nullptr, detail);
+                impl_->dateReglages = 0;
+                impl_->recharger();
+            }
+        }
+    }
+    impl_->cv.notify_all();
+    if (!ecrit) return {false, "Impossible d'écrire garde.json."};
+    char message[256];
+    tsc_changement_message(res, nom.c_str(), action.c_str(), message, sizeof(message));
+    return {res == TSC_CHG_FAIT, message};
+}
+
+std::string Garde::liste(const std::optional<std::vector<tsc_pair_t>>& pairs) {
+    std::lock_guard lock(impl_->mutex);
+    impl_->recharger();
+    const std::string reglages = lire(impl_->fichier(L"garde.json"));
+    char* json = tsc_liste_json(reglages.c_str(), pairs ? pairs->data() : nullptr, pairs ? pairs->size() : 0);
+    std::string out = json ? json : "{\"appareils\":[]}";
+    tsc_liste_liberer(json);
+    return out;
+}
+
+std::string Garde::historique(size_t max) {
+    std::string journal;
+    {
+        std::lock_guard lock(impl_->mutex);
+        if (impl_->demarree) journal = lire(impl_->fichier(L"journal.jsonl"), kMaxJournal, true);
+    }
+    char* json = tsc_historique_json(journal.c_str(), max);
+    std::string out = json ? json : "{\"evenements\":[]}";
+    tsc_liste_liberer(json);
+    return out;
 }
 
 void Garde::couper(int sessionsFermees) {

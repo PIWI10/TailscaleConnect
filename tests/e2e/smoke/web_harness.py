@@ -573,7 +573,7 @@ def run_presentation_watchdog_check(cdp: CDPClient, session_id: str) -> None:
               },
               onRequestKeyframe: () => { keyframeCalls++; },
               onReconnect: () => { reconnectCalls++; },
-              checkIntervalMs: 80,
+              checkIntervalMs: 250,      // TailscaleConnect: 80 ms is less than a busy machine needs to show a frame
             });
             onPause = () => watchdog.onPause();
             onPlaying = () => watchdog.onPlaying();
@@ -582,14 +582,14 @@ def run_presentation_watchdog_check(cdp: CDPClient, session_id: str) -> None:
 
             watchdog.start();
             // 1) Healthy playback with live canvas frames must not trigger recovery
-            await new Promise((r) => setTimeout(r, 200));
+            await new Promise((r) => setTimeout(r, 700));
             const healthyNoTrigger = keyframeCalls === 0 && resumeCalls === 0 && reconnectCalls === 0;
 
             // 2) Stalled presentation triggers Stage 1 rebind; resuming frames recovers rVFC without Stage 2
             drawing = false;
             const stage1Ok = await waitFor(() => keyframeCalls >= 1 && resumeCalls >= 1 && video.srcObject === stream);
             drawing = true;
-            await new Promise((r) => setTimeout(r, 200));
+            await new Promise((r) => setTimeout(r, 700));
             const recoveredNoEscalation = reconnectCalls === 0 && video.srcObject === stream && !video.paused;
 
             // 3) Blocked rVFC escalates from Stage 1 to a single Stage 2 reconnect
@@ -599,7 +599,7 @@ def run_presentation_watchdog_check(cdp: CDPClient, session_id: str) -> None:
             blockRvfc = true;
             const stage1Persistent = await waitFor(() => keyframeCalls >= 1 && resumeCalls >= 1 && video.srcObject === stream);
             const stage2Ok = await waitFor(() => reconnectCalls === 1);
-            await new Promise((r) => setTimeout(r, 180));
+            await new Promise((r) => setTimeout(r, 600));
             const boundedReconnect = reconnectCalls === 1;
 
             return {

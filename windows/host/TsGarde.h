@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <vector>
+#include "tsc_liste.h"
 
 namespace tv {
 
@@ -51,6 +52,12 @@ public:
     // minutes : 0, durée des réglages ; sinon la session s'arrête au bout de ce temps. regarder : sans rien toucher, pour cette fois.
     int decider(const std::string& nom, bool accepter, int minutes = 0, bool regarder = false);
     void couper(int sessionsFermees);
+
+    // La liste des appareils, pour la commande et le menu de l'icône. pairs vide de valeur : Tailscale ne répond pas.
+    struct Changement { bool fait = false; std::string message; };
+    Changement changer(const std::string& nom, const std::string& action, const std::optional<std::vector<tsc_pair_t>>& pairs);
+    std::string liste(const std::optional<std::vector<tsc_pair_t>>& pairs);
+    std::string historique(size_t max);
     void tour(const std::vector<std::string>& ips);
     // Sessions à fermer parmi ces adresses : appareil retiré de la liste ou refusé, réseau local refermé. Déjà notées au journal.
     std::vector<std::string> aFermer(const std::vector<std::string>& ips);

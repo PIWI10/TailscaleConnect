@@ -44,7 +44,9 @@ final class GardeTests: XCTestCase {
     }
 
     private func lancer(demander: Garde.Demander? = nil) async throws {
-        garde = Garde(dossier: dossier, identifier: { Self.tailnet[$0] }, demander: demander)
+        garde = Garde(dossier: dossier, identifier: { Self.tailnet[$0] }, demander: demander, tailnet: {
+            Self.tailnet.map { .init(dns: $1.nom, id: $1.id, os: "linux", ip: $0, enLigne: true) }
+        })
         serveur = HostHTTPServer(
             webRoot: web, port: 0, garde: garde,
             handler: { try .json(["chemin": $0.path, "local": $0.local]) },
@@ -165,6 +167,36 @@ final class GardeTests: XCTestCase {
         XCTAssertEqual(e.0, 403, e.1)
         XCTAssertEqual(c.0, 403, c.1)
         XCTAssertEqual(l.0, 200, l.1)
+    }
+
+    func testListe() async throws {
+        let ferme = try await distant("100.64.0.11")
+        XCTAssertEqual(ferme.0, 403)
+        // Ajouté pour regarder, puis toujours accepté : il entre sans rien demander, et sans rien toucher.
+        for action in ["regarder", "toujours"] {
+            let r = await garde.changer(nom: "nas", action: action)
+            XCTAssertTrue(r.fait, r.message)
+        }
+        let ouvert = try await distant("100.64.0.11"), copie = try await distant("100.64.0.11", "/api/clipboard")
+        XCTAssertEqual(ouvert.0, 200)
+        XCTAssertEqual(copie.0, 403)
+        let nas = (await garde.liste()["appareils"] as? [[String: Any]])?.first { $0["nom"] as? String == "nas" }
+        XCTAssertEqual(nas?["sans_demander"] as? Bool, true)
+        XCTAssertEqual(nas?["controle"] as? Bool, false)
+        let retire = await garde.changer(nom: "nas", action: "retirer")
+        XCTAssertTrue(retire.fait)
+        let apres = try await distant("100.64.0.11")
+        XCTAssertEqual(apres.0, 403)
+        // Refus : rien n'est écrit.
+        let url = dossier.appendingPathComponent("garde.json"), avant = try String(contentsOf: url, encoding: .utf8)
+        for (nom, action) in [("inconnu", "autoriser"), ("nas", "toujours"), ("nas", "tout"), ("a\"b", "autoriser"), ("", "retirer")] {
+            let r = await garde.changer(nom: nom, action: action)
+            XCTAssertFalse(r.fait, nom + " " + action)
+            XCTAssertFalse(r.message.isEmpty)
+        }
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), avant)
+        let textes = (garde.historique(max: 40)["evenements"] as? [[String: Any]] ?? []).compactMap { $0["texte"] as? String }
+        XCTAssertTrue(textes.contains("retiré de la liste") && textes.contains("entre sans demander"), "\(textes)")
     }
 
     func testFenetre() async throws {

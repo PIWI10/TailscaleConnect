@@ -251,7 +251,11 @@ final class DirectSameDeviceTests: XCTestCase {
 
     @MainActor
     func testSameDeviceCoexistenceAndCrossDeviceTakeover() async throws {
-        let host = HostController()
+        // TailscaleConnect : la garde juge chaque appareil avant l'hôte, comme dans le vrai serveur. .20 regarde seulement.
+        let host = HostController(garde: Garde(reglages: """
+            {"accord_sur_le_pc":false,"reseau_local":true,"appareils":{"lan-203-0-113-5":{},"lan-203-0-113-9":{},"lan-203-0-113-12":{},
+             "lan-203-0-113-15":{},"lan-203-0-113-20":{"controle":false}}}
+            """))
         let token = "A3K9M7"
         host.directConfig = DirectNetworkConfig(enabled: true, port: 7444, token: token)
         defer { host.media.endDirectViewers() }
@@ -295,6 +299,8 @@ final class DirectSameDeviceTests: XCTestCase {
             ]
             if let clientId { payload["clientId"] = clientId }
             let body = try JSONSerialization.data(withJSONObject: payload)
+            let refus = await host.garde.filtrer(ip: clientIP, reseauLocal: true, methode: "POST", chemin: "/api/offer")
+            XCTAssertNil(refus)
             return await host.handle(HostRequest(
                 method: "POST", path: "/api/offer", body: body,
                 local: false, direct: true, directToken: token,
@@ -355,5 +361,12 @@ final class DirectSameDeviceTests: XCTestCase {
         XCTAssertEqual(bAfter, 404)
         XCTAssertEqual(legacyAfter, 404)
         XCTAssertEqual(cAlive, 200)
+
+        // Un appareil qui regarde seulement s'ajoute, sans prendre la place de celui qui contrôle.
+        let vResp = try await sendOffer(clientIP: "203.0.113.20", clientId: "device-v-44444444")
+        XCTAssertEqual(vResp.status, 200)
+        XCTAssertEqual(host.media.sessionCount, 2)
+        let cReste = await statsStatus(cID, clientIP: "203.0.113.15")
+        XCTAssertEqual(cReste, 200)
     }
 }
