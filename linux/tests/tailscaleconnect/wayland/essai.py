@@ -188,16 +188,14 @@ async def appli(nav):
     await pg.wait_for_timeout(5000); im = ecran(); im.save(f"{SORTIE}/appli.png"); im.save("/tmp/qr.png")
     q = dans("zbarimg -q --raw /tmp/qr.png").strip(); dit("un lecteur de QR code y lit le lien", q == "https://atelier.exemple.ts.net:7443", q)
 
-    # Les couleurs : la fenêtre est rouge pendant une session, et l'image reçue doit l'être autant que l'écran.
-    pire = 999
+    # Les couleurs : l'image reçue doit ressembler à l'écran, et nettement moins à l'écran avec rouge et bleu échangés.
+    def moyennes(x): return np.asarray(x.convert("RGB").resize((L, H)), np.float32).reshape(H // 40, 40, L // 40, 40, 3).mean(axis=(1, 3))
+    pire, echange = 999, 0
     for _ in range(4):
-        r, e = await video(pg), ecran()
-        if BUREAU == "kde": r = r.resize(e.size)
-        a1, b1 = (np.asarray(x.convert("RGB").resize((L, H)), np.float32) for x in (r, e)); z = np.abs((a1 - b1).reshape(H // 40, 40, L // 40, 40, 3).mean(axis=(1, 3))).max()
-        if z < pire: pire = z; r.save(f"{SORTIE}/appli-recue.png"); e.save(f"{SORTIE}/appli-ecran.png")
+        r, e = moyennes(await video(pg)), moyennes(ecran()); z = np.abs(r - e).max()
+        if z < pire: pire, echange = z, np.abs(r - e[:, :, ::-1]).max()
         await pg.wait_for_timeout(500)
-    rouge = np.asarray(e, np.int16); rouge = ((rouge[:, :, 0] - rouge[:, :, 2]) > 60).sum(); bleu = np.asarray(r, np.int16); bleu = ((bleu[:, :, 2] - bleu[:, :, 0]) > 60).sum() if BUREAU == "kde" else 0
-    dit("mêmes couleurs à l'écran et dans l'image reçue", pire < 14 and rouge > 200 and bleu < 200, f"écart {pire:.0f}, rouge {rouge}, bleu {bleu}")
+    dit("mêmes couleurs à l'écran et dans l'image reçue", pire < 14 and echange > pire * 2, f"écart {pire:.0f}, rouge et bleu échangés {echange:.0f}")
 
     async def cliquer_mot(mot):
         i = ecran(); p = m.chercher_texte(i, mot)
@@ -205,7 +203,13 @@ async def appli(nav):
         x0, y0, l, h = await pg.evaluate(CADRE)
         await pg.mouse.click(x0 + int(p[0]) * l / i.size[0], y0 + int(p[1]) * h / i.size[1]); await pg.wait_for_timeout(1500); return True
     ok = await cliquer_mot("Copier"); c = m.api("/api/clipboard"); dit("« Copier le lien » le met dans le presse-papiers", ok and "https://atelier.exemple.ts.net:7443" in c[1], (ok, c))
-    ok = await cliquer_mot("Historique"); ecran().save(f"{SORTIE}/appli-historique.png"); i = m.lu(ecran()); dit("la page Historique s'ouvre", ok and any(x in i.lower() for x in ("connexions", "en ce moment", "connecte en", "connecté en")), (ok, i[-200:]))
+    def page_ouverte(mot):      # l'onglet choisi est le seul des trois en blanc
+        i = ecran()
+        for x0, y0, x1, y1 in m.boutons_blancs(i):
+            i.crop((x0 + 10, y0 + 2, x1 - 10, y1 - 2)).convert("L").resize(((x1 - x0 - 20) * 4, (y1 - y0 - 4) * 4)).save("/tmp/ocr.png")
+            if mot in dans("tesseract /tmp/ocr.png - --psm 7 2>/dev/null"): return True
+        return False
+    ok = await cliquer_mot("Historique"); ecran().save(f"{SORTIE}/appli-historique.png"); dit("la page Historique s'ouvre", ok and page_ouverte("Historique"), ok)
     ok = await cliquer_mot("Appareils"); ecran().save(f"{SORTIE}/appli-appareils.png"); i = m.lu(ecran()); dit("la page Appareils montre le téléphone", ok and "telephone-test" in i, ok)
     ok = await cliquer_mot("couper"); fini = False
     for _ in range(20):
