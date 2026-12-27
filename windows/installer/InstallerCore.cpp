@@ -656,7 +656,7 @@ bool performUninstall(std::wstring &errOut, uint32_t *codeOut) {
         si.cb = sizeof(si);
         PROCESS_INFORMATION pi{};
         if (CreateProcessW(psExe.c_str(), cleanup.commandLine.data(), nullptr, nullptr, FALSE,
-                           DETACHED_PROCESS | CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,
+                           CREATE_NO_WINDOW | CREATE_UNICODE_ENVIRONMENT,      // avec DETACHED_PROCESS, PowerShell ne démarre pas
                            cleanup.environmentBlock.data(), nullptr, &si, &pi)) {
             CloseHandle(pi.hThread);
             CloseHandle(pi.hProcess);

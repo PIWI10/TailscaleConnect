@@ -82,10 +82,12 @@ inline DeferredUninstallCleanup buildDeferredUninstallCleanup(
     if (delayMs > 0) {
         script += L"Start-Sleep -Milliseconds " + std::to_wstring(delayMs) + L"; ";
     }
+    // Un antivirus ou un processus qui finit peut encore tenir le fichier : quelques essais, pas un seul.
+    script += L"for ($i = 0; $i -lt 20 -and $env:TR_UNINSTALL_DIR -and (Test-Path -LiteralPath $env:TR_UNINSTALL_DIR); $i++) { if ($i) { Start-Sleep -Milliseconds 500 }; ";
     script +=
         L"if ($env:TR_UNINSTALL_HOST) { Remove-Item -LiteralPath $env:TR_UNINSTALL_HOST -Force -ErrorAction SilentlyContinue }; "
         L"if ($env:TR_UNINSTALL_LEGACY) { Remove-Item -LiteralPath $env:TR_UNINSTALL_LEGACY -Force -ErrorAction SilentlyContinue }; "
-        L"if ($env:TR_UNINSTALL_DIR) { try { [System.IO.Directory]::Delete($env:TR_UNINSTALL_DIR, $false) } catch {} }";
+        L"if ($env:TR_UNINSTALL_DIR) { try { [System.IO.Directory]::Delete($env:TR_UNINSTALL_DIR, $false) } catch {} } }";
     DeferredUninstallCleanup out;
     out.commandLine = L"\"" + psExe + L"\" -NoProfile -NonInteractive -WindowStyle Hidden -Command \"" + script + L"\"";
     out.environmentBlock = buildChildEnvironmentBlock(
