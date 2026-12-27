@@ -1,54 +1,50 @@
 <!-- vitrine:debut -->
-<p align="center">
-  <img src="docs/vitrine/logo.png" width="200" alt="TailscaleConnect logo">
-</p>
+<p align="center"><img src="docs/vitrine/banniere.png" width="100%" alt="TailscaleConnect: your PC in your phone's browser, with your say-so. A phone drawing a smiling heart in Paint on the PC, next to the Omarchy widget during a session."></p>
 
-<h1 align="center">TailscaleConnect: remote desktop over Tailscale, with your say-so</h1>
-
-<p align="center"><b>Your Omarchy desktop from your phone, over Tailscale, and nothing gets in without your approval.</b></p>
+<h3 align="center">Remote desktop over Tailscale for Windows, Mac and Linux.<br>Nothing to install on the phone. Nobody gets in until you say so.</h3>
 
 <p align="center">
-  A hardened fork of <a href="https://github.com/LewisOrton/tailremote">TailRemote</a>: device allow-list pinned to Tailscale IDs, Accept / Refuse on the PC, view-only devices, red border and one-key cut-off.<br>
-  Driven from a glass Tailscale widget in the Omarchy bar. Any browser is the viewer, nothing to install on the phone.
+  <a href="https://github.com/PIWI10/TailscaleConnect/releases/latest"><b>⬇ Download</b></a> ·
+  <a href="https://github.com/PIWI10/TailscaleConnect/releases/download/v0.7.0/tailscaleconnect-0.7.0.mp4"><b>▶ Watch with sound (40 s)</b></a> ·
+  <a href="#get-started">Get started</a> ·
+  <a href="#why">Why this fork</a> ·
+  <a href="#how-it-compares">Compare</a> ·
+  <a href="README.fr.md">🇫🇷 Français</a>
 </p>
-
-<p align="center">
-  <img src="docs/vitrine/badge-1.png" height="24" alt="C11: WebRTC + NVENC">
-  <img src="docs/vitrine/badge-2.png" height="24" alt="QML: Quickshell widget">
-  <img src="docs/vitrine/badge-3.png" height="24" alt="Tailscale: tailnet only">
-  <img src="docs/vitrine/badge-4.png" height="24" alt="licence: AGPL-3.0">
-</p>
-
-<p align="center">
-  <a href="#why">Why</a> ·
-  <a href="#the-bar-widget">The bar widget</a> ·
-  <a href="#install">Install</a> ·
-  <a href="#usage">Usage</a> ·
-  <a href="#how-it-compares">How it compares</a> ·
-  <a href="#under-the-hood">Under the hood</a> ·
-  <a href="#known-limits">Known limits</a>
-</p>
-
-<p align="center">
-  <a href="#install"><img src="docs/vitrine/bouton-1.png" height="36" alt="Install"></a>
-  <a href="#why"><img src="docs/vitrine/bouton-2.png" height="36" alt="Why this fork"></a>
-</p>
-
-<p align="center">
-  <img src="docs/vitrine/hero.png" width="100%" alt="The glass widget: ready, with its link and your other computers, and during a session (demo data in every screenshot).">
-</p>
-<p align="center"><sub>The glass widget: ready, with its link and your other computers, and during a session (demo data in every screenshot).</sub></p>
 <!-- vitrine:fin -->
 
-> 🇫🇷 [Lire en français](README.fr.md)
+<p align="center"><a href="https://github.com/PIWI10/TailscaleConnect/releases/download/v0.7.0/tailscaleconnect-0.7.0.mp4"><img src="docs/tailscaleconnect/demo.webp" width="100%" alt="The film: drawing on a PC from a phone, access requests, rights for each device, cutting everything with one shortcut"></a></p>
+<p align="center"><sub>Real session: a phone-sized browser drives a Windows 11 PC. Waiting times are cut; device names are examples.</sub></p>
 
-## Demo
+| | |
+|:---:|:---:|
+| <img src="docs/vitrine/film-1.jpg" alt="Typing in Notepad on the PC from the phone"><br>**Your PC, live**<br>See it, touch it, type on it, emoji included. Any recent browser will do | <img src="docs/vitrine/film-2.jpg" alt="Access requests on Omarchy, Windows and Mac"><br>**You open the door**<br>A new device asks first, on the PC. No answer means no |
+| <img src="docs/vitrine/film-3.jpg" alt="Rights of each device in the Omarchy widget and the Windows menu"><br>**Rights for each device**<br>Control, watch only, for 15 minutes, or always accepted | <img src="docs/vitrine/film-4.jpg" alt="Super Ctrl Alt Escape cuts every session"><br>**One move, everyone is out**<br>`Super+Ctrl+Alt+Esc` on Omarchy, one click everywhere else |
 
-![TailscaleConnect demo: the bar widget on the PC and the phone's browser side by side](docs/tailscaleconnect/demo.webp)
+- **Stays on your tailnet**: no account to create, no cloud in the middle, no call to anyone's update server
+- **Pinned identities**: a stranger who takes your phone's name is refused, its Tailscale ID is not the same
+- **You always see it**: red banner or border while somebody is connected, and a history of every visit and refusal
+- **Small**: 0.4 to 1.3 MB to download, hardware video when your machine has it
+- **Free and open source** (AGPL-3.0), built on Lewis Orton's excellent [TailRemote](https://github.com/LewisOrton/tailremote)
 
-The phone (Chrome on an Android emulator, over the tailnet) opens the PC's page; the PC asks for approval; once
-accepted the desktop streams to the phone and the bar turns red; **Cut everything** ends it. Demo data only.
-[Full-quality MP4](https://github.com/PIWI10/TailscaleConnect/releases/download/v0.1.0/tailscaleconnect-demo.mp4).
+## Get started
+
+You need [Tailscale](https://tailscale.com/download) on the PC and on the phone, on the same tailnet, with
+[HTTPS certificates](https://login.tailscale.com/admin/dns) turned on once.
+
+| Your computer | Take this from the [latest release](https://github.com/PIWI10/TailscaleConnect/releases/latest) | Then |
+|---|---|---|
+| **Windows 10/11** | `…-windows-x64-setup-unsigned.exe` | not signed yet: *More info*, then *Run anyway* |
+| **Mac** (Apple Silicon) | `…-macos-arm64-unsigned.dmg` | not signed yet: *Privacy & Security > Open Anyway*, then allow Screen Recording and Accessibility |
+| **Linux Mint, Ubuntu, Debian** | `tailscaleconnect_…_amd64.deb` | `sudo apt install ./tailscaleconnect_*_amd64.deb` and `sudo tailscale set --operator=$USER` |
+| **Omarchy, Arch** | `tailscaleconnect-…-x86_64.pkg.tar.zst` | `sudo pacman -U …`, `tailscaleconnect-widget`, `omarchy restart shell` |
+
+1. Start it, and allow your phone: **Appareils** in the widget, the window or the icon's menu.
+2. Open `https://<your-pc>.<your-tailnet>.ts.net:7443` on the phone (on Linux, scan the QR code).
+3. Accept on the PC. That's it.
+
+The guard's windows and menus are **in French** for now. Windows and macOS are new: see
+[what was checked and what was not](docs/tailscaleconnect/WINDOWS-MACOS.md).
 
 ## Why
 
@@ -107,7 +103,7 @@ Who may connect and what the PC shows during a session are compared with TailRem
 TailscaleConnect replaces Omarchy's Tailscale widget with a glass one: the tailnet, the remote desktop and your
 machines in a single popup.
 
-The popups are shown in the header above. In the bar, during a session:
+The popups are shown further down. In the bar, during a session:
 
 <p><img src="docs/tailscaleconnect/pastille-session.png" height="44" alt="Bar pill during a session"></p>
 

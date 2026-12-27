@@ -6,11 +6,15 @@ Bureau à distance pour Omarchy par Tailscale, où rien n'entre sans ton accord.
 
 ## Démo
 
-![Démo de TailscaleConnect : le widget de la barre sur le PC et le navigateur du téléphone côte à côte](docs/tailscaleconnect/demo.webp)
+<p align="center"><img src="docs/vitrine/banniere.png" width="100%" alt="TailscaleConnect : ton PC dans le navigateur de ton téléphone, avec ton accord"></p>
 
-Le téléphone (Chrome sur un Android virtuel, par le tailnet) ouvre la page du PC ; le PC demande l'accord ; une fois
-accepté, le bureau s'affiche sur le téléphone et la barre passe au rouge ; **Tout couper** met fin à la session.
-Données de démo uniquement. [MP4 en pleine qualité](https://github.com/PIWI10/TailscaleConnect/releases/download/v0.1.0/tailscaleconnect-demo.mp4).
+**Ton PC Windows, Mac ou Linux dans le navigateur de ton téléphone, par Tailscale. Personne n'entre sans ton accord.**
+
+<p align="center"><a href="https://github.com/PIWI10/TailscaleConnect/releases/download/v0.7.0/tailscaleconnect-0.7.0.mp4"><img src="docs/tailscaleconnect/demo.webp" width="100%" alt="Le film : dessiner sur un PC depuis un téléphone, accepter une demande, choisir les droits, tout couper"></a></p>
+
+Vraie session : un navigateur de la taille d'un téléphone pilote un PC Windows 11. Les temps d'attente sont coupés, les noms d'appareils
+sont des exemples. [Voir avec le son (40 s)](https://github.com/PIWI10/TailscaleConnect/releases/download/v0.7.0/tailscaleconnect-0.7.0.mp4).
+Windows et Mac : [installer et limites connues](docs/tailscaleconnect/WINDOWS-MACOS.fr.md).
 
 ## Pourquoi
 
