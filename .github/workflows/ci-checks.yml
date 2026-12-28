@@ -16,7 +16,10 @@ on:
       - 'tailrtc/**'
       - 'linux/**'
       - 'macos/**'
+      - 'windows/**'
+      - 'omarchy/**'
       - 'shared/**'
+      - 'scripts/tailscaleconnect-langue.py'
       - '.github/workflows/ci-checks.yml'
       - '.github/workflows/release.yml'
   workflow_dispatch:
