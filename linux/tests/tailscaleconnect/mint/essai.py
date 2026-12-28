@@ -296,7 +296,7 @@ async def accord(nav):
     avant = lu(ecran())
     r = dans("/out/tailscaleconnect-banc accepter telephone-test --duree 15 --port 17472"); await asyncio.sleep(2.5)
     im = ecran(); im.save(f"{SORTIE}/repondue.png")
-    dit("répondu par la commande : la demande disparaît", "Refuser" in avant and "15 min" in r and "Refuser" not in lu(im), (r, "Refuser" in avant))
+    dit("répondu par la commande : la demande disparaît", "Refuse" in avant and "15 min" in r and "Refuse" not in lu(im), (r, "Refuse" in avant))
     dit("et la session s'ouvre", await video(pg, 40) is not None)
     await ctx.close()
 
@@ -350,16 +350,16 @@ async def appli(nav):
     await asyncio.sleep(3); im = ecran(); im.save(f"{SORTIE}/appli.png")
     dit("la fenêtre s'ouvre", bool(f))
     im.save("/tmp/qr.png"); q = dans("zbarimg -q --raw /tmp/qr.png").strip(); dit("un lecteur de QR code y lit le lien", q == "https://atelier.exemple.ts.net:7443", q)
-    ok = cliquer_dans(f, "Copier"); await asyncio.sleep(0.6)
+    ok = cliquer_dans(f, "Copy"); await asyncio.sleep(0.6)
     t = dans("timeout 3 xclip -selection clipboard -o"); dit("« Copier le lien » le met dans le presse-papiers", ok and t == "https://atelier.exemple.ts.net:7443", (ok, t))
     ctx, pg = await ouvrir(nav, attendre=False); await asyncio.sleep(7)
     ecran().save(f"{SORTIE}/appli-demande.png")
-    ok = cliquer_dans(f, "Cette", -65);      # « 1 h » est juste à gauche de « Cette fois »
-    await asyncio.sleep(0.6); ok = cliquer_dans(f, "Accepter") and ok
+    ok = cliquer_dans(f, "time", -90);      # « 1 h » est juste à gauche de « This time »
+    await asyncio.sleep(0.6); ok = cliquer_dans(f, "Accept") and ok
     dit("« 1 h » puis « Accepter » ouvrent la session", await video(pg, 60) is not None and ok, ok)
     e = json.loads(dans("/tmp/tsc garde --json")); v = next((v for v in e["etat"]["vus"] if v["etat"] == "accorde"), {}); dit("pour la durée choisie", v.get("limite") is True and 3400 < v.get("reste_s", 0) <= 3600, v)
     await asyncio.sleep(3); ecran().save(f"{SORTIE}/appli-session.png")
-    ok = cliquer_dans(f, "couper"); await asyncio.sleep(3)
+    ok = cliquer_dans(f, "everyone"); await asyncio.sleep(3)
     dit("« Tout couper » ferme la session", ok and json.loads(dans("/tmp/tsc garde --json"))["etat"]["sessions"] == 0)
     dans(f"xdotool windowactivate --sync {f} key --clearmodifiers alt+F4"); await asyncio.sleep(1.5)
     dit("fermer la fenêtre garde l'icône", a.poll() is None and not dans("xdotool search --onlyvisible --class tailscaleconnect").strip()); ecran().save(f"{SORTIE}/appli-icone.png")

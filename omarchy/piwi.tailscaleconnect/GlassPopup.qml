@@ -5,6 +5,7 @@ import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Widgets
 import qs.Commons
+import qs.Commons as Commons
 
 import "Icons.js" as Icons
 
@@ -24,6 +25,9 @@ PopupWindow {
 
   signal advancedRequested()
 
+  // Textes : i18n/en.json et i18n/fr.json, dans la langue choisie sous Omarchy (anglais par défaut).
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+
   readonly property string sans: "Adwaita Sans"
   readonly property color onColor: "#5ccf99"
   readonly property color redColor: "#e5484d"
@@ -41,7 +45,7 @@ PopupWindow {
   }
   readonly property bool demo: String(demoFile.text() || "").trim() === "1"
   readonly property var demoMachines: [
-    { DisplayName: "bureau", OS: "windows", Online: true, TailscaleIPs: ["100.64.0.5"] },
+    { DisplayName: strings.t("demo.desktop"), OS: "windows", Online: true, TailscaleIPs: ["100.64.0.5"] },
     { DisplayName: "nas", OS: "linux", Online: true, TailscaleIPs: ["100.64.0.2"] },
     { DisplayName: "pixel-demo", OS: "android", Online: true, TailscaleIPs: ["100.64.0.3"] },
     { DisplayName: "macbook", OS: "macOS", Online: false, TailscaleIPs: ["100.64.0.4"] }
@@ -74,15 +78,15 @@ PopupWindow {
   onPageChanged: { armedDevice = ""; if (page !== "") pageFlick.contentY = 0; if (tailscaleconnect && page === "appareils") tailscaleconnect.refreshDevices(); if (tailscaleconnect && page === "historique") tailscaleconnect.refreshEvents() }
   readonly property var demoDevices: [
     { nom: "pixel-demo", os: "android", ip: "100.64.0.3", en_ligne: true, connu: true, autorise: true, controle: true, sans_demander: true },
-    { nom: "tablette", os: "iOS", ip: "100.64.0.6", en_ligne: false, connu: true, autorise: true, controle: false },
-    { nom: "bureau", os: "windows", ip: "100.64.0.5", en_ligne: true, connu: true, autorise: false, controle: false },
+    { nom: strings.t("demo.tablet"), os: "iOS", ip: "100.64.0.6", en_ligne: false, connu: true, autorise: true, controle: false },
+    { nom: strings.t("demo.desktop"), os: "windows", ip: "100.64.0.5", en_ligne: true, connu: true, autorise: false, controle: false },
     { nom: "nas", os: "linux", ip: "100.64.0.2", en_ligne: true, connu: true, autorise: false, controle: false }
   ]
   readonly property var demoEvents: [
-    { quand: "2026-01-15T21:04", genre: "session", appareil: "pixel-demo", texte: "connecté", en_cours: false, duree_s: 2520 },
-    { quand: "2026-01-15T20:58", genre: "refus", appareil: "nas", texte: "refusé : pas sur la liste", en_cours: false, duree_s: -1 },
-    { quand: "2026-01-15T18:30", genre: "liste", appareil: "tablette", texte: "autorisé : regarder seulement", en_cours: false, duree_s: -1 },
-    { quand: "2026-01-14T09:12", genre: "session", appareil: "pixel-demo", texte: "connecté", en_cours: false, duree_s: 900 }
+    { quand: "2026-01-15T21:04", genre: "session", appareil: "pixel-demo", texte: strings.t("demo.connected"), en_cours: false, duree_s: 2520 },
+    { quand: "2026-01-15T20:58", genre: "refus", appareil: "nas", texte: strings.t("demo.refused"), en_cours: false, duree_s: -1 },
+    { quand: "2026-01-15T18:30", genre: "liste", appareil: strings.t("demo.tablet"), texte: strings.t("demo.allowed"), en_cours: false, duree_s: -1 },
+    { quand: "2026-01-14T09:12", genre: "session", appareil: "pixel-demo", texte: strings.t("demo.connected"), en_cours: false, duree_s: 900 }
   ]
   readonly property var deviceList: demo ? demoDevices : (tailscaleconnect ? tailscaleconnect.allDevices : [])
   readonly property var eventList: demo ? demoEvents : (tailscaleconnect ? tailscaleconnect.events : [])
@@ -93,22 +97,23 @@ PopupWindow {
   }
   function minutesText(m) { return m % 60 === 0 ? (m / 60) + " h" : m > 60 ? Math.floor(m / 60) + " h " + (m % 60) : m + " min" }
   function connectedText(v) {
-    var t = v.nom + (v.regarder || !canControl(v.nom) ? " regarde ce PC" : " voit et contrôle ce PC")
-    return v.limite ? t + "  ·  encore " + Math.max(1, Math.ceil(v.reste_s / 60)) + " min" : t
+    var t = strings.t(v.regarder || !canControl(v.nom) ? "session.watching" : "session.controlling").arg(v.nom)
+    return v.limite ? t + "  ·  " + strings.t("session.minutesLeft").arg(Math.max(1, Math.ceil(v.reste_s / 60))) : t
   }
   function eventText(e) {
-    if (e.en_cours) return e.texte + " en ce moment"
-    if (e.duree_s < 0) return e.texte + (e.fois > 1 ? "  ·  " + e.fois + " fois" : "")
+    if (e.en_cours) return strings.t("history.now").arg(e.texte)
+    if (e.duree_s < 0) return e.texte + (e.fois > 1 ? "  ·  " + strings.tn("history.times", e.fois).arg(e.fois) : "")
     return e.texte + " " + (e.duree_s < 60 ? e.duree_s + " s" : minutesText(Math.round(e.duree_s / 60)))
   }
   function eventDate(q) {
-    var d = q.slice(8, 10) + "/" + q.slice(5, 7)
+    var jour = new Date(parseInt(q.slice(0, 4), 10), parseInt(q.slice(5, 7), 10) - 1, parseInt(q.slice(8, 10), 10))
+    var d = Qt.locale(strings.t("locale")).toString(jour, strings.t("date.dayMonth"))
     return (q.slice(0, 10) === Qt.formatDate(new Date(), "yyyy-MM-dd") ? "" : d + "  ") + q.slice(11, 16)
   }
   property string copiedKey: ""
   // « Mes appareils » (comme le panneau de TailRemote) : ordinateurs où TailscaleConnect tourne → Connecter.
   readonly property var demoComputers: [
-    { nom: "bureau", os: "windows", ip: "100.64.0.5", url: "https://bureau.exemple.ts.net:7443", actif: true },
+    { nom: strings.t("demo.desktop"), os: "windows", ip: "100.64.0.5", url: "https://bureau.exemple.ts.net:7443", actif: true },
     { nom: "nas", os: "linux", ip: "100.64.0.2", url: "", actif: false }
   ]
   readonly property var computerList: demo ? demoComputers : (tailscaleconnect ? tailscaleconnect.computers : [])
@@ -149,18 +154,18 @@ PopupWindow {
     return tailscale.selfName || "Tailscale"
   }
   function tsSubtitle() {
-    if (demo) return "Connecté  ·  100.64.0.1"
-    if (!tailscale || !tailscale.installed) return "Tailscale n'est pas installé"
-    if (tsLogin) return "Connexion à Tailscale requise"
-    if (tsOn) return "Connecté" + (tailscale.selfIp ? "  ·  " + tailscale.selfIp : "")
-    return "Déconnecté du tailnet"
+    if (demo) return strings.t("tailnet.connected") + "  ·  100.64.0.1"
+    if (!tailscale || !tailscale.installed) return strings.t("tailnet.notInstalled")
+    if (tsLogin) return strings.t("tailnet.loginNeeded")
+    if (tsOn) return strings.t("tailnet.connected") + (tailscale.selfIp ? "  ·  " + tailscale.selfIp : "")
+    return strings.t("tailnet.disconnected")
   }
   function lcSubtitle() {
-    if (!tailscaleconnect || !tailscaleconnect.installed) return "TailscaleConnect n'est pas installé"
-    if (!lcRunning) return "Arrêté"
-    if (lcSession) return tailscaleconnect.sessions === 1 ? "1 session en cours" : tailscaleconnect.sessions + " sessions en cours"
+    if (!tailscaleconnect || !tailscaleconnect.installed) return strings.t("remote.notInstalled")
+    if (!lcRunning) return strings.t("remote.off")
+    if (lcSession) return strings.tn("remote.sessions", tailscaleconnect.sessions).arg(tailscaleconnect.sessions)
     var n = tailscaleconnect.devices.length
-    return "Prêt · " + (n === 0 ? "aucun appareil autorisé" : n === 1 ? "1 appareil autorisé" : n + " appareils autorisés")
+    return n === 0 ? strings.t("remote.readyNone") : strings.tn("remote.ready", n).arg(n)
   }
 
   onOpenChanged: {
@@ -479,7 +484,7 @@ PopupWindow {
                 spacing: 3
                 Label {
                   width: parent.width
-                  text: "Bureau à distance"
+                  text: strings.t("remote.title")
                   font.pixelSize: 16
                   font.weight: Font.DemiBold
                   color: "white"
@@ -530,7 +535,7 @@ PopupWindow {
                 Label {
                   x: 14; y: 30
                   width: parent.width - 28
-                  text: modelData.ip + (ask.control ? " veut voir et contrôler ce PC" : " veut voir ce PC")
+                  text: strings.t(ask.control ? "ask.control" : "ask.watch").arg(modelData.ip)
                   font.pixelSize: 11
                   color: Qt.rgba(1, 1, 1, 0.5)
                 }
@@ -545,7 +550,7 @@ PopupWindow {
                       h: 26; fontSize: 11
                       width: (ask.width - 38) / 4
                       solid: ask.minutes === modelData
-                      label: modelData < 0 ? "Toujours" : modelData === 0 ? "Cette fois" : root.minutesText(modelData)
+                      label: modelData < 0 ? strings.t("ask.always") : modelData === 0 ? strings.t("ask.thisTime") : root.minutesText(modelData)
                       onClicked: ask.minutes = modelData
                     }
                   }
@@ -562,7 +567,7 @@ PopupWindow {
                     width: answers.part
                     h: 30; fontSize: 12; iconSize: 14
                     icon: Icons.close
-                    label: "Refuser"
+                    label: strings.t("action.refuse")
                     enabled: !!root.tailscaleconnect && !root.tailscaleconnect.busy
                     onClicked: root.tailscaleconnect.refuse(modelData.nom)
                   }
@@ -571,7 +576,7 @@ PopupWindow {
                     width: answers.part
                     h: 30; fontSize: 12; iconSize: 14
                     icon: Icons.eye
-                    label: "Regarder"
+                    label: strings.t("action.watch")
                     enabled: !!root.tailscaleconnect && !root.tailscaleconnect.busy && ask.minutes >= 0
                     onClicked: root.tailscaleconnect.accept(modelData.nom, ask.minutes, true)
                   }
@@ -580,7 +585,7 @@ PopupWindow {
                     h: 30; fontSize: 12; iconSize: 14
                     solid: true
                     icon: Icons.check
-                    label: "Accepter"
+                    label: strings.t("action.accept")
                     enabled: !!root.tailscaleconnect && !root.tailscaleconnect.busy
                     onClicked: root.tailscaleconnect.accept(modelData.nom, ask.minutes, false)
                   }
@@ -618,7 +623,7 @@ PopupWindow {
               iconSize: 16
               tint: root.redColor
               icon: Icons.cutAll
-              label: "Tout couper   ·   Super+Ctrl+Alt+Échap"
+              label: strings.t("action.disconnectAll")
               enabled: !!root.tailscaleconnect && !root.tailscaleconnect.busy
               onClicked: root.tailscaleconnect.cutAll()
             }
@@ -654,7 +659,7 @@ PopupWindow {
                 spacing: 1
                 Label {
                   width: parent.width
-                  text: root.copiedKey === "lien" ? "Lien copié" : "Lien de connexion"
+                  text: root.copiedKey === "lien" ? strings.t("link.copied") : strings.t("link.title")
                   font.pixelSize: 11
                   color: root.copiedKey === "lien" ? root.onColor : Qt.rgba(1, 1, 1, 0.5)
                 }
@@ -739,8 +744,8 @@ PopupWindow {
               visible: root.linkReady
               width: lcColumn.width
               text: root.lcRunning
-                  ? "Ouvre ce lien sur n'importe lequel de tes appareils autorisés (téléphone, tablette, autre PC) connecté au tailnet."
-                  : "Active le bureau à distance pour que ce lien réponde."
+                  ? strings.t("link.help")
+                  : strings.t("link.helpOff")
               font.pixelSize: 11
               color: Qt.rgba(1, 1, 1, 0.5)
               wrapMode: Text.Wrap
@@ -757,7 +762,7 @@ PopupWindow {
                 anchors.right: autostartSwitch.left
                 anchors.rightMargin: 10
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Lancer au démarrage"
+                text: strings.t("remote.autostart")
                 font.pixelSize: 12
                 color: Qt.rgba(1, 1, 1, 0.75)
               }
@@ -779,7 +784,7 @@ PopupWindow {
               width: lcColumn.width
               spacing: 8
               Repeater {
-                model: [{ page: "appareils", label: "Appareils", icon: Icons.devices }, { page: "historique", label: "Historique", icon: Icons.history }]
+                model: [{ page: "appareils", label: strings.t("devices.tab"), icon: Icons.devices }, { page: "historique", label: strings.t("history.tab"), icon: Icons.history }]
                 delegate: GlassButton {
                   required property var modelData
                   width: (lcColumn.width - 8) / 2
@@ -807,7 +812,7 @@ PopupWindow {
         // ------------------------------------------------- page : appareils ou historique
         SectionTitle {
           visible: root.page !== ""
-          text: root.page === "appareils" ? "QUI PEUT SE CONNECTER À CE PC" : "DERNIÈRES CONNEXIONS ET REFUS"
+          text: root.page === "appareils" ? strings.t("devices.title") : strings.t("history.title")
         }
         Flickable {
           id: pageFlick
@@ -827,7 +832,7 @@ PopupWindow {
             Label {
               visible: root.page === "appareils" ? root.deviceList.length === 0 : root.eventList.length === 0
               width: parent.width
-              text: root.page === "appareils" ? "Aucun appareil trouvé. Tailscale est-il connecté ?" : "Rien pour l'instant."
+              text: root.page === "appareils" ? strings.t("devices.none") : strings.t("history.none")
               font.pixelSize: 12
               color: Qt.rgba(1, 1, 1, 0.5)
             }
@@ -866,8 +871,9 @@ PopupWindow {
                   Label { width: parent.width; text: dev.modelData.nom; font.pixelSize: 13; font.weight: Font.Medium }
                   Label {
                     width: parent.width
-                    text: dev.modelData.autorise ? (dev.modelData.controle ? "Voit et contrôle" : "Regarde seulement") + (dev.modelData.sans_demander ? "  ·  sans demander" : "") + (dev.modelData.connu ? "" : "  ·  plus sur le tailnet")
-                                                 : dev.modelData.ip + (dev.modelData.en_ligne ? "" : "  ·  hors ligne")
+                    text: dev.modelData.autorise ? strings.t(dev.modelData.controle ? "devices.controls" : "devices.watches") + (dev.modelData.sans_demander ? "  ·  " + strings.t("devices.withoutAsking") : "")
+                                                   + (dev.modelData.connu ? "" : "  ·  " + strings.t("devices.gone"))
+                                                 : dev.modelData.ip + (dev.modelData.en_ligne ? "" : "  ·  " + strings.t("devices.offline"))
                     font.pixelSize: 11
                     font.features: ({ "tnum": 1 })
                     color: dev.modelData.autorise ? root.onColor : Qt.rgba(1, 1, 1, 0.5)
@@ -880,7 +886,7 @@ PopupWindow {
                   y: 8
                   GlassButton {
                     h: 28; fontSize: 12; iconSize: 14
-                    label: dev.armed ? "Annuler" : dev.modelData.autorise ? "Changer" : "Autoriser"
+                    label: dev.armed ? strings.t("action.cancel") : dev.modelData.autorise ? strings.t("action.change") : strings.t("action.allow")
                     enabled: !!root.tailscaleconnect && !root.tailscaleconnect.busy
                     onClicked: root.armedDevice = dev.armed ? "" : dev.modelData.nom
                   }
@@ -896,7 +902,7 @@ PopupWindow {
                     width: devChoice.part
                     h: 30; fontSize: 12; iconSize: 14
                     icon: Icons.cursor
-                    label: "Contrôler"
+                    label: strings.t("action.control")
                     solid: dev.modelData.autorise && dev.modelData.controle
                     onClicked: { root.armedDevice = ""; root.tailscaleconnect.allow(dev.modelData.nom, false) }
                   }
@@ -904,7 +910,7 @@ PopupWindow {
                     width: devChoice.part
                     h: 30; fontSize: 12; iconSize: 14
                     icon: Icons.eye
-                    label: "Regarder"
+                    label: strings.t("action.watch")
                     solid: dev.modelData.autorise && !dev.modelData.controle
                     onClicked: { root.armedDevice = ""; root.tailscaleconnect.allow(dev.modelData.nom, true) }
                   }
@@ -914,7 +920,7 @@ PopupWindow {
                     h: 30; fontSize: 12; iconSize: 14
                     tint: root.redColor
                     icon: Icons.close
-                    label: "Retirer"
+                    label: strings.t("action.remove")
                     onClicked: { root.armedDevice = ""; root.tailscaleconnect.remove(dev.modelData.nom) }
                   }
                 }
@@ -927,7 +933,7 @@ PopupWindow {
                     width: (dev.width - 22) / 2
                     h: 30; fontSize: 12; iconSize: 14
                     icon: Icons.shieldLock
-                    label: "Demander l'accord"
+                    label: strings.t("action.askMe")
                     solid: !dev.modelData.sans_demander
                     onClicked: { root.armedDevice = ""; root.tailscaleconnect.trust(dev.modelData.nom, false) }
                   }
@@ -935,7 +941,7 @@ PopupWindow {
                     width: (dev.width - 22) / 2
                     h: 30; fontSize: 12; iconSize: 14
                     icon: Icons.check
-                    label: "Toujours accepter"
+                    label: strings.t("action.alwaysAccept")
                     solid: dev.modelData.sans_demander === true
                     onClicked: { root.armedDevice = ""; root.tailscaleconnect.trust(dev.modelData.nom, true) }
                   }
@@ -986,8 +992,8 @@ PopupWindow {
         // ------------------------------------------------------------- machines
         SectionTitle {
           visible: root.page === "" && root.machines.length > 0
-          text: "MACHINES  ·  " + root.onlineCount + " EN LIGNE SUR " + root.machines.length
-                + (root.connectableCount > 0 ? "  ·  " + root.connectableCount + " PILOTABLE" : "")
+          text: strings.t("machines.title").arg(root.onlineCount).arg(root.machines.length)
+                + (root.connectableCount > 0 ? "  ·  " + strings.t("machines.connectable").arg(root.connectableCount) : "")
         }
 
         Flickable {
@@ -1061,8 +1067,8 @@ PopupWindow {
                   }
                   Label {
                     width: parent.width
-                    text: root.copiedKey === tile.key ? "Adresse copiée"
-                        : (tile.ip !== "" ? tile.ip : "") + (tile.online ? "" : "  ·  hors ligne")
+                    text: root.copiedKey === tile.key ? strings.t("machines.addressCopied")
+                        : (tile.ip !== "" ? tile.ip : "") + (tile.online ? "" : "  ·  " + strings.t("devices.offline"))
                     font.pixelSize: 11
                     font.features: ({ "tnum": 1 })
                     color: root.copiedKey === tile.key ? root.onColor : Qt.rgba(1, 1, 1, 0.5)
@@ -1100,7 +1106,7 @@ PopupWindow {
                     width: remote.half
                     h: 30; fontSize: 12; iconSize: 14
                     icon: Icons.eye
-                    label: "Regarder"
+                    label: strings.t("action.watch")
                     onClicked: {
                       if (root.tailscaleconnect) root.tailscaleconnect.watch(tile.connectUrl)
                       root.close()
@@ -1111,7 +1117,7 @@ PopupWindow {
                     h: 30; fontSize: 12; iconSize: 14
                     solid: true
                     icon: Icons.openNew
-                    label: "Connecter"
+                    label: strings.t("action.connect")
                     onClicked: {
                       if (root.tailscaleconnect) root.tailscaleconnect.connectTo(tile.connectUrl)
                       root.close()

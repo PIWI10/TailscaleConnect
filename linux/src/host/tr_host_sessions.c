@@ -1,5 +1,6 @@
 #include "tr_host_internal.h"
 #include "tsconnect_garde.h"
+#include "tsc_langue.h"
 #include "capture/tr_portal_session.h"
 
 #include <stdio.h>
@@ -311,7 +312,7 @@ void tr_host_handle_session_routes(tr_host_t *host, tailhttp_conn_t *conn,
         /* TailscaleConnect : un appareil qui regarde seulement ne crée pas d'écran virtuel par ce chemin. */
         if (disp_id[0] && tr_portal_virtual_is_id(disp_id) && tsconnect_garde_lecture_seule(owner)) {
             tr_json_free(body);
-            tailhttp_send_error(conn, 403, "Cet appareil peut seulement regarder ce PC.", NULL, false);
+            tailhttp_send_error(conn, 403, tsc_t("This device can only watch this computer.", "Cet appareil peut seulement regarder ce PC."), NULL, false);
             return;
         }
         if (!disp_id[0]) {

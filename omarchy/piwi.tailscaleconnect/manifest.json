@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "piwi.tailscaleconnect",
   "name": "TailscaleConnect",
-  "version": "1.0.0",
-  "author": "piwi (d'après Omarchy)",
+  "version": "1.1.0",
+  "author": "piwi (based on Omarchy)",
   "license": "MIT",
-  "description": "Tailscale et le bureau à distance TailscaleConnect dans un popup en verre : tailnet, demandes d'accès, sessions, tout couper, machines.",
+  "description": "Tailscale and the TailscaleConnect remote desktop in a glass popup: tailnet, access requests, sessions, disconnect everyone, machines.",
   "kinds": [
     "bar-widget"
   ],

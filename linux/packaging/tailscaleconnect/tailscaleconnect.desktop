@@ -16,6 +16,6 @@ Name[fr]=Copier le lien
 Exec=/usr/share/tailscaleconnect/menu.sh lien
 
 [Desktop Action couper]
-Name=Close every session
+Name=Disconnect everyone
 Name[fr]=Tout couper
 Exec=/usr/share/tailscaleconnect/menu.sh couper

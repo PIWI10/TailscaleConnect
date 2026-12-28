@@ -5,7 +5,7 @@
 set -euo pipefail
 RACINE=$(cd "$(dirname "$0")/../../.." && pwd)
 PROGRAMME=$1 VERSION=${2#v} SORTIE=${3:-.}
-[[ -x "$PROGRAMME" && "$VERSION" =~ ^[0-9][A-Za-z0-9.+~-]*$ ]] || { echo "Usage : deb.sh <programme> <version> [dossier]" >&2; exit 2; }
+[[ -x "$PROGRAMME" && "$VERSION" =~ ^[0-9][A-Za-z0-9.+~-]*$ ]] || { echo "Usage: deb.sh <program> <version> [folder]" >&2; exit 2; }
 ARCH=$(dpkg --print-architecture)
 TMP=$(mktemp -d)
 trap 'rm -rf "${TMP:?}"' EXIT
@@ -22,7 +22,7 @@ install -Dm644 "$RACINE/linux/packaging/tailscaleconnect/tailscaleconnect.servic
 mkdir -p "$TMP/s/debian"
 printf 'Source: tailscaleconnect\n\nPackage: tailscaleconnect\nArchitecture: %s\n' "$ARCH" > "$TMP/s/debian/control"
 LIBS=$(cd "$TMP/s" && dpkg-shlibdeps -O "$P/usr/bin/tailscaleconnect" 2>/dev/null | sed -n 's/^shlibs:Depends=//p')
-[[ -n "$LIBS" ]] || { echo "Dépendances introuvables (dpkg-shlibdeps)" >&2; exit 1; }
+[[ -n "$LIBS" ]] || { echo "Dependencies not found (dpkg-shlibdeps)" >&2; exit 1; }
 
 install -dm755 "$P/DEBIAN"
 cat > "$P/DEBIAN/control" <<EOF

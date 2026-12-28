@@ -1,4 +1,5 @@
 #include "tsconnect_appareils.h"
+#include "tsc_langue.h"
 
 #include "tr_json.h"
 
@@ -126,14 +127,14 @@ int tsconnect_appareils_cli(int argc, char **argv) {
     for (int i = 2; i < argc; ++i) {
         if (strcmp(argv[i], "--json") == 0) json = true;
         else {
-            fprintf(stderr, "Usage : %s appareils [--json]\n", argv[0]);
+            fprintf(stderr, tsc_t("Usage: %s computers [--json]\n", "Usage : %s appareils [--json]\n"), argv[0]);
             return 2;
         }
     }
     static tr_ts_status_t st;   /* gros (64 pairs) : hors de la pile */
     if (tr_tailscale_query(&st, TR_TS_DEFAULT_HTTPS_PORT) != 0 || !st.running) {
         if (json) { puts("{\"appareils\":[]}"); return 0; }
-        fprintf(stderr, "Tailscale n'est pas connecté.\n");
+        fprintf(stderr, "%s\n", tsc_t("Tailscale is not connected.", "Tailscale n'est pas connecté."));
         return 1;
     }
     static char ips[TR_TS_MAX_PEERS][64];
@@ -159,13 +160,13 @@ int tsconnect_appareils_cli(int argc, char **argv) {
         return 0;
     }
     if (n == 0) {
-        puts("Aucun autre ordinateur en ligne sur le tailnet.");
+        puts(tsc_t("No other computer online on your tailnet.", "Aucun autre ordinateur en ligne sur le tailnet."));
         return 0;
     }
     for (size_t k = 0; k < n; ++k) {
         const tr_ts_peer_t *p = &st.peers[idx[k]];
         printf("  %-24s %-8s %s\n", p->hostname[0] ? p->hostname : p->ipv4, p->os,
-               sonde[k] ? "TailscaleConnect actif" : "—");
+               sonde[k] ? tsc_t("TailscaleConnect running", "TailscaleConnect actif") : "—");
         if (sonde[k] && p->dns[0]) printf("  %-24s          https://%s:%u\n", "", p->dns, (unsigned)TR_TS_DEFAULT_HTTPS_PORT);
     }
     return 0;

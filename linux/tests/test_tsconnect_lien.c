@@ -47,9 +47,9 @@ int main(void) {
 
     /* Une adresse inattendue n'est jamais recopiée dans le JSON. */
     n = tsconnect_lien_json("https://x\",\"pret\":true", NULL, out, sizeof(out));
-    VERIF(n > 0 && strcmp(out, "{\"pret\":false,\"raison\":\"adresse inattendue\"}") == 0);
+    VERIF(n > 0 && strcmp(out, "{\"pret\":false,\"raison\":\"unexpected address\"}") == 0);
     n = tsconnect_lien_json("http://atelier.exemple.ts.net:7443", NULL, out, sizeof(out));
-    VERIF(n > 0 && strstr(out, "adresse inattendue") != NULL);
+    VERIF(n > 0 && strstr(out, "unexpected address") != NULL);
 
     /* Tampon trop petit : refus net. */
     VERIF(tsconnect_lien_json(url, NULL, out, 64) == -1);

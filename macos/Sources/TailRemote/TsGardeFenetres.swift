@@ -14,15 +14,16 @@ enum GardeFenetres {
         let etiquette = "tailscaleconnect-" + ip
         let alerte = NSAlert()
         alerte.alertStyle = .warning
-        alerte.messageText = "\(nom) demande l'accès à ce Mac"
-        alerte.informativeText = (controle ? "Il pourra voir et contrôler ce Mac." : "Il pourra voir ce Mac, sans le contrôler.") + "\n\(ip)"
+        alerte.messageText = TsLangue.t("\(nom) is asking for access to this Mac", "\(nom) demande l'accès à ce Mac")
+        alerte.informativeText = (controle ? TsLangue.t("It will see and control this Mac.", "Il pourra voir et contrôler ce Mac.")
+            : TsLangue.t("It will see this Mac, without controlling it.", "Il pourra voir ce Mac, sans le contrôler.")) + "\n\(ip)"
         // « Refuser » en premier : une touche Entrée tapée au même moment ne doit ouvrir à personne.
-        alerte.addButton(withTitle: "Refuser").keyEquivalent = "\r"
-        alerte.addButton(withTitle: "Accepter").keyEquivalent = ""
+        alerte.addButton(withTitle: TsLangue.t("Refuse", "Refuser")).keyEquivalent = "\r"
+        alerte.addButton(withTitle: TsLangue.t("Accept", "Accepter")).keyEquivalent = ""
         // Décochée au départ. Pas pour le réseau local : on n'y connaît qu'une adresse.
         if !nom.lowercased().hasPrefix("lan-") {
             alerte.showsSuppressionButton = true
-            alerte.suppressionButton?.title = "Toujours accepter cet appareil, sans demander"
+            alerte.suppressionButton?.title = TsLangue.t("Always accept this device, without asking", "Toujours accepter cet appareil, sans demander")
         }
         NonModalAlert.present(alerte, tag: etiquette) { reponse in
             switch reponse {
@@ -47,7 +48,8 @@ enum GardeFenetres {
         let bouton = NSButton(title: "", target: Cible.partagee, action: #selector(Cible.clic))
         bouton.isBordered = false
         bouton.attributedTitle = NSAttributedString(
-            string: noms.joined(separator: ", ") + (noms.count > 1 ? " sont connectés" : " est connecté") + " à ce Mac  ·  cliquer ici pour tout couper",
+            string: noms.joined(separator: ", ") + (noms.count > 1 ? TsLangue.t(" are connected to this Mac", " sont connectés à ce Mac") : TsLangue.t(" is connected to this Mac", " est connecté à ce Mac"))
+                + TsLangue.t("  ·  click here to disconnect everyone", "  ·  cliquer ici pour tout couper"),
             attributes: [.foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 12, weight: .semibold)]
         )
         let taille = bouton.intrinsicContentSize

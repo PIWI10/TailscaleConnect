@@ -1,4 +1,5 @@
 #include "tsc_garde.h"
+#include "tsc_langue.h"
 
 #include "tr_json.h"
 
@@ -366,17 +367,22 @@ static void noter_refus(tsc_garde_t *g, suivi_t *s, uint64_t t, const char *even
 /* L'accord en cours est-il « regarder seulement » ? Sans objet pour un appareil à qui on n'en demande pas. */
 static bool regarde(const tsc_garde_t *g, const suivi_t *s) { return s->regarder && !sans_accord(g, s); }
 
+static const char *pas_autorise(void) {
+    return tsc_t("This device is not allowed to connect to this computer.", "Cet appareil n'est pas autorisé à se connecter à ce PC.");
+}
+
 tsc_decision_t tsc_garde_examiner(tsc_garde_t *g, uint64_t t, const tsc_appelant_t *q, const char *methode, const char *chemin) {
     tsc_decision_t d;
     memset(&d, 0, sizeof(d));
     if (!q || !q->ip || !q->ip[0] || strlen(q->ip) >= sizeof(g->suivis[0].ip) || !methode || !chemin) {
-        return refus(d, 403, "Appelant inconnu.");
+        return refus(d, 403, tsc_t("Unknown caller.", "Appelant inconnu."));
     }
-    if (reserve_au_pc(chemin)) return refus(d, 403, "Réservé à ce PC.");
-    if (q->reseau_local && !g->reseau_local) return refus(d, 403, "L'accès par le réseau local est désactivé sur ce PC.");
+    if (reserve_au_pc(chemin)) return refus(d, 403, tsc_t("Only available on this computer.", "Réservé à ce PC."));
+    if (q->reseau_local && !g->reseau_local)
+        return refus(d, 403, tsc_t("Local network access is turned off on this computer.", "L'accès par le réseau local est désactivé sur ce PC."));
 
     suivi_t *s = suivre(g, q->ip, t);
-    if (!s) return refus(d, 503, "Trop d'appareils suivis, réessayez dans un instant.");
+    if (!s) return refus(d, 503, tsc_t("Too many devices at once, try again in a moment.", "Trop d'appareils suivis, réessayez dans un instant."));
     s->vu_ms = t;
     vieillir(g, s, t);
 
@@ -387,7 +393,7 @@ tsc_decision_t tsc_garde_examiner(tsc_garde_t *g, uint64_t t, const tsc_appelant
     if (!nomme || (!q->reseau_local && !id[0])) {
         /* Tailscale ne sait pas (encore) qui c'est : refuser, sans rien oublier de ce qu'on savait de cette adresse. */
         noter_refus(g, s, t, "refuse_inconnu", chemin);
-        return refus(d, 403, "Cet appareil n'est pas autorisé à se connecter à ce PC.");
+        return refus(d, 403, pas_autorise());
     }
     /* Même adresse, autre appareil (nœud supprimé puis adresse réattribuée) : son accord ne se transmet pas. */
     if (s->nom[0] && (strcmp(s->id, id) != 0 || !meme_nom(s->nom, nom)) && s->etat != TSC_REFUSE) {
@@ -414,21 +420,23 @@ tsc_decision_t tsc_garde_examiner(tsc_garde_t *g, uint64_t t, const tsc_appelant
     const appareil_t *a = appareil_par_nom(g, s->nom);
     if (!a) {
         noter_refus(g, s, t, "refuse_inconnu", chemin);
-        return refus(d, 403, "Cet appareil n'est pas autorisé à se connecter à ce PC.");
+        return refus(d, 403, pas_autorise());
     }
     /* Une entrée du réseau local n'a pas d'identifiant : un appareil du tailnet qui se renomme ainsi ne doit pas la prendre. */
     if (!q->reseau_local && !a->id[0] && nom_de_reseau_local(s->nom)) {
         noter_refus(g, s, t, "empreinte_differente", s->id);
-        return refus(d, 403, "Cet appareil porte le nom d'un appareil du réseau local, mais ce n'est pas lui.");
+        return refus(d, 403, tsc_t("This device uses the name of a local network device, but it is not that device.", "Cet appareil porte le nom d'un appareil du réseau local, mais ce n'est pas lui."));
     }
     if (!q->reseau_local && !empreinte_valide(g, a, s)) {
         noter_refus(g, s, t, "empreinte_differente", s->id);
-        return refus(d, 403, "Cet appareil porte le nom d'un appareil autorisé, mais ce n'est pas lui.");
+        return refus(d, 403, tsc_t("This device uses the name of an allowed device, but it is not that device.", "Cet appareil porte le nom d'un appareil autorisé, mais ce n'est pas lui."));
     }
     d.controle = a->controle && !(s->etat == TSC_ACCORDE && regarde(g, s));
     if (est_code_de_la_page(methode, chemin)) return d;
-    if (!d.controle && !permis_pour_regarder(methode, chemin)) return refus(d, 403, "Cet appareil peut seulement regarder ce PC.");
-    if (s->etat == TSC_REFUSE) return refus(d, 403, "Accès refusé sur le PC. Réessayez dans deux minutes.");
+    if (!d.controle && !permis_pour_regarder(methode, chemin))
+        return refus(d, 403, tsc_t("This device can only watch this computer.", "Cet appareil peut seulement regarder ce PC."));
+    if (s->etat == TSC_REFUSE)
+        return refus(d, 403, tsc_t("Refused on the computer. Try again in two minutes.", "Accès refusé sur le PC. Réessayez dans deux minutes."));
     if (sans_accord(g, s) || s->etat == TSC_ACCORDE) return d;
     d.verdict = TSC_ATTENDRE;
     if (s->etat == TSC_AUCUN) {

@@ -3,6 +3,7 @@
 #include "tsconnect_garde.h"
 #include "capture/tr_portal_session.h"
 #include "tsc_politique.h"
+#include "tsc_langue.h"
 #include "tr_serve_error_log.h"
 #include "tr_settings.h"
 #include "wol/tr_wol.h"
@@ -335,8 +336,8 @@ static bool refresh_tailscale_state(tr_host_t *host, bool force_query) {
                 pthread_mutex_unlock(&host->mu);
                 if (!was_ready) {
                     char note[384];
-                    snprintf(note, sizeof(note), "Joignable à %s", fresh.url);
-                    tr_omarchy_notify("TailscaleConnect est prêt", note);
+                    snprintf(note, sizeof(note), tsc_t("Reachable at %s", "Joignable à %s"), fresh.url);
+                    tr_omarchy_notify(tsc_t("TailscaleConnect is ready", "TailscaleConnect est prêt"), note);
                 }
                 return false;
             }
@@ -626,8 +627,8 @@ int tr_host_start(tr_host_t *host) {
     }
 
     char note[384];
-    snprintf(note, sizeof(note), "Joignable à %s", host->url);
-    tr_omarchy_notify("TailscaleConnect est prêt", note);
+    snprintf(note, sizeof(note), tsc_t("Reachable at %s", "Joignable à %s"), host->url);
+    tr_omarchy_notify(tsc_t("TailscaleConnect is ready", "TailscaleConnect est prêt"), note);
     return 0;
 }
 

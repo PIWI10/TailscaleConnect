@@ -140,6 +140,7 @@ set(TR_LINUX_SOURCES
   src/host/tsconnect_garde.c
   ${TR_SHARED_DIR}/tsconnect/tsc_garde.c
   ${TR_SHARED_DIR}/tsconnect/tsc_liste.c
+  ${TR_SHARED_DIR}/tsconnect/tsc_langue.c
   src/host/tsconnect_bordure.c
   src/host/tsconnect_texte.c
   src/host/tsconnect_saisie.c
@@ -477,15 +478,19 @@ if(BUILD_TESTING)
   add_test(NAME test_tsconnect_disposition COMMAND test_tsconnect_disposition)
 
   # Décisions de la garde, communes aux trois systèmes ; le même test tourne dans la CI Windows et macOS.
-  add_executable(test_tsc_garde "${TR_SHARED_DIR}/tsconnect/test_tsc_garde.c" "${TR_SHARED_DIR}/tsconnect/tsc_garde.c" src/tr_json.c)
+  add_executable(test_tsc_garde "${TR_SHARED_DIR}/tsconnect/test_tsc_garde.c" "${TR_SHARED_DIR}/tsconnect/tsc_garde.c" "${TR_SHARED_DIR}/tsconnect/tsc_langue.c" src/tr_json.c)
   target_include_directories(test_tsc_garde PRIVATE "${TR_SHARED_DIR}/tsconnect" "${CMAKE_CURRENT_SOURCE_DIR}/src")
   target_compile_options(test_tsc_garde PRIVATE -Wall -Wextra -Werror)
   target_link_libraries(test_tsc_garde PRIVATE m)
   add_test(NAME test_tsc_garde COMMAND test_tsc_garde)
-  add_executable(test_tsc_liste "${TR_SHARED_DIR}/tsconnect/test_tsc_liste.c" "${TR_SHARED_DIR}/tsconnect/tsc_liste.c" "${TR_SHARED_DIR}/tsconnect/tsc_garde.c" src/tr_json.c)
+  add_executable(test_tsc_liste "${TR_SHARED_DIR}/tsconnect/test_tsc_liste.c" "${TR_SHARED_DIR}/tsconnect/tsc_liste.c" "${TR_SHARED_DIR}/tsconnect/tsc_garde.c" "${TR_SHARED_DIR}/tsconnect/tsc_langue.c" src/tr_json.c)
   target_include_directories(test_tsc_liste PRIVATE "${TR_SHARED_DIR}/tsconnect" "${CMAKE_CURRENT_SOURCE_DIR}/src")
   target_compile_options(test_tsc_liste PRIVATE -std=c11 -Wall -Wextra -Werror)
   add_test(NAME test_tsc_liste COMMAND test_tsc_liste)
+  add_executable(test_tsc_langue "${TR_SHARED_DIR}/tsconnect/test_tsc_langue.c" "${TR_SHARED_DIR}/tsconnect/tsc_langue.c" "${TR_SHARED_DIR}/tsconnect/tsc_liste.c" "${TR_SHARED_DIR}/tsconnect/tsc_garde.c" src/tr_json.c)
+  target_include_directories(test_tsc_langue PRIVATE "${TR_SHARED_DIR}/tsconnect" "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  target_compile_options(test_tsc_langue PRIVATE -std=c11 -Wall -Wextra -Werror)
+  add_test(NAME test_tsc_langue COMMAND test_tsc_langue)
 
   add_executable(test_tsconnect_lien
     tests/test_tsconnect_lien.c
@@ -495,8 +500,10 @@ if(BUILD_TESTING)
     src/tr_proc.c
     src/util/tr_proc_spawn.c
     "${TR_SHARED_DIR}/MiniQr.c"
+    "${TR_SHARED_DIR}/tsconnect/tsc_langue.c"
   )
   target_include_directories(test_tsconnect_lien PRIVATE
+    "${TR_SHARED_DIR}/tsconnect"
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/host"
@@ -512,12 +519,14 @@ if(BUILD_TESTING)
   add_executable(test_tsconnect_appareils
     tests/test_tsconnect_appareils.c
     src/host/tsconnect_appareils.c
+    "${TR_SHARED_DIR}/tsconnect/tsc_langue.c"
     src/tr_tailscale.c
     src/tr_json.c
     src/tr_proc.c
     src/util/tr_proc_spawn.c
   )
   target_include_directories(test_tsconnect_appareils PRIVATE
+    "${TR_SHARED_DIR}/tsconnect"
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/host"
@@ -538,6 +547,7 @@ if(BUILD_TESTING)
 
   add_executable(test_tsconnect_regarder
     tests/test_tsconnect_regarder.c
+    "${TR_SHARED_DIR}/tsconnect/tsc_langue.c"
     src/host/tsconnect_regarder.c
     src/host/tsconnect_appareils.c
     src/tr_tailscale.c
@@ -546,6 +556,7 @@ if(BUILD_TESTING)
     src/util/tr_proc_spawn.c
   )
   target_include_directories(test_tsconnect_regarder PRIVATE
+    "${TR_SHARED_DIR}/tsconnect"
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
     "${CMAKE_CURRENT_SOURCE_DIR}/src/host"
@@ -559,8 +570,8 @@ if(BUILD_TESTING)
   )
   add_test(NAME test_tsconnect_regarder COMMAND test_tsconnect_regarder)
 
-  add_executable(test_tsconnect_tls tests/test_tsconnect_tls.c src/host/tsconnect_tls.c)
-  target_include_directories(test_tsconnect_tls PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/host")
+  add_executable(test_tsconnect_tls tests/test_tsconnect_tls.c src/host/tsconnect_tls.c "${TR_SHARED_DIR}/tsconnect/tsc_langue.c")
+  target_include_directories(test_tsconnect_tls PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src/host" "${TR_SHARED_DIR}/tsconnect")
   target_compile_definitions(test_tsconnect_tls PRIVATE _GNU_SOURCE TSCONNECT_TLS_ESSAI=1)
   target_compile_options(test_tsconnect_tls PRIVATE -Wall -Wextra -Werror)
   target_link_libraries(test_tsconnect_tls PRIVATE OpenSSL::SSL pthread)
@@ -676,6 +687,7 @@ if(BUILD_TESTING)
 
   add_executable(test_peers_auth
     tests/test_peers_auth.c
+    "${TR_SHARED_DIR}/tsconnect/tsc_langue.c"
     tests/tsconnect_bouchons.c
     src/host/tr_host_http.c
     src/host/tr_host_peers.c
@@ -719,9 +731,11 @@ if(BUILD_TESTING)
 
   add_executable(test_host_media_wire
     tests/test_host_media_wire.c
+    "${TR_SHARED_DIR}/tsconnect/tsc_langue.c"
     src/host/tr_host_media.c
   )
   target_include_directories(test_host_media_wire PRIVATE
+    "${TR_SHARED_DIR}/tsconnect"
     "${CMAKE_CURRENT_SOURCE_DIR}/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
     "${TR_SHARED_DIR}"

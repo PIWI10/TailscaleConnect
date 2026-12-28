@@ -11,7 +11,7 @@ extension HostHTTPServer {
     func httpResponseDirect(to request: HTTPRequest) async -> HostResponse {
         // TailscaleConnect : avant le jeton, avant tout.
         guard garde.reseauLocal else {
-            return .error("L'accès par le réseau local est désactivé sur ce Mac.", status: 403)
+            return .error(TsLangue.t("Local network access is turned off on this Mac.", "L'accès par le réseau local est désactivé sur ce Mac."), status: 403)
         }
         guard directConfig.enabled, !directConfig.token.isEmpty else {
             return .error("Direct Network is disabled.", status: 403)

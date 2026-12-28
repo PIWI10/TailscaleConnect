@@ -1,7 +1,7 @@
 // TailscaleConnect : ce que l'utilisateur voit sous Windows. La demande d'accès (Oui / Non), et un bandeau rouge
 // toujours visible pendant une session, qui coupe tout quand on clique dessus.
 #include "TsGarde.h"
-#include "I18n.h"
+#include "TsLangue.h"
 #include <windows.h>
 #include <windowsx.h>
 #include <atomic>
@@ -126,8 +126,11 @@ static LRESULT CALLBACK ignorerLettres(int code, WPARAM w, LPARAM l) {
 Garde::Demander fenetreDemande() {
     return [](const std::string& nom, const std::string& ip, bool controle, Garde::Repondre repondre, std::function<bool()> attendue) {
         std::thread([nom, ip, controle, repondre = std::move(repondre), attendue = std::move(attendue)] {
-            const std::wstring texte = i18n::toWide(nom) + L" (" + i18n::toWide(ip) + L")\n" +
-                (controle ? L"veut voir et contrôler ce PC." : L"veut voir ce PC (sans le contrôler).") + L"\n\nAccepter ?";
+            const std::wstring question = i18n::toWide(nom) + L" (" + i18n::toWide(ip) + L")\n" +
+                (controle ? texte("wants to see and control this computer.", "veut voir et contrôler ce PC.")
+                          : texte("wants to see this computer (without controlling it).", "veut voir ce PC (sans le contrôler).")) +
+                L"\n\n" + texte("Accept?", "Accepter ?");
+            const std::wstring titre = texte("TailscaleConnect: access request", "TailscaleConnect : demande d'accès");
             // « Non » par défaut : une touche Entrée ou Espace tapée au même moment ne doit ouvrir à personne.
             const UINT style = MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2 | MB_TOPMOST | MB_SETFOREGROUND;
             const auto avecDelai = reinterpret_cast<MessageBoxTimeoutFn>(
@@ -141,8 +144,8 @@ Garde::Demander fenetreDemande() {
             const UINT_PTR minuteur = SetTimer(nullptr, 0, 400, fermerSiRepondue);
             tOuverte = GetTickCount64();
             const HHOOK lettres = SetWindowsHookExW(WH_MSGFILTER, ignorerLettres, nullptr, GetCurrentThreadId());
-            const int r = avecDelai ? avecDelai(proprietaire, texte.c_str(), L"TailscaleConnect : demande d'accès", style, 0, kDelaiMs)
-                                    : MessageBoxW(proprietaire, texte.c_str(), L"TailscaleConnect : demande d'accès", style);
+            const int r = avecDelai ? avecDelai(proprietaire, question.c_str(), titre.c_str(), style, 0, kDelaiMs)
+                                    : MessageBoxW(proprietaire, question.c_str(), titre.c_str(), style);
             KillTimer(nullptr, minuteur);
             if (lettres) UnhookWindowsHookEx(lettres);
             tAttendue = nullptr;
@@ -172,7 +175,9 @@ Garde::Montrer bandeauSession(std::function<void()> couper) {
         HWND w = nullptr;
         {
             std::lock_guard l(gBandeau);
-            gTexte = qui + (noms.size() > 1 ? L" sont connectés" : L" est connecté") + L" à ce PC  ·  cliquer ici pour tout couper";
+            gTexte = qui + (noms.size() > 1 ? texte(" are connected to this computer", " sont connectés à ce PC")
+                                            : texte(" is connected to this computer", " est connecté à ce PC")) +
+                     texte("  ·  click here to disconnect everyone", "  ·  cliquer ici pour tout couper");
             w = gFenetre;
         }
         if (w) PostMessageW(w, kMajTexte, 0, 0);

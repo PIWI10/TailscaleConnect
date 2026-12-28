@@ -9,6 +9,15 @@
 # « Lancer au démarrage » dans le widget. Une réinstallation garde ce choix.
 set -euo pipefail
 
+# La règle de tsc_langue.c : français si le système est en français, anglais sinon.
+langue=${TSCONNECT_LANGUE:-}
+if [ -z "$langue" ]; then
+  langue=${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}
+  case "$langue" in ""|C|C.*|POSIX) ;; *) langue=${LANGUAGE:-$langue} ;; esac
+fi
+case "$langue" in fr|fr[_.@:-]*) langue=fr ;; *) langue=en ;; esac
+t() { if [ "$langue" = fr ]; then printf '%s\n' "$2"; else printf '%s\n' "$1"; fi; }      # t <anglais> <français>
+
 RACINE=$(cd "$(dirname "$0")/../../.." && pwd)
 DEST="$HOME/.local/opt/tailscaleconnect"
 UNITE="$HOME/.config/systemd/user/tailscaleconnect.service"
@@ -26,7 +35,7 @@ ln -sfn "$DEST/tailscaleconnect" "$HOME/.local/bin/tailscaleconnect"
 
 cat > "$UNITE" <<EOF
 [Unit]
-Description=TailscaleConnect (bureau à distance par Tailscale)
+Description=TailscaleConnect (remote desktop over Tailscale)
 After=graphical-session.target pipewire.service wireplumber.service
 PartOf=graphical-session.target
 
@@ -46,8 +55,13 @@ systemctl --user daemon-reload
 # Widget de barre Omarchy et raccourci de coupure (voir widget-install.sh).
 "$RACINE/linux/packaging/tailscaleconnect/widget-install.sh" "$RACINE/omarchy/piwi.tailscaleconnect" "$HOME/.local/bin/tailscaleconnect"
 
-echo "TailscaleConnect installé : $DEST"
-echo "  lancer  : tailscaleconnect up            (ou systemctl --user start tailscaleconnect)"
-echo "  état    : tailscaleconnect garde"
-echo "  couper  : tailscaleconnect couper"
-echo "  réglages: ~/.config/tailscaleconnect/garde.json (créé au premier lancement, aucun appareil autorisé)"
+t "TailscaleConnect installed: $DEST
+  start      : tailscaleconnect up            (or systemctl --user start tailscaleconnect)
+  state      : tailscaleconnect guard
+  disconnect : tailscaleconnect disconnect
+  settings   : ~/.config/tailscaleconnect/garde.json (created on first start, no device allowed)" \
+  "TailscaleConnect installé : $DEST
+  lancer   : tailscaleconnect up            (ou systemctl --user start tailscaleconnect)
+  état     : tailscaleconnect garde
+  couper   : tailscaleconnect couper
+  réglages : ~/.config/tailscaleconnect/garde.json (créé au premier lancement, aucun appareil autorisé)"

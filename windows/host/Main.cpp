@@ -5,6 +5,7 @@
 #include "Host.h"
 #include "I18n.h"
 #include "TsGardeMenu.h"
+#include "TsLangue.h"
 #include "Json.h"
 #include "Service.h"
 #include "SettingsStore.h"
@@ -306,6 +307,7 @@ LRESULT CALLBACK messages(HWND window, UINT msg, WPARAM w, LPARAM l) {
 }
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR args, int show) {
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    tv::choisirLangue();      // TailscaleConnect
     {
         int wargc = 0;
         if (LPWSTR* wargv = CommandLineToArgvW(GetCommandLineW(), &wargc)) {

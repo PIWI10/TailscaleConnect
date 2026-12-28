@@ -5,6 +5,7 @@
 Le relais de Tailscale est imité par les en-têtes Host et X-Forwarded-For : seul le programme d'essai l'accepte."""
 import http.client
 import json
+import os
 import socket
 import subprocess
 import sys
@@ -48,7 +49,8 @@ class Garde(unittest.TestCase):
         if reglages is not None:
             self.reglages.write_text(json.dumps(reglages))
         self.p = subprocess.Popen([str(EXE), str(self.d / 'Web'), str(self.d / 'fichiers'), str(self.cle), str(self.d / 'tailnet.json'),
-                                   str(self.d / 'garde')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                                   str(self.d / 'garde')], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                  env={**os.environ, 'TSCONNECT_LANGUE': 'en'})
         self.port = int(self.p.stdout.readline())
         time.sleep(0.3)
 
@@ -273,7 +275,7 @@ class Garde(unittest.TestCase):
             self.assertTrue(r['message'])
         self.assertEqual(self.reglages.read_text(encoding='utf-8'), avant)
         textes = [e['texte'] for e in json.loads(self.local('GET', '/api/tailscaleconnect/historique')[1])['evenements']]
-        for t in ('retiré de la liste', 'entre sans demander', 'autorisé : regarder seulement'):
+        for t in ('removed from the list', 'gets in without asking', 'allowed: watch only'):
             self.assertIn(t, textes)
 
     def test_regarder_juge_la_requete_en_attente(self):

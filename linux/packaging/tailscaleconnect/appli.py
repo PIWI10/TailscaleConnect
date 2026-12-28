@@ -15,6 +15,20 @@ CMD = os.environ.get("TAILSCALECONNECT", "tailscaleconnect")
 MENU = os.path.join(ICI, "menu.sh")
 NOM = re.compile(r"^[A-Za-z0-9._][A-Za-z0-9._-]{0,62}$")
 URL = re.compile(r"^https://[A-Za-z0-9.-]{1,253}:7443$")
+MOIS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def en_francais(env=os.environ):
+    """La règle de tsc_langue.c : TSCONNECT_LANGUE, puis LC_ALL, LC_MESSAGES, LANG, et LANGUAGE devant eux sauf en locale C."""
+    locale = next((env[v] for v in ("LC_ALL", "LC_MESSAGES", "LANG") if env.get(v)), "")
+    choix = env.get("TSCONNECT_LANGUE") or (env.get("LANGUAGE") if locale and not re.match(r"(C|POSIX)(\.|$)", locale) else "") or locale
+    return re.match(r"fr([_.@:-]|$)", choix, re.I) is not None
+
+
+FR = en_francais()
+def t(en, fr): return fr if FR else en
+
+
 AUTO = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "autostart", "tailscaleconnect.desktop")
 
 STYLE = b"""
@@ -132,30 +146,30 @@ class Fenetre(Gtk.ApplicationWindow):
         # Marche / arrêt
         self.carte = boite(True, 12, "carte")
         self.etat = etiquette("", "petit")
-        self.marche = Gtk.Switch(valign=Gtk.Align.CENTER); self.marche.get_accessible().set_name("Bureau à distance")
+        self.marche = Gtk.Switch(valign=Gtk.Align.CENTER); self.marche.get_accessible().set_name(t("Remote desktop", "Bureau à distance"))
         self.marche_id = self.marche.connect("notify::active", self.basculer)
-        titres = ranger(boite(True, 2), etiquette("Bureau à distance", "titre"), self.etat)
+        titres = ranger(boite(True, 2), etiquette(t("Remote desktop", "Bureau à distance"), "titre"), self.etat)
         ranger(self.carte, ranger(boite(False, 12), titres, self.marche, etirer=(titres,)))
         self.demandes, self.connectes = boite(True, 8), boite(True, 4)
-        self.couper = bouton("Tout couper", lambda: app.agir([CMD, "couper"]), "danger")
+        self.couper = bouton(t("Disconnect everyone", "Tout couper"), lambda: app.agir([CMD, "couper"]), "danger")
         ranger(self.carte, self.demandes, self.connectes, self.couper)
         corps.pack_start(self.carte, False, False, 0)
 
         # Pages
         onglets = boite(False, 6); onglets.set_homogeneous(True); self.pages = Gtk.Stack(vhomogeneous=False, transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=120)
         self.onglets = {}
-        for cle, nom in (("lien", "Se connecter"), ("appareils", "Appareils"), ("historique", "Historique")):
+        for cle, nom in (("lien", t("Connect", "Se connecter")), ("appareils", t("Devices", "Appareils")), ("historique", t("History", "Historique"))):
             self.onglets[cle] = b = bouton(nom, lambda c=cle: self.aller(c)); onglets.pack_start(b, True, True, 0)
         corps.pack_start(onglets, False, False, 0); corps.pack_start(self.pages, True, True, 0)
 
         page = boite(True, 12)
         self.qr = QR(); self.adresse = etiquette("", "titre", gauche=False); self.adresse.set_ellipsize(Pango.EllipsizeMode.MIDDLE); self.adresse.set_selectable(True); self.adresse.set_can_focus(False)
-        self.copier = bouton("Copier le lien", self.copier_lien, "plein")
+        self.copier = bouton(t("Copy the link", "Copier le lien"), self.copier_lien, "plein")
         self.aide = etiquette("", "petit", gauche=False, retour=True); self.aide.set_justify(Gtk.Justification.CENTER); self.aide.set_max_width_chars(44)
-        self.demarrage = Gtk.Switch(valign=Gtk.Align.CENTER); self.demarrage.get_accessible().set_name("Lancer au démarrage")
+        self.demarrage = Gtk.Switch(valign=Gtk.Align.CENTER); self.demarrage.get_accessible().set_name(t("Start at login", "Lancer au démarrage"))
         self.demarrage.set_active(os.path.exists(AUTO)); self.demarrage.connect("notify::active", lambda s, _: app.demarrage(s.get_active()))
-        t = etiquette("Lancer au démarrage", "petit")
-        ranger(page, self.qr, self.adresse, self.copier, self.aide, ranger(boite(False, 12), t, self.demarrage, etirer=(t,)))
+        titre = etiquette(t("Start at login", "Lancer au démarrage"), "petit")
+        ranger(page, self.qr, self.adresse, self.copier, self.aide, ranger(boite(False, 12), titre, self.demarrage, etirer=(titre,)))
         self.pages.add_named(page, "lien")
         self.listes = {}
         for cle in ("appareils", "historique"):
@@ -186,7 +200,7 @@ class Fenetre(Gtk.ApplicationWindow):
     def copier_lien(self):
         if not self.app.url: return
         Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(self.app.url, -1)
-        self.copier.set_label("Lien copié"); GLib.timeout_add(1500, lambda: self.copier.set_label("Copier le lien"))
+        self.copier.set_label(t("Link copied", "Lien copié")); GLib.timeout_add(1500, lambda: self.copier.set_label(t("Copy the link", "Copier le lien")))
 
     def vider(self, b):
         for e in b.get_children(): b.remove(e)
@@ -194,8 +208,11 @@ class Fenetre(Gtk.ApplicationWindow):
     # --------------------------------------------------------------- affichage
     def montrer_etat(self):
         a = self.app
-        texte = "Arrêté" if not a.actif else f"{a.sessions} session{'s' if a.sessions > 1 else ''} en cours" if a.sessions else \
-            "Prêt  ·  " + ("aucun appareil autorisé" if not a.droits else f"{len(a.droits)} appareil{'s' if len(a.droits) > 1 else ''} autorisé{'s' if len(a.droits) > 1 else ''}")
+        n = len(a.droits)
+        if not a.actif: texte = t("Off", "Arrêté")
+        elif a.sessions: texte = t("1 open session", "1 session en cours") if a.sessions == 1 else t(f"{a.sessions} open sessions", f"{a.sessions} sessions en cours")
+        elif not n: texte = t("Ready  ·  no device allowed yet", "Prêt  ·  aucun appareil autorisé")
+        else: texte = t("Ready  ·  1 allowed device", "Prêt  ·  1 appareil autorisé") if n == 1 else t(f"Ready  ·  {n} allowed devices", f"Prêt  ·  {n} appareils autorisés")
         self.etat.set_text(texte)
         for w, c, v in ((self.fond, "session", a.sessions), (self.carte, "rouge", a.sessions), (self.etat, "alerte", a.sessions)):
             (w.get_style_context().add_class if v else w.get_style_context().remove_class)(c)
@@ -207,9 +224,11 @@ class Fenetre(Gtk.ApplicationWindow):
             for v in a.vus:
                 if v["etat"] == "en_attente": self.demandes.pack_start(self.demande(v), False, False, 0)
                 if v["connecte"]:
-                    t = v["nom"] + (" voit et contrôle ce PC" if a.droits.get(v["nom"].lower()) and not v["regarder"] else " regarde ce PC")
-                    if v["limite"]: t += f"  ·  encore {max(1, -(-v['reste_s'] // 60))} min"
-                    self.connectes.pack_start(etiquette("●  " + t, "petit", "alerte"), False, False, 0)
+                    nom, reste = v["nom"], max(1, -(-v["reste_s"] // 60))
+                    if a.droits.get(nom.lower()) and not v["regarder"]: ligne = t(f"{nom} controls this computer", f"{nom} voit et contrôle ce PC")
+                    else: ligne = t(f"{nom} is watching this computer", f"{nom} regarde ce PC")
+                    if v["limite"]: ligne += t(f"  ·  {reste} min left", f"  ·  encore {reste} min")
+                    self.connectes.pack_start(etiquette("●  " + ligne, "petit", "alerte"), False, False, 0)
             for b in (self.demandes, self.connectes):
                 b.set_visible(bool(b.get_children()))
                 for e in b.get_children(): e.show_all()
@@ -223,67 +242,72 @@ class Fenetre(Gtk.ApplicationWindow):
         temps, rep = boite(False, 6), boite(False, 6); temps.set_homogeneous(True); rep.set_homogeneous(True)
 
         def choisir(m): self.minutes[nom] = m; self.montrer_etat()
-        for m, t in ((15, "15 min"), (60, "1 h"), (0, "Cette fois"), (-1, "Toujours")): temps.pack_start(bouton(t, lambda m=m: choisir(m), *(["plein"] if m == choix else [])), True, True, 0)
+        for m, mot in ((15, "15 min"), (60, "1 h"), (0, t("This time", "Cette fois")), (-1, t("Always", "Toujours"))): temps.pack_start(bouton(mot, lambda m=m: choisir(m), *(["plein"] if m == choix else [])), True, True, 0)
 
         def accepter(regarder):
             a = [CMD, "accepter", nom] + (["--toujours"] if choix < 0 else ["--duree", str(choix)] if choix else []) + (["--regarder"] if regarder else [])
             self.minutes.pop(nom, None); self.app.agir(a)
-        ranger(rep, bouton("Refuser", lambda: self.app.agir([CMD, "refuser", nom])))
-        if controle and choix >= 0: ranger(rep, bouton("Regarder", lambda: accepter(True)))
-        ranger(rep, bouton("Accepter", lambda: accepter(False), "plein"))
+        ranger(rep, bouton(t("Refuse", "Refuser"), lambda: self.app.agir([CMD, "refuser", nom])))
+        if controle and choix >= 0: ranger(rep, bouton(t("Watch", "Regarder"), lambda: accepter(True)))
+        ranger(rep, bouton(t("Accept", "Accepter"), lambda: accepter(False), "plein"))
         for b in rep.get_children(): rep.child_set_property(b, "expand", True)
-        return ranger(c, etiquette(nom, "ambre"), etiquette(f"{v['ip']} veut voir{' et contrôler' if controle else ''} ce PC", "petit"), temps, rep)
+        veut = t(f"{v['ip']} wants to see and control this computer", f"{v['ip']} veut voir et contrôler ce PC") if controle else \
+            t(f"{v['ip']} wants to see this computer", f"{v['ip']} veut voir ce PC")
+        return ranger(c, etiquette(nom, "ambre"), etiquette(veut, "petit"), temps, rep)
 
     def montrer_lien(self):
         a = self.app
         self.qr.montrer(a.qr[0], a.qr[1]); self.qr.set_visible(bool(a.url)); self.copier.set_visible(bool(a.url)); self.copier.set_sensitive(bool(a.url))
-        self.adresse.set_text(a.url[8:] if a.url else "Pas encore de lien")
-        self.aide.set_text(("Scanne ce code avec ton téléphone, ou ouvre le lien. L'appareil doit être sur ton Tailscale et dans « Appareils »."
-                            if a.actif else "Allume le bureau à distance pour que ce lien réponde.") if a.url else a.raison)
+        self.adresse.set_text(a.url[8:] if a.url else t("No link yet", "Pas encore de lien"))
+        self.aide.set_text((t("Scan this code with your phone, or open the link. The device must be on your Tailscale and allowed under “Devices”.",
+                              "Scanne ce code avec ton téléphone, ou ouvre le lien. L'appareil doit être sur ton Tailscale et dans « Appareils ».")
+                            if a.actif else t("Turn the remote desktop on for this link to answer.", "Allume le bureau à distance pour que ce lien réponde.")) if a.url else a.raison)
 
     def montrer_appareils(self):
         b = self.listes["appareils"]; cle = json.dumps([self.app.appareils, self.ouvert])
         if self.vu.get("appareils") == cle: return
         self.vu["appareils"] = cle; self.vider(b)
-        ranger(b, etiquette("QUI PEUT SE CONNECTER À CE PC", "section"))
-        if not self.app.appareils: ranger(b, etiquette("Aucun appareil trouvé. Tailscale est-il connecté ?", "petit"))
+        ranger(b, etiquette(t("WHO CAN CONNECT TO THIS COMPUTER", "QUI PEUT SE CONNECTER À CE PC"), "section"))
+        if not self.app.appareils: ranger(b, etiquette(t("No device found. Is Tailscale connected?", "Aucun appareil trouvé. Tailscale est-il connecté ?"), "petit"))
         for d in self.app.appareils:
             nom, ok = d["nom"], d["autorise"]
-            if ok: t = ("Voit et contrôle" if d["controle"] else "Regarde seulement") + ("  ·  sans demander" if d["sans_demander"] else "") + ("" if d["connu"] else "  ·  plus sur le tailnet")
-            else: t = d["ip"] + ("" if d["en_ligne"] else "  ·  hors ligne")
-            textes = ranger(boite(True, 1), etiquette(nom), etiquette(t, *(["petit", "vert"] if ok else ["petit"])))
+            if ok: droits = (t("Sees and controls", "Voit et contrôle") if d["controle"] else t("Watches only", "Regarde seulement")) + \
+                (t("  ·  without asking", "  ·  sans demander") if d["sans_demander"] else "") + ("" if d["connu"] else t("  ·  no longer on the tailnet", "  ·  plus sur le tailnet"))
+            else: droits = d["ip"] + ("" if d["en_ligne"] else t("  ·  offline", "  ·  hors ligne"))
+            textes = ranger(boite(True, 1), etiquette(nom), etiquette(droits, *(["petit", "vert"] if ok else ["petit"])))
             haut = boite(False, 8)
 
             def ouvrir(n=nom): self.ouvert = "" if self.ouvert == n else n; self.montrer_appareils()
-            changer = bouton("Annuler" if self.ouvert == nom else "Changer" if ok else "Autoriser", ouvrir); changer.set_valign(Gtk.Align.CENTER)
+            changer = bouton(t("Cancel", "Annuler") if self.ouvert == nom else t("Change", "Changer") if ok else t("Allow", "Autoriser"), ouvrir); changer.set_valign(Gtk.Align.CENTER)
             ranger(haut, textes, changer, etirer=(textes,))
             l = ranger(boite(True, 8, "ligne", *(["ok"] if ok else [])), haut)
             if self.ouvert == nom:      # le choix des droits sert de confirmation
                 r = boite(False, 6); r.set_homogeneous(True)
 
                 def faire(a): self.ouvert = ""; self.app.agir(a)
-                r.pack_start(bouton("Contrôler", lambda n=nom: faire([CMD, "autoriser", n]), *(["plein"] if ok and d["controle"] else [])), True, True, 0)
-                r.pack_start(bouton("Regarder", lambda n=nom: faire([CMD, "autoriser", n, "--regarder"]), *(["plein"] if ok and not d["controle"] else [])), True, True, 0)
-                if ok: r.pack_start(bouton("Retirer", lambda n=nom: faire([CMD, "retirer", n]), "danger"), True, True, 0)
+                r.pack_start(bouton(t("Control", "Contrôler"), lambda n=nom: faire([CMD, "autoriser", n]), *(["plein"] if ok and d["controle"] else [])), True, True, 0)
+                r.pack_start(bouton(t("Watch", "Regarder"), lambda n=nom: faire([CMD, "autoriser", n, "--regarder"]), *(["plein"] if ok and not d["controle"] else [])), True, True, 0)
+                if ok: r.pack_start(bouton(t("Remove", "Retirer"), lambda n=nom: faire([CMD, "retirer", n]), "danger"), True, True, 0)
                 ranger(l, r)
                 if ok and not nom.lower().startswith("lan-"):      # faut-il l'accepter sur ce PC quand il se connecte ?
                     r = boite(False, 6); r.set_homogeneous(True)
-                    for t, c, actif in (("Demander l'accord", "demander", not d["sans_demander"]), ("Toujours accepter", "toujours", d["sans_demander"])):
-                        r.pack_start(bouton(t, lambda n=nom, c=c: faire([CMD, c, n]), *(["plein"] if actif else [])), True, True, 0)
+                    for mot, c, actif in ((t("Ask me", "Demander l'accord"), "demander", not d["sans_demander"]), (t("Always accept", "Toujours accepter"), "toujours", d["sans_demander"])):
+                        r.pack_start(bouton(mot, lambda n=nom, c=c: faire([CMD, c, n]), *(["plein"] if actif else [])), True, True, 0)
                     ranger(l, r)
             ranger(b, l)
         b.show_all()
 
     def montrer_historique(self):
         b = self.listes["historique"]; self.vider(b)
-        ranger(b, etiquette("DERNIÈRES CONNEXIONS ET REFUS", "section"))
-        if not self.app.faits: ranger(b, etiquette("Rien pour l'instant.", "petit"))
+        ranger(b, etiquette(t("LATEST CONNECTIONS AND REFUSALS", "DERNIÈRES CONNEXIONS ET REFUS"), "section"))
+        if not self.app.faits: ranger(b, etiquette(t("Nothing yet.", "Rien pour l'instant."), "petit"))
         jour = datetime.now().strftime("%Y-%m-%d")
         for f in self.app.faits:
-            q = f["quand"]; heure = q[11:16] if q[:10] == jour else f"{q[8:10]}/{q[5:7]}  {q[11:16]}"
-            t = f["texte"] + (" en ce moment" if f["en_cours"] else "") + (f" {duree(round(f['duree_s'] / 60)) if f['duree_s'] >= 60 else str(f['duree_s']) + ' s'}" if f["duree_s"] >= 0 else "")
-            if f["fois"] > 1: t += f"  ·  {f['fois']} fois"
-            textes = ranger(boite(True, 1), etiquette(f["appareil"]), etiquette(t, "petit"))
+            q = f["quand"]; mois = min(max(int(q[5:7]), 1), 12)
+            heure = q[11:16] if q[:10] == jour else t(f"{MOIS[mois - 1]} {int(q[8:10])}  {q[11:16]}", f"{q[8:10]}/{q[5:7]}  {q[11:16]}")
+            fait = f["texte"] + (t(" right now", " en ce moment") if f["en_cours"] else "") + (f" {duree(round(f['duree_s'] / 60)) if f['duree_s'] >= 60 else str(f['duree_s']) + ' s'}" if f["duree_s"] >= 0 else "")
+            if f["fois"] > 1: fait += t(f"  ·  {f['fois']} times", f"  ·  {f['fois']} fois")
+            textes = ranger(boite(True, 1), etiquette(f["appareil"]), etiquette(fait, "petit"))
             ranger(b, ranger(boite(False, 10), etiquette("●", {"session": "vert", "refus": "ambre", "alerte": "alerte"}.get(f["genre"], "petit")), textes, etiquette(heure, "petit"), etirer=(textes,)))
         b.show_all()
 
@@ -318,8 +342,9 @@ class Appli(Gtk.Application):
     def creer_icone(self):
         """Mint a la sienne (XApp) ; KDE et les autres, celle d'Ayatana. GNOME n'en a pas : la fenêtre s'ouvre depuis le menu."""
         menu = Gtk.Menu()
-        for texte, geste in (("Ouvrir TailscaleConnect", lambda: self.fenetre.present()), ("Copier le lien", lambda: self.fenetre.copier_lien()),
-                             ("Tout couper", lambda: self.agir([CMD, "couper"])), (None, None), ("Quitter (le bureau à distance reste allumé)", self.quit)):
+        for texte, geste in ((t("Open TailscaleConnect", "Ouvrir TailscaleConnect"), lambda: self.fenetre.present()), (t("Copy the link", "Copier le lien"), lambda: self.fenetre.copier_lien()),
+                             (t("Disconnect everyone", "Tout couper"), lambda: self.agir([CMD, "couper"])), (None, None),
+                             (t("Quit (the remote desktop stays on)", "Quitter (le bureau à distance reste allumé)"), self.quit)):
             e = Gtk.MenuItem(label=texte) if texte else Gtk.SeparatorMenuItem()
             if geste: e.connect("activate", lambda _, g=geste: g())
             menu.append(e)
@@ -344,8 +369,9 @@ class Appli(Gtk.Application):
     def montrer(self):
         attente = [v["nom"] for v in self.vus if v["etat"] == "en_attente"]
         if self.poser:
-            texte = "Bureau à distance arrêté" if not self.actif else attente[0] + " demande l'accès" if attente else \
-                ", ".join(v["nom"] for v in self.vus if v["connecte"]) + " connecté" if self.sessions else "Bureau à distance prêt"
+            qui = ", ".join(v["nom"] for v in self.vus if v["connecte"])
+            texte = t("Remote desktop off", "Bureau à distance arrêté") if not self.actif else t(f"{attente[0]} is asking for access", f"{attente[0]} demande l'accès") if attente else \
+                t(f"{qui} connected", f"{qui} connecté") if self.sessions else t("Remote desktop ready", "Bureau à distance prêt")
             self.poser("tailscaleconnect-" + ("demande" if attente else "session") if attente or self.sessions else "tailscaleconnect", texte)
         self.fenetre.montrer_etat(); self.fenetre.montrer_lien()
 
@@ -370,7 +396,7 @@ class Appli(Gtk.Application):
                          "limite": v.get("limite") is True, "reste_s": v["reste_s"] if isinstance(v.get("reste_s"), int) else 0} for v in liste(e, "vus", 32) if NOM.match(str(v.get("nom", "")))]
             for v in self.vus:      # ne redessiner que si quelque chose se voit
                 v["reste_s"] = -(-v["reste_s"] // 60) * 60 if v["limite"] else 0
-            self.erreur = "TailscaleConnect n'est pas installé." if code == 127 else self.erreur
+            self.erreur = t("TailscaleConnect is not installed.", "TailscaleConnect n'est pas installé.") if code == 127 else self.erreur
             if self.actif and not avant: self.lire_lien()
             self.montrer()
         lancer([CMD, "garde", "--json"], fini)
@@ -380,7 +406,7 @@ class Appli(Gtk.Application):
             d = lire(sortie); n, m, u = d.get("taille"), str(d.get("modules", "")), str(d.get("url", ""))
             bon = d.get("pret") is True and isinstance(n, int) and 21 <= n <= 57 and re.fullmatch("[01]{%d}" % (n * n), m) and URL.match(u)
             self.url, self.qr = (u, (n, m)) if bon else ("", (0, ""))
-            self.raison = "" if bon else str(d.get("raison") or "Tailscale est-il installé et connecté ?")[:160]
+            self.raison = "" if bon else str(d.get("raison") or t("Is Tailscale installed and connected?", "Tailscale est-il installé et connecté ?"))[:160]
             self.fenetre.montrer_lien()
         lancer([CMD, "lien", "--json"], fini)
 
@@ -404,7 +430,7 @@ class Appli(Gtk.Application):
         self.occupe, self.erreur = True, ""
 
         def fini(code, _, erreur):
-            if code: self.erreur = (erreur.strip() or "La commande a échoué.")[:200]
+            if code: self.erreur = (erreur.strip() or t("The command failed.", "La commande a échoué."))[:200]
 
             def apres():      # laisser au service le temps de démarrer ou de s'arrêter
                 self.occupe = False; self.relire()

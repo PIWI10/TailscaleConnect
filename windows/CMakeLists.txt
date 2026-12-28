@@ -137,6 +137,7 @@ add_library(host STATIC
   host/TsGardeMenu.cpp
   ../shared/tsconnect/tsc_garde.c
   ../shared/tsconnect/tsc_liste.c
+  ../shared/tsconnect/tsc_langue.c
   ../linux/src/tr_json.c
   host/SettingsStore.cpp
   host/HttpClient.cpp
@@ -245,16 +246,21 @@ if(TAILREMOTE_BUILD_TESTS)
   add_test(NAME test_miniqr COMMAND test_miniqr)
 
   # TailscaleConnect : les mêmes vérifications que sous Linux et macOS.
-  add_executable(test_tsc_garde ../shared/tsconnect/test_tsc_garde.c ../shared/tsconnect/tsc_garde.c ../linux/src/tr_json.c)
+  add_executable(test_tsc_garde ../shared/tsconnect/test_tsc_garde.c ../shared/tsconnect/tsc_garde.c ../shared/tsconnect/tsc_langue.c ../linux/src/tr_json.c)
   set_target_properties(test_tsc_garde PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
   target_include_directories(test_tsc_garde PRIVATE ../shared/tsconnect ../linux/src)
   target_compile_definitions(test_tsc_garde PRIVATE _CRT_SECURE_NO_WARNINGS)
   add_test(NAME test_tsc_garde COMMAND test_tsc_garde)
-  add_executable(test_tsc_liste ../shared/tsconnect/test_tsc_liste.c ../shared/tsconnect/tsc_liste.c ../shared/tsconnect/tsc_garde.c ../linux/src/tr_json.c)
+  add_executable(test_tsc_liste ../shared/tsconnect/test_tsc_liste.c ../shared/tsconnect/tsc_liste.c ../shared/tsconnect/tsc_garde.c ../shared/tsconnect/tsc_langue.c ../linux/src/tr_json.c)
   set_target_properties(test_tsc_liste PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
   target_include_directories(test_tsc_liste PRIVATE ../shared/tsconnect ../linux/src)
   target_compile_definitions(test_tsc_liste PRIVATE _CRT_SECURE_NO_WARNINGS)
   add_test(NAME test_tsc_liste COMMAND test_tsc_liste)
+  add_executable(test_tsc_langue ../shared/tsconnect/test_tsc_langue.c ../shared/tsconnect/tsc_langue.c ../shared/tsconnect/tsc_liste.c ../shared/tsconnect/tsc_garde.c ../linux/src/tr_json.c)
+  set_target_properties(test_tsc_langue PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
+  target_include_directories(test_tsc_langue PRIVATE ../shared/tsconnect ../linux/src)
+  target_compile_definitions(test_tsc_langue PRIVATE _CRT_SECURE_NO_WARNINGS)
+  add_test(NAME test_tsc_langue COMMAND test_tsc_langue)
 
   add_executable(test_tailopus tests/test_tailopus.cpp ../shared/TailOpus.c)
   set_target_properties(test_tailopus PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON)
@@ -306,7 +312,7 @@ if(TAILREMOTE_BUILD_TESTS)
   add_test(NAME test_wgc_seh COMMAND test_wgc_seh)
 
   if(MSVC)
-    foreach(_tv_test test_tsc_garde test_tsc_liste test_json test_capture_fit test_software_pipeline test_encoder_async test_transfer_path test_miniqr test_tailopus test_lzma_bcj test_wake_on_lan test_direct_network test_input test_tailnet_serve test_session_bitrate test_transfer_download test_privileged_boundaries test_peers_auth test_wgc_seh)
+    foreach(_tv_test test_tsc_garde test_tsc_liste test_tsc_langue test_json test_capture_fit test_software_pipeline test_encoder_async test_transfer_path test_miniqr test_tailopus test_lzma_bcj test_wake_on_lan test_direct_network test_input test_tailnet_serve test_session_bitrate test_transfer_download test_privileged_boundaries test_peers_auth test_wgc_seh)
       target_compile_options(${_tv_test} PRIVATE /utf-8)
     endforeach()
   endif()

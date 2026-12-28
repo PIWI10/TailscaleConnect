@@ -1,4 +1,5 @@
 #include "tsconnect_regarder.h"
+#include "tsc_langue.h"
 
 #include "tr_json.h"
 #include "tsconnect_appareils.h"
@@ -241,11 +242,12 @@ static int echec(const char *message) {
 static int regarder(const char *url) {
     char navigateur[512];
     if (!trouver_navigateur(navigateur, sizeof(navigateur)))
-        return echec("Pour regarder un ordinateur, il faut Chromium, Chrome, Brave, Edge ou Vivaldi.");
+        return echec(tsc_t("Watching a computer needs Chromium, Chrome, Brave, Edge or Vivaldi.",
+                           "Pour regarder un ordinateur, il faut Chromium, Chrome, Brave, Edge ou Vivaldi."));
     const char *base = getenv("XDG_RUNTIME_DIR");
     char profil[512], arg_profil[560];
     if (snprintf(profil, sizeof(profil), "%s/tailscaleconnect-regarder-XXXXXX", base && base[0] == '/' ? base : "/tmp") >= (int)sizeof(profil) ||
-        !mkdtemp(profil)) return echec("Impossible de préparer la fenêtre.");
+        !mkdtemp(profil)) return echec(tsc_t("The window could not be prepared.", "Impossible de préparer la fenêtre."));
     snprintf(arg_profil, sizeof(arg_profil), "--user-data-dir=%s", profil);
 
     /* Le navigateur lit ses ordres sur 3 et répond sur 4 : un tube, pas un port que d'autres programmes pourraient ouvrir. */
@@ -280,14 +282,16 @@ static int regarder(const char *url) {
         }
     }
     nftw(profil, effacer, 16, FTW_DEPTH | FTW_PHYS);
-    return ouverte || arret ? 0 : echec("Le navigateur n'a pas pu ouvrir la fenêtre.");
+    return ouverte || arret ? 0 : echec(tsc_t("The browser could not open the window.", "Le navigateur n'a pas pu ouvrir la fenêtre."));
 }
 
 int tsconnect_regarder_cli(int argc, char **argv) {
     if (argc < 2 || strcmp(argv[1], "regarder") != 0) return -1;
     if (argc != 3 || argv[2][0] == '-') {
-        fprintf(stderr, "Usage : %s regarder <ordinateur>\n"
-                        "Montre son écran en direct, sans rien y toucher ni couper celui qui s'en sert.\n", argv[0]);
+        fprintf(stderr, tsc_t("Usage: %s watch <computer>\n"
+                              "Shows its screen live, without touching anything or disconnecting whoever is using it.\n",
+                              "Usage : %s regarder <ordinateur>\n"
+                              "Montre son écran en direct, sans rien y toucher ni couper celui qui s'en sert.\n"), argv[0]);
         return 2;
     }
 #ifdef TSCONNECT_BANC_ESSAI
@@ -295,9 +299,10 @@ int tsconnect_regarder_cli(int argc, char **argv) {
 #endif
     if (tsconnect_regarder_url_valide(argv[2])) return regarder(argv[2]);
     static tr_ts_status_t st;   /* gros (64 pairs) : hors de la pile */
-    if (tr_tailscale_query(&st, TR_TS_DEFAULT_HTTPS_PORT) != 0 || !st.running) return echec("Tailscale n'est pas connecté.");
+    if (tr_tailscale_query(&st, TR_TS_DEFAULT_HTTPS_PORT) != 0 || !st.running) return echec(tsc_t("Tailscale is not connected.", "Tailscale n'est pas connecté."));
     char url[300];
     if (!tsconnect_regarder_trouver(&st, argv[2], url, sizeof(url)))
-        return echec("Ordinateur introuvable ou hors ligne. Les noms : tailscaleconnect appareils");
+        return echec(tsc_t("Computer not found or offline. For the names: tailscaleconnect computers",
+                           "Ordinateur introuvable ou hors ligne. Les noms : tailscaleconnect appareils"));
     return regarder(url);
 }

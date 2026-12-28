@@ -1,4 +1,5 @@
 #include "tsconnect_publier.h"
+#include "tsc_langue.h"
 
 #include "tr_tailscale.h"
 #include "tsconnect_garde.h"
@@ -24,7 +25,7 @@ int tsconnect_publier(uint16_t port_local, uint16_t port_https, char *err, size_
     }
     static tr_ts_status_t st;
     if (tr_tailscale_query(&st, port_https) != 0 || !st.running || !st.dns[0]) {
-        snprintf(err, cap, "nom MagicDNS de ce PC introuvable");
+        snprintf(err, cap, "%s", tsc_t("no MagicDNS name found for this computer", "nom MagicDNS de ce PC introuvable"));
         return -1;
     }
     snprintf(cfg.nom, sizeof(cfg.nom), "%s", st.dns);
@@ -32,7 +33,8 @@ int tsconnect_publier(uint16_t port_local, uint16_t port_https, char *err, size_
     cfg.port_local = port_local;
     cfg.adresses = adresses_du_tailnet;
     if (tsconnect_tls_demarrer(&cfg, err, cap) != 0) return -1;
-    fprintf(stderr, "[tailscaleconnect] HTTPS intégré : https://%s:%u (certificat de garde.json, sans tailscale serve)\n",
+    fprintf(stderr, tsc_t("[tailscaleconnect] built-in HTTPS: https://%s:%u (certificate from garde.json, no tailscale serve)\n",
+                          "[tailscaleconnect] HTTPS intégré : https://%s:%u (certificat de garde.json, sans tailscale serve)\n"),
             cfg.nom, (unsigned)cfg.port);
     return 0;
 }

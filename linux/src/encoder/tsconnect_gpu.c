@@ -1,4 +1,5 @@
 #include "tsconnect_gpu.h"
+#include "tsc_langue.h"
 
 #include <dlfcn.h>
 #include <pthread.h>
@@ -291,7 +292,8 @@ tsconnect_gpu_t *tsconnect_gpu_creer(void *libcuda, CUdevice carte, uint32_t lar
     g->largeur = largeur;
     g->hauteur = hauteur;
     if (!contexte_egl(g, carte) || !texture_de_sortie(g, libcuda)) {
-        fprintf(stderr, "[tailscaleconnect] capture sur la carte NVIDIA indisponible : mémoire partagée\n");
+        fprintf(stderr, "%s", tsc_t("[tailscaleconnect] no capture on the NVIDIA card: using shared memory\n",
+                                    "[tailscaleconnect] capture sur la carte NVIDIA indisponible : mémoire partagée\n"));
         tsconnect_gpu_detruire(g);
         return NULL;
     }
@@ -412,7 +414,7 @@ int tsconnect_gpu_copier(tsconnect_gpu_t *g, const tr_frame_t *f, CUdeviceptr ds
 fin:
     if (rc != 0 && !g->signale) {
         g->signale = true;
-        fprintf(stderr, "[tailscaleconnect] image de la carte NVIDIA refusée (%ux%u, modificateur 0x%llx) : mémoire partagée\n",
+        fprintf(stderr, tsc_t("[tailscaleconnect] picture from the NVIDIA card refused (%ux%u, modifier 0x%llx): using shared memory\n", "[tailscaleconnect] image de la carte NVIDIA refusée (%ux%u, modificateur 0x%llx) : mémoire partagée\n"),
                 f->width, f->height, (unsigned long long)f->drm_modifier);
     }
     courant(g, false);

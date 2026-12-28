@@ -1,4 +1,5 @@
 #include "tsconnect_lien.h"
+#include "tsc_langue.h"
 
 #include "MiniQr.h"
 #include "tr_tailscale.h"
@@ -23,7 +24,7 @@ static int url_sure(const char *url) {
 static int raison_json(const char *raison, char *out, size_t cap) {
     char propre[200];
     size_t j = 0;
-    for (const char *p = raison ? raison : "inconnue"; *p && j + 1 < sizeof(propre); ++p)
+    for (const char *p = raison ? raison : tsc_t("unknown", "inconnue"); *p && j + 1 < sizeof(propre); ++p)
         propre[j++] = (*p == '"' || *p == '\\' || (unsigned char)*p < 0x20) ? ' ' : *p;
     propre[j] = '\0';
     int n = snprintf(out, cap, "{\"pret\":false,\"raison\":\"%s\"}", propre);
@@ -33,7 +34,7 @@ static int raison_json(const char *raison, char *out, size_t cap) {
 int tsconnect_lien_json(const char *url, const char *raison, char *out, size_t cap) {
     if (!out || cap == 0) return -1;
     if (!url || !url[0]) return raison_json(raison, out, cap);
-    if (!url_sure(url)) return raison_json("adresse inattendue", out, cap);
+    if (!url_sure(url)) return raison_json(tsc_t("unexpected address", "adresse inattendue"), out, cap);
     uint8_t qr[MINIQR_BUF_LEN];
     if (!miniqr_encode((const uint8_t *)url, strlen(url), qr)) return -1;
     int taille = miniqr_getSize(qr);
@@ -80,7 +81,8 @@ int tsconnect_lien_cli(int argc, char **argv) {
             long p = strtol(argv[++i], NULL, 10);
             if (p > 0 && p < 65536) port = (uint16_t)p;
         } else {
-            fprintf(stderr, "Usage : %s lien [--json] [--qr] [--https-port N] [--url https://…]\n", argv[0]);
+            fprintf(stderr, tsc_t("Usage: %s link [--json] [--qr] [--https-port N] [--url https://…]\n",
+                                  "Usage : %s lien [--json] [--qr] [--https-port N] [--url https://…]\n"), argv[0]);
             return 2;
         }
     }
@@ -93,19 +95,19 @@ int tsconnect_lien_cli(int argc, char **argv) {
     } else {
         tr_tailscale_query(&st, port);
         url = st.running ? st.url : "";
-        raison = st.error[0] ? st.error : (!st.running ? "tailscale n'est pas connecté" : "nom MagicDNS absent");
+        raison = st.error[0] ? st.error : !st.running ? tsc_t("Tailscale is not connected", "Tailscale n'est pas connecté") : tsc_t("no MagicDNS name", "nom MagicDNS absent");
     }
     if (json) {
         char sortie[8192];
         if (tsconnect_lien_json(url, raison, sortie, sizeof(sortie)) < 0) {
-            puts("{\"pret\":false,\"raison\":\"QR impossible\"}");
+            puts(tsc_t("{\"pret\":false,\"raison\":\"no QR code\"}", "{\"pret\":false,\"raison\":\"QR impossible\"}"));
             return 0;
         }
         puts(sortie);
         return 0;
     }
     if (!url[0] || !url_sure(url)) {
-        fprintf(stderr, "Pas de lien : %s.\n", url[0] ? "adresse inattendue" : raison);
+        fprintf(stderr, tsc_t("No link: %s.\n", "Pas de lien : %s.\n"), url[0] ? tsc_t("unexpected address", "adresse inattendue") : raison);
         return 1;
     }
     puts(url);

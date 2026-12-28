@@ -18,13 +18,13 @@ final class GardeMenu: NSObject {
     func ajouter(a menu: NSMenu) {
         appareils = NSMenu()      // neufs à chaque ouverture : un sous-menu n'a qu'un parent
         historique = NSMenu()
-        for (titre, sous) in [("Appareils", appareils), ("Historique", historique)] {
+        for (titre, sous) in [(TsLangue.t("Devices", "Appareils"), appareils), (TsLangue.t("History", "Historique"), historique)] {
             sous.autoenablesItems = false
             let item = NSMenuItem(title: titre, action: nil, keyEquivalent: "")
             item.submenu = sous
             menu.addItem(item)
         }
-        let c = NSMenuItem(title: "Tout couper", action: #selector(toutCouper), keyEquivalent: "")
+        let c = NSMenuItem(title: TsLangue.t("Disconnect everyone", "Tout couper"), action: #selector(toutCouper), keyEquivalent: "")
         c.target = self
         menu.addItem(c)
         menu.addItem(.separator())
@@ -47,39 +47,38 @@ final class GardeMenu: NSObject {
             let ok = a["autorise"] as? Bool ?? false, controle = a["controle"] as? Bool ?? false, toujours = a["sans_demander"] as? Bool ?? false
             let choix = NSMenu()
             choix.autoenablesItems = false
-            choix.addItem(entree("Voit et contrôle ce Mac", nom, "autoriser", coche: ok && controle))
-            choix.addItem(entree("Regarde seulement", nom, "regarder", coche: ok && !controle))
+            choix.addItem(entree(TsLangue.t("Sees and controls this Mac", "Voit et contrôle ce Mac"), nom, "autoriser", coche: ok && controle))
+            choix.addItem(entree(TsLangue.t("Watches only", "Regarde seulement"), nom, "regarder", coche: ok && !controle))
             var titre = nom
             if ok {
                 if !nom.lowercased().hasPrefix("lan-") {
                     choix.addItem(.separator())
-                    choix.addItem(entree("Toujours accepter, sans demander", nom, toujours ? "demander" : "toujours", coche: toujours))
+                    choix.addItem(entree(TsLangue.t("Always accept, without asking", "Toujours accepter, sans demander"), nom, toujours ? "demander" : "toujours", coche: toujours))
                 }
                 choix.addItem(.separator())
-                choix.addItem(entree("Retirer de la liste", nom, "retirer"))
-                titre += (controle ? "  :  voit et contrôle" : "  :  regarde seulement") + (toujours ? ", sans demander" : "")
+                choix.addItem(entree(TsLangue.t("Remove from the list", "Retirer de la liste"), nom, "retirer"))
+                titre += (controle ? TsLangue.t("  :  sees and controls", "  :  voit et contrôle") : TsLangue.t("  :  watches only", "  :  regarde seulement"))
+                    + (toujours ? TsLangue.t(", without asking", ", sans demander") : "")
             } else if !(a["en_ligne"] as? Bool ?? false) {
-                titre += "  (hors ligne)"
+                titre += TsLangue.t("  (offline)", "  (hors ligne)")
             }
             let item = NSMenuItem(title: titre, action: nil, keyEquivalent: "")
             item.submenu = choix
             (ok ? appareils : nouveaux).addItem(item)
         }
-        if appareils.items.isEmpty { appareils.addItem(texte("Aucun appareil autorisé")) }
+        if appareils.items.isEmpty { appareils.addItem(texte(TsLangue.t("No device allowed yet", "Aucun appareil autorisé"))) }
         appareils.addItem(.separator())
-        if nouveaux.items.isEmpty { nouveaux.addItem(texte("Aucun autre appareil trouvé. Tailscale est-il connecté ?")) }
-        let ajout = NSMenuItem(title: "Autoriser un appareil", action: nil, keyEquivalent: "")
+        if nouveaux.items.isEmpty { nouveaux.addItem(texte(TsLangue.t("No other device found. Is Tailscale connected?", "Aucun autre appareil trouvé. Tailscale est-il connecté ?"))) }
+        let ajout = NSMenuItem(title: TsLangue.t("Allow a device", "Autoriser un appareil"), action: nil, keyEquivalent: "")
         ajout.submenu = nouveaux
         appareils.addItem(ajout)
 
         for e in (garde.historique(max: 15)["evenements"] as? [[String: Any]] ?? []) {
-            guard let quand = e["quand"] as? String, quand.count >= 16 else { continue }
-            let q = Array(quand)
-            let date = String(q[8..<10]) + "/" + String(q[5..<7]) + " " + String(q[11..<16])
-            historique.addItem(texte(date + "   " + (e["appareil"] as? String ?? "") + " : " + (e["texte"] as? String ?? "")
-                + ((e["en_cours"] as? Bool ?? false) ? ", en ce moment" : "")))
+            guard let quand = e["quand"] as? String, let date = TsLangue.date(quand) else { continue }
+            historique.addItem(texte(date + "   " + (e["appareil"] as? String ?? "") + TsLangue.t(": ", " : ") + (e["texte"] as? String ?? "")
+                + ((e["en_cours"] as? Bool ?? false) ? TsLangue.t(", right now", ", en ce moment") : "")))
         }
-        if historique.items.isEmpty { historique.addItem(texte("Rien pour l'instant")) }
+        if historique.items.isEmpty { historique.addItem(texte(TsLangue.t("Nothing yet", "Rien pour l'instant"))) }
     }
 
     private func texte(_ t: String) -> NSMenuItem {

@@ -1,10 +1,12 @@
 import AppKit
+import CTsGarde
 import Foundation
 
 enum TailRemoteCLI {
     private static let notRunningMsg = "TailscaleConnect is not running. Run `tailscaleconnect start` first."
 
-    static func shouldHandle(_ args: [String]) -> Bool {
+    static func shouldHandle(_ mots: [String]) -> Bool {
+        let args = TsLangue.arguments(mots)
         guard args.count >= 2 else { return false }
         switch args[1] {
         case "garde", "accepter", "refuser", "couper", "liste", "historique", "autoriser", "retirer", "toujours", "demander",      // TailscaleConnect
@@ -25,8 +27,8 @@ enum TailRemoteCLI {
         exit(status)
     }
 
-    static func run(_ args: [String]) -> Never {
-        let cmd = args[1]
+    static func run(_ mots: [String]) -> Never {
+        let cmd = TsLangue.arguments(mots)[1], args = mots
         let rest = Array(args.dropFirst(2))
 
         let code: Int32
@@ -43,7 +45,7 @@ enum TailRemoteCLI {
         case "status":
             code = runStatus()
         case "garde", "accepter", "refuser", "couper", "liste", "historique", "autoriser", "retirer", "toujours", "demander":
-            exit(runGarde(args))
+            exit(runGarde(TsLangue.arguments(args)))
         case "update":
             code = runUpdate()
         case "display":
@@ -57,6 +59,29 @@ enum TailRemoteCLI {
             code = 2
         }
         exit(code)
+    }
+
+    /// Les commandes de TailscaleConnect, sous leur nom dans la langue choisie.
+    private static var aideGarde: String {
+        TsLangue.t("""
+          tailscaleconnect guard                   Allowed devices, requests, sessions
+          tailscaleconnect accept|refuse <name>    Answer an access request
+                                             accept: [--minutes N] [--watch] | --always
+          tailscaleconnect disconnect              Close every session right now
+          tailscaleconnect devices | history       The devices of your tailnet, the latest connections [--json]
+          tailscaleconnect allow <name>            Allow a device [--watch: without touching anything]
+          tailscaleconnect remove <name>           Remove it, and close its session
+          tailscaleconnect always|ask <name>       Stop asking on this Mac for it, or ask again
+        """, """
+          tailscaleconnect garde                   Appareils autorisés, demandes, sessions
+          tailscaleconnect accepter|refuser <nom>  Répondre à une demande d'accès
+                                             accepter : [--duree minutes] [--regarder] | --toujours
+          tailscaleconnect couper                  Fermer toutes les sessions tout de suite
+          tailscaleconnect liste | historique      Les appareils de ton tailnet, les dernières connexions [--json]
+          tailscaleconnect autoriser <nom>         Ajouter un appareil [--regarder : sans rien toucher]
+          tailscaleconnect retirer <nom>           Le retirer, et fermer sa session
+          tailscaleconnect toujours|demander <nom> Ne plus demander l'accord pour lui, ou le redemander
+        """)
     }
 
     @inline(never)
@@ -78,14 +103,7 @@ enum TailRemoteCLI {
           tailscaleconnect direct off              Disable Direct Network listener
           tailscaleconnect direct rotate-token     Generate a new Direct Network access token
           tailscaleconnect wake <peer|mac>         Send Wake-on-LAN packet to an offline peer or MAC
-          tailscaleconnect garde                   Appareils autorisés, demandes, sessions
-          tailscaleconnect accepter|refuser <nom>  Répondre à une demande d'accès
-                                             accepter : [--duree minutes] [--regarder] | --toujours
-          tailscaleconnect couper                  Fermer toutes les sessions
-          tailscaleconnect liste | historique      Les appareils de ton tailnet, les dernières connexions [--json]
-          tailscaleconnect autoriser <nom>         Ajouter un appareil [--regarder : sans rien toucher]
-          tailscaleconnect retirer <nom>           Le retirer, et fermer sa session
-          tailscaleconnect toujours|demander <nom> Ne plus demander l'accord pour lui, ou le redemander
+        \(aideGarde)
           tailscaleconnect --help                  Show this help message
 
         Troubleshooting & agent guide: https://github.com/PIWI10/TailscaleConnect/blob/main/SKILL.md
@@ -180,11 +198,12 @@ enum TailRemoteCLI {
         case "autoriser", "retirer", "toujours", "demander":
             let regarder = commande == "autoriser" && args.count == 4 && args[3] == "--regarder"
             guard args.count == 3 || regarder else {
-                return fail("Usage : tailscaleconnect \(commande) <nom-de-l-appareil>" + (commande == "autoriser" ? " [--regarder]" : ""))
+                return fail(TsLangue.t("Usage: tailscaleconnect ", "Usage : tailscaleconnect ") + String(cString: tsc_commande_montree(commande))
+                    + TsLangue.t(" <device-name>", " <nom-de-l-appareil>") + (commande == "autoriser" ? TsLangue.t(" [--watch]", " [--regarder]") : ""))
             }
             return changer(args[2], regarder ? "regarder" : commande)
         case "liste", "historique":
-            guard args.count == 2 || (args.count == 3 && args[2] == "--json") else { return fail("Option inconnue : " + args[2]) }
+            guard args.count == 2 || (args.count == 3 && args[2] == "--json") else { return fail(TsLangue.t("Unknown option: ", "Option inconnue : ") + args[2]) }
             guard let r = appeler("GET", commande) else { return fail(notRunningMsg) }
             if args.count == 3 {
                 guard let d = try? JSONSerialization.data(withJSONObject: r) else { return 1 }
@@ -192,37 +211,40 @@ enum TailRemoteCLI {
                 return 0
             }
             for e in r["evenements"] as? [NSDictionary] ?? [] {
-                out("  " + (rawStr(e, "quand") ?? "").prefix(16).replacingOccurrences(of: "T", with: " ") + "  " + (rawStr(e, "appareil") ?? "") + " : "
-                    + (rawStr(e, "texte") ?? "") + ((e["en_cours"] as? Bool ?? false) ? ", en ce moment" : ""))
+                out("  " + (rawStr(e, "quand") ?? "").prefix(16).replacingOccurrences(of: "T", with: " ") + "  " + (rawStr(e, "appareil") ?? "") + TsLangue.t(": ", " : ")
+                    + (rawStr(e, "texte") ?? "") + ((e["en_cours"] as? Bool ?? false) ? TsLangue.t(", right now", ", en ce moment") : ""))
             }
             for a in r["appareils"] as? [NSDictionary] ?? [] {
-                let droits = !(a["autorise"] as? Bool ?? false) ? "pas sur la liste"
-                    : ((a["controle"] as? Bool ?? false) ? "autorisé" : "regarder seulement") + ((a["sans_demander"] as? Bool ?? false) ? ", sans demander" : "")
-                out("  " + (rawStr(a, "nom") ?? "") + " (" + (rawStr(a, "os") ?? "") + ((a["en_ligne"] as? Bool ?? false) ? ", en ligne" : ", hors ligne") + ") : " + droits)
+                let droits = !(a["autorise"] as? Bool ?? false) ? TsLangue.t("not on the list", "pas sur la liste")
+                    : ((a["controle"] as? Bool ?? false) ? TsLangue.t("allowed", "autorisé") : TsLangue.t("watch only", "regarder seulement"))
+                    + ((a["sans_demander"] as? Bool ?? false) ? TsLangue.t(", without asking", ", sans demander") : "")
+                out("  " + (rawStr(a, "nom") ?? "") + " (" + (rawStr(a, "os") ?? "") + ((a["en_ligne"] as? Bool ?? false) ? TsLangue.t(", online", ", en ligne") : TsLangue.t(", offline", ", hors ligne"))
+                    + TsLangue.t("): ", ") : ") + droits)
             }
             return 0
         case "garde":
             guard let etat = appeler("GET", "etat") else { return fail(notRunningMsg) }
-            out("Accord sur le Mac : " + ((etat["accord_sur_le_pc"] as? Bool ?? true) ? "oui" : "non"))
-            out("Réseau local : " + ((etat["reseau_local"] as? Bool ?? false) ? "autorisé" : "fermé"))
-            out("Sessions en cours : \(etat["sessions"] as? Int ?? 0)")
-            out("Appareils autorisés :")
+            out(TsLangue.t("Ask on this Mac: ", "Accord sur le Mac : ") + ((etat["accord_sur_le_pc"] as? Bool ?? true) ? TsLangue.t("yes", "oui") : TsLangue.t("no", "non")))
+            out(TsLangue.t("Local network: ", "Réseau local : ") + ((etat["reseau_local"] as? Bool ?? false) ? TsLangue.t("open", "autorisé") : TsLangue.t("closed", "fermé")))
+            out(TsLangue.t("Open sessions: ", "Sessions en cours : ") + "\(etat["sessions"] as? Int ?? 0)")
+            out(TsLangue.t("Allowed devices:", "Appareils autorisés :"))
             for a in etat["appareils"] as? [NSDictionary] ?? [] {
-                out("  - " + (rawStr(a, "nom") ?? "") + ((a["controle"] as? Bool ?? false) ? "" : " (regarder seulement)")
-                    + ((a["sans_demander"] as? Bool ?? false) ? " (toujours accepté)" : ""))
+                out("  - " + (rawStr(a, "nom") ?? "") + ((a["controle"] as? Bool ?? false) ? "" : TsLangue.t(" (watch only)", " (regarder seulement)"))
+                    + ((a["sans_demander"] as? Bool ?? false) ? TsLangue.t(" (always accepted)", " (toujours accepté)") : ""))
             }
-            out("Appareils vus :")
+            out(TsLangue.t("Devices seen:", "Appareils vus :"))
             for a in etat["vus"] as? [NSDictionary] ?? [] {
-                out("  - " + (rawStr(a, "nom") ?? "") + " (" + (rawStr(a, "ip") ?? "") + ") : " + (rawStr(a, "etat") ?? "")
-                    + ((a["autorise"] as? Bool ?? false) ? "" : ", pas sur la liste"))
+                out("  - " + (rawStr(a, "nom") ?? "") + " (" + (rawStr(a, "ip") ?? "") + TsLangue.t("): ", ") : ") + String(cString: tsc_etat_montre(rawStr(a, "etat") ?? ""))
+                    + ((a["autorise"] as? Bool ?? false) ? "" : TsLangue.t(", not on the list", ", pas sur la liste")))
             }
             return 0
         case "couper":
             guard appeler("POST", "couper", [:]) != nil else { return fail(notRunningMsg) }
-            out("Tout est coupé, les accords en cours sont retirés.")
+            out(TsLangue.t("Everyone is disconnected, current approvals are withdrawn.", "Tout est coupé, les accords en cours sont retirés."))
             return 0
         default:
-            guard args.count > 2 else { return fail("Usage : tailscaleconnect accepter|refuser <nom-de-l-appareil> [--duree minutes] [--regarder] | --toujours") }
+            guard args.count > 2 else { return fail(TsLangue.t("Usage: tailscaleconnect accept|refuse <device-name> [--minutes N] [--watch] | --always",
+                                                               "Usage : tailscaleconnect accepter|refuser <nom-de-l-appareil> [--duree minutes] [--regarder] | --toujours")) }
             var corps: [String: Any] = ["appareil": args[2], "decision": commande]
             var i = 3, toujours = false
             while i < args.count {      // une option mal écrite n'accorde pas plus que voulu
@@ -232,17 +254,18 @@ enum TailRemoteCLI {
                     toujours = true
                 } else if commande == "accepter", args[i] == "--duree", i + 1 < args.count {
                     i += 1
-                    guard let m = Int(args[i]), (1...10080).contains(m) else { return fail("--duree : un nombre de minutes, de 1 à 10080 (7 jours).") }
+                    guard let m = Int(args[i]), (1...10080).contains(m) else { return fail(TsLangue.t("--minutes: a number of minutes, from 1 to 10080 (7 days).",
+                                                               "--duree : un nombre de minutes, de 1 à 10080 (7 jours).")) }
                     corps["duree_min"] = m
                 } else {
-                    return fail("Option inconnue : " + args[i])
+                    return fail(TsLangue.t("Unknown option: ", "Option inconnue : ") + args[i])
                 }
                 i += 1
             }
-            guard !toujours || corps.count == 2 else { return fail("--toujours ne va pas avec --duree ni --regarder.") }
+            guard !toujours || corps.count == 2 else { return fail(TsLangue.t("--always cannot be combined with --minutes or --watch.", "--toujours ne va pas avec --duree ni --regarder.")) }
             guard let r = appeler("POST", "decision", corps) else { return fail(notRunningMsg) }
-            guard (r["appareils_modifies"] as? Int ?? 0) > 0 else { return fail("Aucune demande en cours pour cet appareil.") }
-            out(commande == "accepter" ? "Accès accordé." : "Accès refusé.")
+            guard (r["appareils_modifies"] as? Int ?? 0) > 0 else { return fail(TsLangue.t("No pending request from this device.", "Aucune demande en cours pour cet appareil.")) }
+            out(commande == "accepter" ? TsLangue.t("Access granted.", "Accès accordé.") : TsLangue.t("Access refused.", "Accès refusé."))
             return toujours ? changer(args[2], "toujours") : 0
         }
     }

@@ -23,7 +23,7 @@ extension HostController {
         switch (req.method, req.path) {
         // TailscaleConnect : réservé au Mac (clé locale). La garde refuse déjà ces chemins à tout appareil distant.
         case (_, let p) where p.hasPrefix("/api/tailscaleconnect/") && !req.local:
-            throw PlatformError("Réservé à ce Mac.", status: 403)
+            throw PlatformError(TsLangue.t("Only available on this Mac.", "Réservé à ce Mac."), status: 403)
         case ("GET", "/api/tailscaleconnect/etat"):
             return garde.etat()
         case ("POST", "/api/tailscaleconnect/couper"):

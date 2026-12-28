@@ -6,6 +6,7 @@
 #include "host/tsconnect_appareils.h"
 #include "host/tsconnect_reglages.h"
 #include "host/tsconnect_regarder.h"
+#include "tsc_langue.h"
 #include "tr_json.h"
 #include "tr_omarchy.h"
 #include "panel/tr_panel.h"
@@ -90,19 +91,7 @@ static void print_help(void) {
         "  tailscaleconnect panel [options]  Open the native Wayland / Omarchy Hub UI\n"
         "  tailscaleconnect up [options]     Start the TailRemote host server\n"
         "  tailscaleconnect status           Show Tailscale, display, encoder, and Omarchy status\n"
-        "  tailscaleconnect garde            TailscaleConnect : appareils autorisés, demandes, sessions\n"
-        "  tailscaleconnect accepter <nom>   TailscaleConnect : accepter la demande en cours [--duree minutes] [--regarder] [--toujours]\n"
-        "  tailscaleconnect refuser <nom>    TailscaleConnect : refuser la demande d'accès en cours\n"
-        "  tailscaleconnect couper           TailscaleConnect : fermer toutes les sessions tout de suite\n"
-        "  tailscaleconnect liste            TailscaleConnect : les appareils de ton tailnet, autorisés ou non\n"
-        "  tailscaleconnect autoriser <nom>  TailscaleConnect : ajouter un appareil [--regarder : sans rien toucher]\n"
-        "  tailscaleconnect toujours <nom>   TailscaleConnect : toujours l'accepter, sans plus demander sur ce PC\n"
-        "  tailscaleconnect demander <nom>   TailscaleConnect : lui redemander l'accord\n"
-        "  tailscaleconnect retirer <nom>    TailscaleConnect : le retirer, et fermer sa session\n"
-        "  tailscaleconnect historique [n]   TailscaleConnect : les dernières connexions et refus\n"
-        "  tailscaleconnect lien [--qr]      TailscaleConnect : lien de connexion (et QR code) pour tes appareils\n"
-        "  tailscaleconnect appareils        TailscaleConnect : tes autres ordinateurs et ceux où il tourne\n"
-        "  tailscaleconnect regarder <nom>   TailscaleConnect : voir l'écran d'un autre ordinateur sans rien toucher\n"
+        "%s"
         "  tailscaleconnect --version, -v    Print version\n"
         "  tailscaleconnect --help, -h       Show this help\n\n"
         "Options for 'panel':\n"
@@ -119,7 +108,33 @@ static void print_help(void) {
         "  --token <TOKEN>             Custom token for --direct mode\n"
         "  --no-serve                  Do not run 'tailscale serve --bg'\n"
         "  --allow-local               Allow WebRTC offers from 127.0.0.1 (testing)\n",
-        TAILREMOTE_VERSION);
+        TAILREMOTE_VERSION,
+        tsc_t("  tailscaleconnect guard            Allowed devices, requests, sessions\n"
+              "  tailscaleconnect accept <name>    Accept the pending request [--minutes N] [--watch] [--always]\n"
+              "  tailscaleconnect refuse <name>    Refuse the pending request\n"
+              "  tailscaleconnect disconnect       Close every session right now\n"
+              "  tailscaleconnect devices          The devices of your tailnet, allowed or not\n"
+              "  tailscaleconnect allow <name>     Allow a device [--watch: without touching anything]\n"
+              "  tailscaleconnect always <name>    Always accept it, without asking on this computer\n"
+              "  tailscaleconnect ask <name>       Ask again when it connects\n"
+              "  tailscaleconnect remove <name>    Remove it, and close its session\n"
+              "  tailscaleconnect history [n]      The latest connections and refusals\n"
+              "  tailscaleconnect link [--qr]      Connection link (and QR code) for your devices\n"
+              "  tailscaleconnect computers        Your other computers, and those running TailscaleConnect\n"
+              "  tailscaleconnect watch <name>     See another computer's screen without touching anything\n",
+              "  tailscaleconnect garde            Appareils autorisés, demandes, sessions\n"
+              "  tailscaleconnect accepter <nom>   Accepter la demande en cours [--duree minutes] [--regarder] [--toujours]\n"
+              "  tailscaleconnect refuser <nom>    Refuser la demande d'accès en cours\n"
+              "  tailscaleconnect couper           Fermer toutes les sessions tout de suite\n"
+              "  tailscaleconnect liste            Les appareils de ton tailnet, autorisés ou non\n"
+              "  tailscaleconnect autoriser <nom>  Ajouter un appareil [--regarder : sans rien toucher]\n"
+              "  tailscaleconnect toujours <nom>   Toujours l'accepter, sans plus demander sur ce PC\n"
+              "  tailscaleconnect demander <nom>   Lui redemander l'accord\n"
+              "  tailscaleconnect retirer <nom>    Le retirer, et fermer sa session\n"
+              "  tailscaleconnect historique [n]   Les dernières connexions et refus\n"
+              "  tailscaleconnect lien [--qr]      Lien de connexion (et QR code) pour tes appareils\n"
+              "  tailscaleconnect appareils        Tes autres ordinateurs et ceux où TailscaleConnect tourne\n"
+              "  tailscaleconnect regarder <nom>   Voir l'écran d'un autre ordinateur sans rien toucher\n"));
 }
 
 typedef enum {
@@ -687,6 +702,10 @@ static int cmd_panel(int argc, char **argv) {
 }
 
 int main(int argc, char **argv) {
+    tsc_langue_choisir(tsc_langue_du_systeme(getenv));
+    /* TailscaleConnect : « accept » et « accepter » sont la même commande, dans les deux langues. */
+    if (argc > 1) argv[1] = (char *)tsc_commande(argv[1]);
+    for (int i = 2; i < argc; ++i) argv[i] = (char *)tsc_option(argv[i]);
     if (argc < 2) {
         const char *wl = getenv("WAYLAND_DISPLAY");
         if (wl && wl[0] != '\0') {

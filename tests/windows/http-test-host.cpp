@@ -1,5 +1,6 @@
 #include "Host.h"
 #include "TsGarde.h"
+#include "TsLangue.h"
 #include <windows.h>
 #include <roapi.h>
 #include <atomic>
@@ -30,6 +31,7 @@ static int essaiFenetres() {
     return 0;
 }
 int wmain(int argc, wchar_t** argv) {
+    tv::choisirLangue();
     if (argc == 2 && std::wstring_view(argv[1]) == L"--fenetres") return essaiFenetres();
     if (argc != 3 && argc != 4 && argc != 6) return 2;
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);

@@ -1,5 +1,5 @@
 #include "TsGardeMenu.h"
-#include "I18n.h"
+#include "TsLangue.h"
 #include "Json.h"
 
 namespace tv {
@@ -43,40 +43,41 @@ void MenuGarde::ajouter(HMENU menu) {
         const bool ok = a.boolean("autorise", false), controle = a.boolean("controle", false), toujours = a.boolean("sans_demander", false);
         if (nom.empty() || (ok ? n : m) >= 40) return;
         HMENU choix = CreatePopupMenu();
-        ligne(choix, L"Voit et contrôle ce PC", entree(nom, "autoriser"), ok && controle);
-        ligne(choix, L"Regarde seulement", entree(nom, "regarder"), ok && !controle);
+        ligne(choix, texte("Sees and controls this computer", "Voit et contrôle ce PC"), entree(nom, "autoriser"), ok && controle);
+        ligne(choix, texte("Watches only", "Regarde seulement"), entree(nom, "regarder"), ok && !controle);
         if (!ok) {
             ++m;
-            sousMenu(nouveaux, choix, texteDeMenu(nom) + (a.boolean("en_ligne", false) ? L"" : L"  (hors ligne)"));
+            sousMenu(nouveaux, choix, texteDeMenu(nom) + (a.boolean("en_ligne", false) ? L"" : texte("  (offline)", "  (hors ligne)")));
             return;
         }
         ++n;
         if (_strnicmp(nom.c_str(), "lan-", 4) != 0) {
             AppendMenuW(choix, MF_SEPARATOR, 0, nullptr);
-            ligne(choix, L"Toujours accepter, sans demander", entree(nom, toujours ? "demander" : "toujours"), toujours);
+            ligne(choix, texte("Always accept, without asking", "Toujours accepter, sans demander"), entree(nom, toujours ? "demander" : "toujours"), toujours);
         }
         AppendMenuW(choix, MF_SEPARATOR, 0, nullptr);
-        ligne(choix, L"Retirer de la liste", entree(nom, "retirer"));
-        sousMenu(appareils, choix, texteDeMenu(nom) + (controle ? L"  :  voit et contrôle" : L"  :  regarde seulement") + (toujours ? L", sans demander" : L""));
+        ligne(choix, texte("Remove from the list", "Retirer de la liste"), entree(nom, "retirer"));
+        sousMenu(appareils, choix, texteDeMenu(nom) + (controle ? texte("  :  sees and controls", "  :  voit et contrôle") : texte("  :  watches only", "  :  regarde seulement"))
+                                         + (toujours ? texte(", without asking", ", sans demander") : std::wstring()));
     });
-    if (!n) ligne(appareils, L"Aucun appareil autorisé");
+    if (!n) ligne(appareils, texte("No device allowed yet", "Aucun appareil autorisé"));
     AppendMenuW(appareils, MF_SEPARATOR, 0, nullptr);
-    if (!m) ligne(nouveaux, L"Aucun autre appareil trouvé. Tailscale est-il connecté ?");
-    sousMenu(appareils, nouveaux, L"Autoriser un appareil");
-    sousMenu(menu, appareils, L"Appareils");
+    if (!m) ligne(nouveaux, texte("No other device found. Is Tailscale connected?", "Aucun autre appareil trouvé. Tailscale est-il connecté ?"));
+    sousMenu(appareils, nouveaux, texte("Allow a device", "Autoriser un appareil"));
+    sousMenu(menu, appareils, texte("Devices", "Appareils"));
 
     HMENU faits = CreatePopupMenu();
     int f = 0;
     if (historique.isObject()) historique.root()["evenements"].forEachArray([&](JsonVal e) {
-        const std::string quand = e.str("quand");
-        if (f >= 15 || quand.size() < 16) return;
+        char date[32];
+        if (f >= 15 || !tsc_date_montree(e.str("quand").c_str(), date, sizeof(date))[0]) return;
         ++f;
-        ligne(faits, texteDeMenu(quand.substr(8, 2) + "/" + quand.substr(5, 2) + " " + quand.substr(11, 5) + "   " + e.str("appareil") + " : " + e.str("texte") +
-                                 (e.boolean("en_cours", false) ? ", en ce moment" : "")));
+        ligne(faits, texteDeMenu(std::string(date) + "   " + e.str("appareil") + tsc_t(": ", " : ") + e.str("texte") +
+                                 (e.boolean("en_cours", false) ? tsc_t(", right now", ", en ce moment") : "")));
     });
-    if (!f) ligne(faits, L"Rien pour l'instant");
-    sousMenu(menu, faits, L"Historique");
-    ligne(menu, L"Tout couper", entree({}, "couper"));
+    if (!f) ligne(faits, texte("Nothing yet", "Rien pour l'instant"));
+    sousMenu(menu, faits, texte("History", "Historique"));
+    ligne(menu, texte("Disconnect everyone", "Tout couper"), entree({}, "couper"));
     AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
 }
 
@@ -84,13 +85,13 @@ bool MenuGarde::choisir(UINT id, std::wstring& message) {
     if (id < kPremiere || id - kPremiere >= entrees_.size()) return false;
     const Entree e = entrees_[id - kPremiere];
     if (e.action == "couper") {
-        if (api_(L"POST", L"/api/tailscaleconnect/couper", "{}").empty()) message = L"TailscaleConnect ne répond pas : rien n'a été coupé.";
+        if (api_(L"POST", L"/api/tailscaleconnect/couper", "{}").empty()) message = texte("TailscaleConnect is not answering: nobody was disconnected.", "TailscaleConnect ne répond pas : rien n'a été coupé.");
         return true;
     }
     auto corps = MutJsonDoc::object();
     corps.root().set("appareil", e.nom).set("action", e.action);
     const auto r = JsonDoc::parse(api_(L"POST", L"/api/tailscaleconnect/appareil", corps.dump()));
-    if (!r.isObject()) message = L"TailscaleConnect ne répond pas : rien n'a été changé.";
+    if (!r.isObject()) message = texte("TailscaleConnect is not answering: nothing was changed.", "TailscaleConnect ne répond pas : rien n'a été changé.");
     else if (!r.root().boolean("fait", false)) message = i18n::toWide(r.root().str("message"));
     return true;
 }

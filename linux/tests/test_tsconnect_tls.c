@@ -149,11 +149,11 @@ int main(void) {
     char err[256];
 
     /* Refus nets : fichier absent, mauvais nom, expiré, clé lisible par d'autres. */
-    VERIF(tsconnect_tls_demarrer(&cfg, err, sizeof(err)) == -1 && strstr(err, "introuvable"));
+    VERIF(tsconnect_tls_demarrer(&cfg, err, sizeof(err)) == -1 && strstr(err, "not found"));
     ecrire_certificat("autre.exemple.test", 1, 86400);
-    VERIF(tsconnect_tls_demarrer(&cfg, err, sizeof(err)) == -1 && strstr(err, "ne couvre pas"));
+    VERIF(tsconnect_tls_demarrer(&cfg, err, sizeof(err)) == -1 && strstr(err, "does not cover"));
     ecrire_certificat("atelier.tc.exemple.test", 1, -60);
-    VERIF(tsconnect_tls_demarrer(&cfg, err, sizeof(err)) == -1 && strstr(err, "expiré"));
+    VERIF(tsconnect_tls_demarrer(&cfg, err, sizeof(err)) == -1 && strstr(err, "has expired"));
     ecrire_certificat("*.tc.exemple.test", 1, 86400);
     chmod(f_cle, 0640);
     VERIF(tsconnect_tls_demarrer(&cfg, err, sizeof(err)) == -1 && strstr(err, "chmod 600"));

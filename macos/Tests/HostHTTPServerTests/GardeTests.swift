@@ -196,7 +196,7 @@ final class GardeTests: XCTestCase {
         }
         XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), avant)
         let textes = (garde.historique(max: 40)["evenements"] as? [[String: Any]] ?? []).compactMap { $0["texte"] as? String }
-        XCTAssertTrue(textes.contains("retiré de la liste") && textes.contains("entre sans demander"), "\(textes)")
+        XCTAssertTrue(textes.contains("removed from the list") && textes.contains("gets in without asking"), "\(textes)")
     }
 
     func testFenetre() async throws {
@@ -348,6 +348,17 @@ final class GardeFenetresTests: XCTestCase {
     }
 
     func testDemande() throws {
+        TsLangue.choisir("en")
+        try demande(boutons: ["Refuse", "Accept"], image: "request")
+    }
+
+    func testDemandeEnFrancais() throws {
+        TsLangue.choisir("fr")
+        defer { TsLangue.choisir("en") }
+        try demande(boutons: ["Refuser", "Accepter"], image: "demande")
+    }
+
+    private func demande(boutons: [String], image: String) throws {
         _ = NSApplication.shared
         let recu = Reponses()
         for (bouton, coche, attendu) in [(0, false, Garde.Reponse.non), (1, false, .oui), (0, true, .non), (1, true, .toujours)] {
@@ -355,11 +366,11 @@ final class GardeFenetresTests: XCTestCase {
             let alerte = try XCTUnwrap(NonModalAlert.activeAlert(tag: "tailscaleconnect-100.64.0.9"))
             XCTAssertTrue(alerte.window.isVisible)
             XCTAssertGreaterThanOrEqual(alerte.window.level.rawValue, NSWindow.Level.floating.rawValue)
-            XCTAssertEqual(alerte.buttons.map(\.title), ["Refuser", "Accepter"])
+            XCTAssertEqual(alerte.buttons.map(\.title), boutons)
             XCTAssertEqual(alerte.buttons.map(\.keyEquivalent), ["\r", ""], "Entrée doit refuser")
             XCTAssertEqual(alerte.suppressionButton?.state, .off, "jamais « toujours » sans l'avoir coché")
             alerte.suppressionButton?.state = coche ? .on : .off
-            try garderImage(alerte.window, coche ? "demande-toujours.png" : "demande.png")
+            try garderImage(alerte.window, image + (coche ? "-toujours.png" : ".png"))
             XCTAssertTrue(NonModalAlert.clickButton(tag: "tailscaleconnect-100.64.0.9", index: bouton))
             XCTAssertEqual(recu.liste.last, .some(.some(attendu)))
             XCTAssertFalse(alerte.window.isVisible)
@@ -377,6 +388,24 @@ final class GardeFenetresTests: XCTestCase {
 
     /// Le menu de l'icône : ce qu'il montre, et ce que fait chaque entrée.
     func testMenu() async throws {
+        TsLangue.choisir("en")
+        try await menuDeLIcone([
+            "Appareils": "Devices", "Historique": "History", "Tout couper": "Disconnect everyone", "Autoriser": "Allow",
+            "Regarde seulement": "Watches only", "Toujours accepter": "Always accept", "Voit et contrôle": "Sees and controls", "Retirer": "Remove",
+            "regarde seulement": "watches only", "sans demander": "without asking", "entre sans demander": "gets in without asking",
+            "Aucun appareil autorisé": "No device allowed yet",
+        ])
+    }
+
+    func testMenuEnFrancais() async throws {
+        TsLangue.choisir("fr")
+        defer { TsLangue.choisir("en") }
+        try await menuDeLIcone([:])
+    }
+
+    /// `mots` : ce que dit le menu à la place du français.
+    private func menuDeLIcone(_ mots: [String: String]) async throws {
+        func dit(_ francais: String) -> String { mots[francais] ?? francais }
         let dossier = FileManager.default.temporaryDirectory.appendingPathComponent("tsconnect-menu-\(UUID())")
         defer { try? FileManager.default.removeItem(at: dossier) }
         let garde = Garde(dossier: dossier, tailnet: {
@@ -397,21 +426,21 @@ final class GardeFenetresTests: XCTestCase {
             barre.removeAllItems()
             menu.ajouter(a: barre)
         }
-        XCTAssertEqual(barre.items.map(\.title), ["Appareils", "Historique", "Tout couper", ""])
+        XCTAssertEqual(barre.items.map(\.title), [dit("Appareils"), dit("Historique"), dit("Tout couper"), ""])
         await menu.relire()
-        let ajout = try XCTUnwrap(try entree(menu.appareils, "Autoriser").submenu)
-        try cliquer(try XCTUnwrap(try entree(ajout, "nas").submenu), "Regarde seulement")
-        try await attendre("ajouté") { menu.appareils.items.first?.title == "nas  :  regarde seulement" }
-        try cliquer(try XCTUnwrap(menu.appareils.items.first?.submenu), "Toujours accepter")
-        try await attendre("toujours") { menu.appareils.items.first?.title == "nas  :  regarde seulement, sans demander" }
+        let ajout = try XCTUnwrap(try entree(menu.appareils, dit("Autoriser")).submenu)
+        try cliquer(try XCTUnwrap(try entree(ajout, "nas").submenu), dit("Regarde seulement"))
+        try await attendre("ajouté") { menu.appareils.items.first?.title == "nas  :  " + dit("regarde seulement") }
+        try cliquer(try XCTUnwrap(menu.appareils.items.first?.submenu), dit("Toujours accepter"))
+        try await attendre("toujours") { menu.appareils.items.first?.title == "nas  :  " + dit("regarde seulement") + ", " + dit("sans demander") }
         let choix = try XCTUnwrap(menu.appareils.items.first?.submenu)
-        XCTAssertEqual(try entree(choix, "Toujours accepter").state, .on)
-        XCTAssertEqual(try entree(choix, "Regarde seulement").state, .on)
-        XCTAssertEqual(try entree(choix, "Voit et contrôle").state, .off)
-        XCTAssertTrue(menu.historique.items.contains { $0.title.contains("entre sans demander") && !$0.isEnabled })
-        try cliquer(choix, "Retirer")
-        try await attendre("retiré") { menu.appareils.items.first?.title == "Aucun appareil autorisé" }
-        try cliquer(barre, "Tout couper")
+        XCTAssertEqual(try entree(choix, dit("Toujours accepter")).state, .on)
+        XCTAssertEqual(try entree(choix, dit("Regarde seulement")).state, .on)
+        XCTAssertEqual(try entree(choix, dit("Voit et contrôle")).state, .off)
+        XCTAssertTrue(menu.historique.items.contains { $0.title.contains(dit("entre sans demander")) && !$0.isEnabled })
+        try cliquer(choix, dit("Retirer"))
+        try await attendre("retiré") { menu.appareils.items.first?.title == dit("Aucun appareil autorisé") }
+        try cliquer(barre, dit("Tout couper"))
         XCTAssertEqual(coupures, 1)
     }
 

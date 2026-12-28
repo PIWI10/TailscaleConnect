@@ -2,6 +2,7 @@
 
     python tests/windows/test_fenetres.py --host chemin/tailscaleconnect-http-test.exe --images dossier"""
 import ctypes
+import os
 import queue
 import subprocess
 import sys
@@ -41,8 +42,11 @@ WM_COMMAND, DM_GETDEFID, GWL_EXSTYLE, WS_EX_TOPMOST = 0x111, 0x400, -20, 8
 
 
 class Fenetres(unittest.TestCase):
+    LANGUE, TITRE = 'en', 'TailscaleConnect: access request'
+
     def setUp(self):
-        self.p = subprocess.Popen([str(EXE), '--fenetres'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        self.p = subprocess.Popen([str(EXE), '--fenetres'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                                  env={**os.environ, 'TSCONNECT_LANGUE': self.LANGUE})
         self.lignes = queue.Queue()
         threading.Thread(target=lambda: [self.lignes.put(l.strip()) for l in self.p.stdout], daemon=True).start()
 
@@ -75,12 +79,12 @@ class Fenetres(unittest.TestCase):
         self.assertEqual(vue, w, 'une autre fenêtre est devant')
 
     def test_demande(self):
-        titre = "TailscaleConnect : demande d'accès"
+        titre = self.TITRE
         for bouton, reponse in ((OUI, 'oui'), (NON, 'non')):
             self.dire('demande')
             w = self.trouver(None, titre)
             time.sleep(0.5)
-            ImageGrab.grab(self.cadre(w)).save(IMAGES / 'demande.png')
+            ImageGrab.grab(self.cadre(w)).save(IMAGES / f'demande-{self.LANGUE}.png')
             self.assertEqual(u.SendMessageW(w, DM_GETDEFID, 0, 0) & 0xFFFF, NON, 'le bouton par défaut doit être Non')
             self.assertTrue(u.GetWindowLongW(w, GWL_EXSTYLE) & WS_EX_TOPMOST)
             self.verifier_visible(w)
@@ -90,7 +94,7 @@ class Fenetres(unittest.TestCase):
             self.trouver(None, titre, False)
 
     def test_repondu_par_la_commande(self):
-        titre = "TailscaleConnect : demande d'accès"
+        titre = self.TITRE
         self.dire('demande')
         self.trouver(None, titre)
         self.dire('repondu')
@@ -102,7 +106,7 @@ class Fenetres(unittest.TestCase):
         w = self.trouver('TailscaleConnectBandeau', None)
         time.sleep(0.5)
         g, h, d, b = self.cadre(w)
-        ImageGrab.grab((max(0, g - 60), 0, d + 60, b + 60)).save(IMAGES / 'bandeau.png')
+        ImageGrab.grab((max(0, g - 60), 0, d + 60, b + 60)).save(IMAGES / f'bandeau-{self.LANGUE}.png')
         self.assertEqual(h, 0)
         self.verifier_visible(w)
         self.assertTrue(u.GetWindowLongW(w, GWL_EXSTYLE) & WS_EX_TOPMOST)
@@ -115,6 +119,10 @@ class Fenetres(unittest.TestCase):
         self.trouver('TailscaleConnectBandeau', None, False)
         self.dire('session')                                # une deuxième session réaffiche le bandeau
         self.trouver('TailscaleConnectBandeau', None)
+
+
+class FenetresEnFrancais(Fenetres):
+    LANGUE, TITRE = 'fr', "TailscaleConnect : demande d'accès"
 
 
 if __name__ == '__main__':

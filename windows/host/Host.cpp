@@ -2,6 +2,7 @@
 #include "Host.h"
 #include "HostInternal.h"
 #include "mdns/DirectMdns.h"
+#include "tsc_langue.h"
 #include "tsc_politique.h"
 #include "DisplayModes.h"
 #include "Firewall.h"
@@ -559,17 +560,17 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
     });
     // TailscaleConnect : réservé au PC (clé locale). La garde refuse ces chemins à tout appareil distant.
     server.Get("/api/tailscaleconnect/etat", [&](const Req& r, Res& res){
-        if (!state.local(r)) return replyError(res, "Réservé à ce PC.", 403);
+        if (!state.local(r)) return replyError(res, tsc_t("Only available on this computer.", "Réservé à ce PC."), 403);
         res.set_content(state.garde.etat(), "application/json");
     });
     server.Post("/api/tailscaleconnect/couper", [&](const Req& r, Res& res){
-        if (!state.local(r)) return replyError(res, "Réservé à ce PC.", 403);
+        if (!state.local(r)) return replyError(res, tsc_t("Only available on this computer.", "Réservé à ce PC."), 403);
         auto doc = MutJsonDoc::object();
         doc.root().set("sessions_fermees", static_cast<uint64_t>(couperTout(state)));
         reply(res, doc);
     });
     server.Post("/api/tailscaleconnect/decision", [&](const Req& r, Res& res){
-        if (!state.local(r)) return replyError(res, "Réservé à ce PC.", 403);
+        if (!state.local(r)) return replyError(res, tsc_t("Only available on this computer.", "Réservé à ce PC."), 403);
         auto corps = parseBody(r.body);
         const std::string decision = corps ? corps.root().str("decision") : std::string{};
         int n = 0;
@@ -594,15 +595,15 @@ bool serve(bool test, std::atomic_bool& quitting, void* fixtureWindow, const cha
         return out;
     };
     server.Get("/api/tailscaleconnect/liste", [&, appareilsDuTailnet](const Req& r, Res& res){
-        if (!state.local(r)) return replyError(res, "Réservé à ce PC.", 403);
+        if (!state.local(r)) return replyError(res, tsc_t("Only available on this computer.", "Réservé à ce PC."), 403);
         res.set_content(state.garde.liste(appareilsDuTailnet()), "application/json");
     });
     server.Get("/api/tailscaleconnect/historique", [&](const Req& r, Res& res){
-        if (!state.local(r)) return replyError(res, "Réservé à ce PC.", 403);
+        if (!state.local(r)) return replyError(res, tsc_t("Only available on this computer.", "Réservé à ce PC."), 403);
         res.set_content(state.garde.historique(40), "application/json");
     });
     server.Post("/api/tailscaleconnect/appareil", [&, appareilsDuTailnet](const Req& r, Res& res){
-        if (!state.local(r)) return replyError(res, "Réservé à ce PC.", 403);
+        if (!state.local(r)) return replyError(res, tsc_t("Only available on this computer.", "Réservé à ce PC."), 403);
         auto corps = parseBody(r.body);
         const std::string nom = corps ? corps.root().str("appareil") : std::string{}, action = corps ? corps.root().str("action") : std::string{};
         const auto c = state.garde.changer(nom, action, appareilsDuTailnet());

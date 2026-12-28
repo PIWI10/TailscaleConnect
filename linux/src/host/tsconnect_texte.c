@@ -5,6 +5,7 @@
  * touche i produit le i-ème caractère, puis les touches dans l'ordre du texte, et on ferme.
  */
 #include "tsconnect_texte.h"
+#include "tsc_langue.h"
 
 #include "virtual-keyboard-unstable-v1-client-protocol.h"
 
@@ -76,7 +77,7 @@ static bool ouvrir(void) {
     wl_display_roundtrip(T.display);
     wl_registry_destroy(reg);
     if (!T.seat || !T.manager) {
-        fprintf(stderr, "[tailscaleconnect] saisie de texte : clavier virtuel Wayland indisponible\n");
+        fprintf(stderr, "%s", tsc_t("[tailscaleconnect] typing text: no Wayland virtual keyboard\n", "[tailscaleconnect] saisie de texte : clavier virtuel Wayland indisponible\n"));
         fermer();
         return false;
     }

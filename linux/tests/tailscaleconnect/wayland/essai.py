@@ -202,16 +202,16 @@ async def appli(nav):
         if p is None: i.save(f"{SORTIE}/appli-{mot}.png"); return False
         x0, y0, l, h = await pg.evaluate(CADRE)
         await pg.mouse.click(x0 + int(p[0]) * l / i.size[0], y0 + int(p[1]) * h / i.size[1]); await pg.wait_for_timeout(1500); return True
-    ok = await cliquer_mot("Copier"); c = m.api("/api/clipboard"); dit("« Copier le lien » le met dans le presse-papiers", ok and "https://atelier.exemple.ts.net:7443" in c[1], (ok, c))
+    ok = await cliquer_mot("Copy"); c = m.api("/api/clipboard"); dit("« Copier le lien » le met dans le presse-papiers", ok and "https://atelier.exemple.ts.net:7443" in c[1], (ok, c))
     def page_ouverte(mot):      # l'onglet choisi est le seul des trois en blanc
         i = ecran()
         for x0, y0, x1, y1 in m.boutons_blancs(i):
             i.crop((x0 + 10, y0 + 2, x1 - 10, y1 - 2)).convert("L").resize(((x1 - x0 - 20) * 4, (y1 - y0 - 4) * 4)).save("/tmp/ocr.png")
             if mot in dans("tesseract /tmp/ocr.png - --psm 7 2>/dev/null"): return True
         return False
-    ok = await cliquer_mot("Historique"); ecran().save(f"{SORTIE}/appli-historique.png"); dit("la page Historique s'ouvre", ok and page_ouverte("Historique"), ok)
-    ok = await cliquer_mot("Appareils"); ecran().save(f"{SORTIE}/appli-appareils.png"); i = m.lu(ecran()); dit("la page Appareils montre le téléphone", ok and "telephone-test" in i, ok)
-    ok = await cliquer_mot("couper"); fini = False
+    ok = await cliquer_mot("History"); ecran().save(f"{SORTIE}/appli-historique.png"); dit("la page Historique s'ouvre", ok and page_ouverte("History"), ok)
+    ok = await cliquer_mot("Devices"); ecran().save(f"{SORTIE}/appli-appareils.png"); i = m.lu(ecran()); dit("la page Appareils montre le téléphone", ok and "telephone-test" in i, ok)
+    ok = await cliquer_mot("everyone"); fini = False
     for _ in range(20):
         await asyncio.sleep(0.4); fini = json.loads(dans("/tmp/tsc garde --json"))["etat"]["sessions"] == 0
         if fini: break

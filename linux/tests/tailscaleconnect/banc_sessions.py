@@ -7,6 +7,10 @@ MINUTE, DEUX = sys.argv[1] == "minute", sys.argv[1] == "deux"      # les trois p
 PORT, RELAIS = ("17483", "18683") if MINUTE else ("17484", "18684") if DEUX else ("17482", "18682")
 URL = f"http://127.0.0.1:{RELAIS}/"
 rates = 0
+def t(en, fr): return fr if os.environ.get("TSCONNECT_LANGUE") == "fr" else en
+DEMANDE, RETIRE, INCONNUE = t("access request", "demande d'accès"), t("removed", "retiré"), t("Unknown", "inconnue")
+HISTORIQUE = (t("time is up", "durée écoulée"),) if MINUTE else (t("connected", "connecté"),) if DEUX else \
+    (t("no longer on the list", "plus sur la liste"), t("refused on this computer", "refusé sur le PC"), t("everyone disconnected", "tout coupé"))
 def dit(quoi, ok, detail=""):
     global rates; rates += not ok
     print(f"  {'ok   ' if ok else 'RATÉ '} {quoi}{f' : {detail}' if detail != '' and not ok else ''}", flush=True)
@@ -48,7 +52,7 @@ async def main():
             ctx = await nav.new_context(viewport={"width": 960, "height": 600}); pg = await ctx.new_page()
             await pg.add_init_script("const P=RTCPeerConnection;window.__p=[];window.RTCPeerConnection=class extends P{constructor(...a){super(...a);__p.push(this)}}")
             tache = asyncio.ensure_future(pg.goto(URL, timeout=60000)); tache.add_done_callback(lambda t: t.cancelled() or t.exception())
-            return ctx, pg, await evenement("affiche", "demande d'accès")
+            return ctx, pg, await evenement("affiche", DEMANDE)
         async def ouverte(): return await jusqua(lambda: etat().get("sessions") == 1, 12)
         async def arretee(pg, s=8):
             fini = await jusqua(lambda: etat().get("sessions") == 0, s)
@@ -88,7 +92,7 @@ async def main():
             hote = subprocess.Popen([BANC, "up", "--no-serve", "--port", PORT, "--web-dir", f"{RACINE}/web"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             await jusqua(lambda: '"actif":true' in garde("garde", "--json"))
             ctx, pg, n = await demander(); clic("accepter"); dit("(« Accepter » ouvre la session)", await ouverte() and not vu().get("limite"))
-            r = tsc("retirer", "telephone-test"); dit("quand on le retire de la liste", "retiré" in r and await arretee(pg), r)
+            r = tsc("retirer", "telephone-test"); dit("quand on le retire de la liste", RETIRE in r and await arretee(pg), r)
             await ctx.close(); ecrire(); await asyncio.sleep(1.3)
             ctx, pg, n = await demander() if vu().get("etat") != "accorde" else (*(await demander_sans(nav)), None)
             if n: garde("accepter", "telephone-test")
@@ -112,15 +116,15 @@ async def main():
             await ctx.close(); hote.terminate(); hote.wait(10)
         else:
             print("Accès d'une minute", flush=True)
-            dit("durée absurde refusée", "minutes" in garde("accepter", "telephone-test", "--duree", "0") and "inconnue" in garde("accepter", "telephone-test", "--dure", "5"))
+            dit("durée absurde refusée", "minutes" in garde("accepter", "telephone-test", "--duree", "0") and INCONNUE in garde("accepter", "telephone-test", "--dure", "5"))
             ctx, pg, n = await demander(); t = time.time(); garde("accepter", "telephone-test", "--duree", "1"); await ouverte()
             await asyncio.sleep(50); dit("toujours ouverte après 50 s", etat().get("sessions") == 1)
             fin = await jusqua(lambda: etat().get("sessions") == 0, 15); d = time.time() - t
             dit("la session s'arrête à la fin", fin and 58 <= d <= 66, f"{d:.0f} s")
-            n = await evenement("affiche", "demande d'accès", 12); dit("la page redemande l'accord, sans rien rouvrir", n is not None and etat().get("sessions") == 0)
+            n = await evenement("affiche", DEMANDE, 12); dit("la page redemande l'accord, sans rien rouvrir", n is not None and etat().get("sessions") == 0)
             await ctx.close()
         await nav.close()
-    h = tsc("historique", "30"); dit("l'historique le raconte", all(x in h for x in (("durée écoulée",) if MINUTE else ("connecté",) if DEUX else ("plus sur la liste", "refusé sur le PC", "tout coupé"))), h)
+    h = tsc("historique", "30"); dit("l'historique le raconte", all(x in h for x in HISTORIQUE), h)
     for x in (hote, relais, bureau): x.terminate()
     print(f"{'TOUT PASSE' if not rates else str(rates) + ' RATÉ(S)'}"); sys.exit(rates > 0)
 

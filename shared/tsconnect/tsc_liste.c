@@ -1,5 +1,6 @@
 /* TailscaleConnect : la liste des appareils et l'historique (voir tsc_liste.h). C11 seul, pour les trois systèmes. */
 #include "tsc_liste.h"
+#include "tsc_langue.h"
 
 #include "tr_json.h"
 #include "tsc_garde.h"
@@ -312,9 +313,9 @@ char *tsc_historique_json(const char *journal, size_t max) {
         size_t long_ligne = strcspn(l, "\n");
         tr_jv_t *r = tr_json_parse(l, long_ligne);      /* une première ligne coupée est ignorée */
         l += long_ligne + (l[long_ligne] == '\n');
-        const char *e = tr_jv_str(tr_jv_get(r, "evenement"), ""), *detail = tr_jv_str(tr_jv_get(r, "detail"), "");
+        const char *e = tr_jv_str(tr_jv_get(r, "evenement"), ""), *detail = tsc_journal_traduit(tr_jv_str(tr_jv_get(r, "detail"), ""));
         const char *ip = tr_jv_str(tr_jv_get(r, "ip"), ""), *quand = tr_jv_str(tr_jv_get(r, "quand"), "");
-        const char *appareil = tr_jv_str(tr_jv_get(r, "appareil"), "inconnu");
+        const char *appareil = tsc_journal_traduit(tr_jv_str(tr_jv_get(r, "appareil"), "inconnu"));
         if (strcmp(e, "session_fermee") == 0) {
             for (size_t i = n; i-- > 0;) {
                 if (faits[i].duree != -2 || strcmp(faits[i].ip, ip) != 0) continue;
@@ -330,18 +331,18 @@ char *tsc_historique_json(const char *journal, size_t max) {
         snprintf(f.appareil, sizeof(f.appareil), "%s", appareil);
         snprintf(f.ip, sizeof(f.ip), "%s", ip);
         if (strcmp(e, "session_ouverte") == 0) {
-            phrase(&f, "session", "connecté%s%s", "", "");
+            phrase(&f, "session", tsc_t("connected%s%s", "connecté%s%s"), "", "");
             f.duree = -2;
             f.debut = instant(quand);
-        } else if (strcmp(e, "refuse_inconnu") == 0) phrase(&f, "refus", "refusé : pas sur la liste%s%s", "", "");
-        else if (strcmp(e, "refuse") == 0) phrase(&f, "refus", "refusé sur le PC%s%s", "", "");
-        else if (strcmp(e, "sans_reponse") == 0) phrase(&f, "refus", "demande restée sans réponse%s%s", "", "");
-        else if (strcmp(e, "empreinte_differente") == 0) phrase(&f, "alerte", "refusé : ce n'est pas l'appareil autorisé sous ce nom%s%s", "", "");
-        else if (strcmp(e, "coupure") == 0) phrase(&f, "alerte", "tout coupé (%s)%s", detail, "");
-        else if (strcmp(e, "session_arretee") == 0) phrase(&f, "alerte", "session arrêtée : %s%s", detail, "");
-        else if (strcmp(e, "appareil_autorise") == 0) phrase(&f, "liste", "autorisé%s%s", detail[0] ? " : " : "", detail);
+        } else if (strcmp(e, "refuse_inconnu") == 0) phrase(&f, "refus", tsc_t("refused: not on the list%s%s", "refusé : pas sur la liste%s%s"), "", "");
+        else if (strcmp(e, "refuse") == 0) phrase(&f, "refus", tsc_t("refused on this computer%s%s", "refusé sur le PC%s%s"), "", "");
+        else if (strcmp(e, "sans_reponse") == 0) phrase(&f, "refus", tsc_t("request left unanswered%s%s", "demande restée sans réponse%s%s"), "", "");
+        else if (strcmp(e, "empreinte_differente") == 0) phrase(&f, "alerte", tsc_t("refused: not the device allowed under that name%s%s", "refusé : ce n'est pas l'appareil autorisé sous ce nom%s%s"), "", "");
+        else if (strcmp(e, "coupure") == 0) phrase(&f, "alerte", tsc_t("everyone disconnected (%s)%s", "tout coupé (%s)%s"), detail, "");
+        else if (strcmp(e, "session_arretee") == 0) phrase(&f, "alerte", tsc_t("session stopped: %s%s", "session arrêtée : %s%s"), detail, "");
+        else if (strcmp(e, "appareil_autorise") == 0) phrase(&f, "liste", tsc_t("allowed%s%s", "autorisé%s%s"), detail[0] ? tsc_t(": ", " : ") : "", detail);
         else if (strcmp(e, "appareil_confiance") == 0) phrase(&f, "liste", "%s%s", detail, "");
-        else if (strcmp(e, "appareil_retire") == 0) phrase(&f, "liste", "retiré de la liste%s%s", "", "");
+        else if (strcmp(e, "appareil_retire") == 0) phrase(&f, "liste", tsc_t("removed from the list%s%s", "retiré de la liste%s%s"), "", "");
         tr_json_free(r);
         if (!f.genre) continue;
         /* Le même refus en boucle (un appareil hors liste qui interroge ce PC chaque minute) : une seule ligne par jour, comptée. */
@@ -507,18 +508,26 @@ void tsc_changement_message(tsc_changement_t res, const char *nom, const char *a
     const char *m = "";
     switch (res) {
     case TSC_CHG_FAIT:
-        m = strcmp(action, "autoriser") == 0 ? "%s : autorisé." : strcmp(action, "regarder") == 0 ? "%s : autorisé à regarder seulement."
-          : strcmp(action, "retirer") == 0 ? "%s : retiré, sa session se ferme s'il en a une."
-          : strcmp(action, "toujours") == 0 ? "%s : toujours accepté, cet ordinateur ne demandera plus." : "%s : cet ordinateur demandera de nouveau l'accord.";
+        m = strcmp(action, "autoriser") == 0 ? tsc_t("%s: allowed.", "%s : autorisé.")
+          : strcmp(action, "regarder") == 0 ? tsc_t("%s: allowed to watch only.", "%s : autorisé à regarder seulement.")
+          : strcmp(action, "retirer") == 0 ? tsc_t("%s: removed, and its session closes if it has one.", "%s : retiré, sa session se ferme s'il en a une.")
+          : strcmp(action, "toujours") == 0 ? tsc_t("%s: always accepted, this computer will not ask again.", "%s : toujours accepté, cet ordinateur ne demandera plus.")
+          : tsc_t("%s: this computer will ask again.", "%s : cet ordinateur demandera de nouveau l'accord.");
         break;
-    case TSC_CHG_NOM: m = "Nom d'appareil ou action refusés."; break;
-    case TSC_CHG_ILLISIBLE: m = "garde.json est illisible : corrige-le d'abord, rien n'a été changé."; break;
-    case TSC_CHG_PLEINE: m = "La liste est pleine (32 appareils)."; break;
-    case TSC_CHG_PAS_SUR_LA_LISTE: m = "« %s » n'est pas sur la liste."; break;
-    case TSC_CHG_PAS_SUR_LE_TAILNET: m = "« %s » n'est pas un appareil de ton tailnet."; break;
-    case TSC_CHG_SANS_TAILSCALE: m = "Tailscale n'est pas connecté : impossible de vérifier « %s »."; break;
-    case TSC_CHG_RESEAU_LOCAL: m = "Pas pour un appareil du réseau local : on n'y connaît que son adresse, un autre pourrait la prendre."; break;
-    case TSC_CHG_SANS_ID: m = "Identifiant Tailscale de « %s » introuvable : Tailscale est-il connecté ? Rien n'a été changé."; break;
+    case TSC_CHG_NOM: m = tsc_t("Invalid device name or action.", "Nom d'appareil ou action refusés."); break;
+    case TSC_CHG_ILLISIBLE: m = tsc_t("garde.json cannot be read: fix it first, nothing was changed.", "garde.json est illisible : corrige-le d'abord, rien n'a été changé."); break;
+    case TSC_CHG_PLEINE: m = tsc_t("The list is full (32 devices).", "La liste est pleine (32 appareils)."); break;
+    case TSC_CHG_PAS_SUR_LA_LISTE: m = tsc_t("“%s” is not on the list.", "« %s » n'est pas sur la liste."); break;
+    case TSC_CHG_PAS_SUR_LE_TAILNET: m = tsc_t("“%s” is not a device of your tailnet.", "« %s » n'est pas un appareil de ton tailnet."); break;
+    case TSC_CHG_SANS_TAILSCALE: m = tsc_t("Tailscale is not connected: “%s” cannot be checked.", "Tailscale n'est pas connecté : impossible de vérifier « %s »."); break;
+    case TSC_CHG_RESEAU_LOCAL:
+        m = tsc_t("Not for a local network device: only its address is known, and another device could take it.",
+                  "Pas pour un appareil du réseau local : on n'y connaît que son adresse, un autre pourrait la prendre.");
+        break;
+    case TSC_CHG_SANS_ID:
+        m = tsc_t("No Tailscale identifier found for “%s”: is Tailscale connected? Nothing was changed.",
+                  "Identifiant Tailscale de « %s » introuvable : Tailscale est-il connecté ? Rien n'a été changé.");
+        break;
     }
     const char *trou = strstr(m, "%s");
     if (!nom) nom = "";

@@ -3,6 +3,7 @@
 #include "tr_tailscale_proxy_peer.h"
 #include "tsconnect_garde.h"
 #include "tsc_politique.h"
+#include "tsc_langue.h"
 #include "tsconnect_tls.h"
 
 #include <arpa/inet.h>
@@ -544,7 +545,8 @@ static void host_handle_request(tr_host_t *host, tailhttp_conn_t *conn,
 
     if (strcmp(req->method, "POST") == 0 && strcmp(req->path, "/api/update/install") == 0) {
         if (!TSC_MISES_A_JOUR_DE_TAILREMOTE) {
-            tailhttp_send_error(conn, 403, "Mises à jour de TailRemote coupées : elles installeraient un hôte sans garde.", NULL, false);
+            tailhttp_send_error(conn, 403, tsc_t("TailRemote updates are turned off: they would install a host without the guard.",
+                                                 "Mises à jour de TailRemote coupées : elles installeraient un hôte sans garde."), NULL, false);
             return;
         }
         tr_host_handle_update_install(host, conn);

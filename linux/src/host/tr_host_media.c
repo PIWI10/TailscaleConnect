@@ -1,5 +1,6 @@
 #include "tr_host_internal.h"
 #include "tsconnect_garde.h"
+#include "tsc_langue.h"
 #include "tsconnect_saisie.h"
 #include "transfer_pacer.h"
 
@@ -300,7 +301,7 @@ void tr_host_media_on_datachannel_message(tr_session_t *s, const uint8_t *data, 
              * tactile (Ctrl+A), par la lettre et non par sa place. */
             if (out_len > 0 && op == 0x70) (void)tsconnect_raccourci(in, buf);
             else if (out_len > 0 && tsconnect_saisie(in, buf) != 0)
-                fprintf(stderr, "[tailscaleconnect] saisie de texte impossible\n");
+                fprintf(stderr, "%s", tsc_t("[tailscaleconnect] the text could not be typed\n", "[tailscaleconnect] saisie de texte impossible\n"));
             if (buf != stack_buf) free(buf);
         }
         return;

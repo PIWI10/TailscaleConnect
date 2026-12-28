@@ -193,9 +193,9 @@ static void changer(void) {
     VERIF(g && l && strstr(g, "\"accord_sur_le_pc\": true") && strstr(g, "\"id\": \"nNAS\"") && strstr(strstr(l, "\"nom\":\"nas\""), "\"sans_demander\":true"));
     VERIF(l && strstr(strstr(l, "\"nom\":\"tel\""), "\"sans_demander\":false") && g && strstr(g, "\"parti\": true") && strstr(g, "\"lan-1-2-3-4\": true"));
     tsc_changement_message(TSC_CHG_PAS_SUR_LA_LISTE, "nas", "retirer", m, sizeof(m));
-    VERIF(strcmp(m, "« nas » n'est pas sur la liste.") == 0);
+    VERIF(strcmp(m, "“nas” is not on the list.") == 0);
     tsc_changement_message(TSC_CHG_FAIT, "%s%n", "toujours", m, sizeof(m));
-    VERIF(strncmp(m, "%s%n : toujours accepté", 24) == 0);
+    VERIF(strncmp(m, "%s%n: always accepted", 21) == 0);
     /* Un nom trop long n'est pas raccourci. */
     char longue[80];
     memset(longue, 'a', 70); longue[70] = '\0';

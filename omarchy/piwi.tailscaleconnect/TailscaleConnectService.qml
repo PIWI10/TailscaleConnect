@@ -1,12 +1,18 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs.Commons as Commons
 
 // TailscaleConnect (bureau à distance, ~/Projects/tailscaleconnect) : état lu par `tailscaleconnect garde --json`, actions
 // passées en tableaux d'arguments (jamais par un shell). Toutes les 30 s panneau fermé, toutes les
 // 2 s panneau ouvert, demande en attente ou session ouverte, pour qu'une demande apparaisse vite.
 Item {
   id: root
+
+  // Les commandes répondent dans la langue choisie sous Omarchy, pas dans celle du système.
+  Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
+  readonly property var langue: ({ "TSCONNECT_LANGUE": strings.language })
+  onLangueChanged: if (watching) { refreshLink(); refreshEvents() }
 
   property bool watching: false         // panneau ouvert
   property bool installed: true
@@ -86,7 +92,7 @@ Item {
     linkUrl = ok ? url : ""
     qrSize = ok ? size : 0
     qrModules = ok ? modules : ""
-    linkReason = ok ? "" : clean(data && data.raison ? data.raison : "lien indisponible", 120)
+    linkReason = ok ? "" : clean(data && data.raison ? data.raison : strings.t("link.unavailable"), 120)
   }
 
   function refreshLink() {
@@ -125,7 +131,7 @@ Item {
 
   // L'écran d'un autre PC en direct, sans rien y toucher ni couper celui qui s'en sert (fenêtre à part).
   function watch(url) {
-    if (/^https:\/\/[A-Za-z0-9.-]{1,253}:7443$/.test(String(url))) Quickshell.execDetached(["tailscaleconnect", "regarder", String(url)])
+    if (/^https:\/\/[A-Za-z0-9.-]{1,253}:7443$/.test(String(url))) Quickshell.execDetached({ command: ["tailscaleconnect", "regarder", String(url)], environment: root.langue })
   }
 
   function copyLink() { if (linkUrl !== "") Quickshell.execDetached(["wl-copy", "--", linkUrl]) }
@@ -205,6 +211,7 @@ Item {
   Process {
     id: linkProcess
     running: false
+    environment: root.langue
     command: []
     stdout: StdioCollector { id: linkOut; waitForEnd: true }
     onExited: function(exitCode) { if (exitCode !== 127) root.parseLink(linkOut.text) }
@@ -229,6 +236,7 @@ Item {
   Process {
     id: eventsProcess
     running: false
+    environment: root.langue
     command: ["tailscaleconnect", "historique", "--json", "40"]
     stdout: StdioCollector { id: eventsOut; waitForEnd: true }
     onExited: function(exitCode) { if (exitCode === 0) root.parseEvents(eventsOut.text) }
@@ -248,6 +256,7 @@ Item {
   Process {
     id: actionProcess
     running: false
+    environment: root.langue
     command: []
     stderr: StdioCollector { id: actionErr; waitForEnd: true }
     onExited: function(exitCode) {

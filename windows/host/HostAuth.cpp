@@ -1,6 +1,7 @@
 #include <winsock2.h>
 #include "HostInternal.h"
 #include "WinFs.h"
+#include "tsc_langue.h"
 #include <iphlpapi.h>
 #include <tlhelp32.h>
 #include <winsvc.h>
@@ -267,7 +268,7 @@ static bool gardeRefuse(const Req& r, Res& res, HostState& state, const std::str
     }
     res.status = refus->statut;
     res.set_header("Cache-Control", "no-store");
-    res.set_content("<!DOCTYPE html><html lang=\"fr\"><head><meta charset=\"utf-8\">"
+    res.set_content(std::string("<!DOCTYPE html><html lang=\"") + tsc_langue_code() + "\"><head><meta charset=\"utf-8\">"
                     "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>TailscaleConnect</title></head>"
                     "<body style=\"background:#121113;color:#e8e6e3;font:16px system-ui,sans-serif;display:grid;place-items:center;"
                     "height:100vh;margin:0\"><main style=\"max-width:28rem;padding:2rem;text-align:center\">"
@@ -338,7 +339,7 @@ void registerDirectAuth(http::Server& srv, HostState& state) {
     srv.set_pre_routing_handler([&](const Req& r, Res& res) {
         /* TailscaleConnect : avant le jeton, avant tout. */
         if (!state.garde.reseauLocal()) {
-            replyError(res, "L'accès par le réseau local est désactivé sur ce PC.", 403);
+            replyError(res, tsc_t("Local network access is turned off on this computer.", "L'accès par le réseau local est désactivé sur ce PC."), 403);
             return http::Server::HandlerResponse::Handled;
         }
         DirectConfig cfgCopy;

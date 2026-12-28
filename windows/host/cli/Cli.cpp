@@ -5,6 +5,7 @@
 #include "I18n.h"
 #include "SettingsStore.h"
 #include "Tailnet.h"
+#include "TsLangue.h"
 #include "WakeOnLAN.h"
 #include <windows.h>
 #include <shellapi.h>
@@ -86,15 +87,27 @@ void printHelp() {
         "  tailscaleconnect start [--headless]      Launch host in background and wait until ready\n"
         "  tailscaleconnect stop                    Stop the running TailscaleConnect host\n"
         "  tailscaleconnect status                  Show host status, URL, displays, and online peers\n"
-        "  tailscaleconnect url                     Print this device's HTTPS remote desktop URL\n"
-        "  tailscaleconnect garde [--json]          TailscaleConnect : appareils autorisés, demandes, sessions\n"
-        "  tailscaleconnect accepter|refuser <nom>  TailscaleConnect : répondre à une demande d'accès\n"
+        "  tailscaleconnect url                     Print this device's HTTPS remote desktop URL\n",
+        stdout);
+    std::fputs(tsc_t(
+        "  tailscaleconnect guard [--json]          Allowed devices, requests, sessions\n"
+        "  tailscaleconnect accept|refuse <name>    Answer an access request\n"
+        "                                     accept: [--minutes N] [--watch] | --always\n"
+        "  tailscaleconnect devices | history       The devices of your tailnet, the latest connections [--json]\n"
+        "  tailscaleconnect allow <name>            Allow a device [--watch: without touching anything]\n"
+        "  tailscaleconnect remove <name>           Remove it, and close its session\n"
+        "  tailscaleconnect always|ask <name>       Stop asking on this computer for it, or ask again\n"
+        "  tailscaleconnect disconnect              Close every session right now\n",
+        "  tailscaleconnect garde [--json]          Appareils autorisés, demandes, sessions\n"
+        "  tailscaleconnect accepter|refuser <nom>  Répondre à une demande d'accès\n"
         "                                     accepter : [--duree minutes] [--regarder] | --toujours\n"
-        "  tailscaleconnect liste | historique      TailscaleConnect : les appareils de ton tailnet, les dernières connexions [--json]\n"
-        "  tailscaleconnect autoriser <nom>         TailscaleConnect : ajouter un appareil [--regarder : sans rien toucher]\n"
-        "  tailscaleconnect retirer <nom>           TailscaleConnect : le retirer, et fermer sa session\n"
-        "  tailscaleconnect toujours|demander <nom> TailscaleConnect : ne plus demander l'accord pour lui, ou le redemander\n"
-        "  tailscaleconnect couper                  TailscaleConnect : fermer toutes les sessions\n"
+        "  tailscaleconnect liste | historique      Les appareils de ton tailnet, les dernières connexions [--json]\n"
+        "  tailscaleconnect autoriser <nom>         Ajouter un appareil [--regarder : sans rien toucher]\n"
+        "  tailscaleconnect retirer <nom>           Le retirer, et fermer sa session\n"
+        "  tailscaleconnect toujours|demander <nom> Ne plus demander l'accord pour lui, ou le redemander\n"
+        "  tailscaleconnect couper                  Fermer toutes les sessions tout de suite\n"),
+        stdout);
+    std::fputs(
         "  tailscaleconnect direct on [--port N]    Enable Direct Network (LAN / VPN) listener\n"
         "  tailscaleconnect direct off              Disable Direct Network listener\n"
         "  tailscaleconnect direct rotate-token     Generate a new Direct Network passcode\n"
@@ -195,7 +208,7 @@ int changerAppareil(const std::string& nom, const std::string& action) {
     corps.root().set("appareil", nom).set("action", action);
     auto r = localApi(L"POST", L"/api/tailscaleconnect/appareil", corps.dump());
     auto doc = JsonDoc::parse(r.body);
-    if (r.status != 200 || !doc.isObject()) return fail("TailscaleConnect ne tourne pas.");
+    if (r.status != 200 || !doc.isObject()) return fail(tsc_t("TailscaleConnect is not running.", "TailscaleConnect ne tourne pas."));
     if (!doc.root().boolean("fait", false)) return fail(doc.root().str("message"));
     std::fprintf(stdout, "%s\n", doc.root().str("message").c_str());
     return 0;
@@ -203,10 +216,10 @@ int changerAppareil(const std::string& nom, const std::string& action) {
 
 int runListe(const std::vector<std::string>& args) {
     const bool historique = args[1] == "historique", json = args.size() == 3 && args[2] == "--json";
-    if (args.size() > 2 && !json) return fail("Option inconnue : " + args[2]);
+    if (args.size() > 2 && !json) return fail(tsc_t("Unknown option: ", "Option inconnue : ") + args[2]);
     auto r = localApi(L"GET", historique ? L"/api/tailscaleconnect/historique" : L"/api/tailscaleconnect/liste");
     auto doc = JsonDoc::parse(r.body);
-    if (r.status != 200 || !doc.isObject()) return fail("TailscaleConnect ne tourne pas.");
+    if (r.status != 200 || !doc.isObject()) return fail(tsc_t("TailscaleConnect is not running.", "TailscaleConnect ne tourne pas."));
     if (json) {
         std::fprintf(stdout, "%s\n", r.body.c_str());
         return 0;
@@ -215,56 +228,64 @@ int runListe(const std::vector<std::string>& args) {
         doc.root()["evenements"].forEachArray([](JsonVal e) {
             const std::string quand = e.str("quand");
             std::fprintf(stdout, "  %.10s %.5s  %-20s %s%s\n", quand.c_str(), quand.size() > 11 ? quand.c_str() + 11 : "", e.str("appareil").c_str(),
-                         e.str("texte").c_str(), e.boolean("en_cours", false) ? ", en ce moment" : "");
+                         e.str("texte").c_str(), e.boolean("en_cours", false) ? tsc_t(", right now", ", en ce moment") : "");
         });
         return 0;
     }
     doc.root()["appareils"].forEachArray([](JsonVal a) {
         const bool ok = a.boolean("autorise", false);
-        std::fprintf(stdout, "  %-26s %-9s %-10s %s%s\n", a.str("nom").c_str(), a.str("os").c_str(), a.boolean("en_ligne", false) ? "en ligne" : "hors ligne",
-                     !ok ? "-" : a.boolean("controle", false) ? "autorisé" : "regarder seulement", ok && a.boolean("sans_demander", false) ? ", sans demander" : "");
+        std::fprintf(stdout, "  %-26s %-9s %-10s %s%s\n", a.str("nom").c_str(), a.str("os").c_str(), a.boolean("en_ligne", false) ? tsc_t("online", "en ligne") : tsc_t("offline", "hors ligne"),
+                     !ok ? "-" : a.boolean("controle", false) ? tsc_t("allowed", "autorisé") : tsc_t("watch only", "regarder seulement"),
+                     ok && a.boolean("sans_demander", false) ? tsc_t(", without asking", ", sans demander") : "");
     });
     return 0;
 }
 
-int runGarde(const std::vector<std::string>& args) {
+int runGarde(std::vector<std::string> args) {
+    args[1] = tsc_commande(args[1].c_str());      // « accept » ou « accepter »
+    for (size_t i = 3; i < args.size(); ++i) args[i] = tsc_option(args[i].c_str());
     const std::string& cmd = args[1];
     if (cmd == "liste" || cmd == "historique") return runListe(args);
     if (cmd == "autoriser" || cmd == "retirer" || cmd == "toujours" || cmd == "demander") {
         const bool regarder = cmd == "autoriser" && args.size() == 4 && args[3] == "--regarder";
-        if (args.size() < 3 || (args.size() > 3 && !regarder)) return fail("Usage : tailscaleconnect " + cmd + " <nom-de-l-appareil>" + (cmd == "autoriser" ? " [--regarder]" : ""));
+        if (args.size() < 3 || (args.size() > 3 && !regarder)) return fail(tsc_t("Usage: tailscaleconnect ", "Usage : tailscaleconnect ") + std::string(tsc_commande_montree(cmd.c_str())) +
+                                                                                 tsc_t(" <device-name>", " <nom-de-l-appareil>") + (cmd == "autoriser" ? tsc_t(" [--watch]", " [--regarder]") : ""));
         return changerAppareil(args[2], regarder ? "regarder" : cmd);
     }
     if (cmd == "garde") {
         auto r = localApi(L"GET", L"/api/tailscaleconnect/etat");
         auto doc = JsonDoc::parse(r.body);
-        if (r.status != 200 || !doc.isObject()) return fail("TailscaleConnect ne tourne pas.");
+        if (r.status != 200 || !doc.isObject()) return fail(tsc_t("TailscaleConnect is not running.", "TailscaleConnect ne tourne pas."));
         if (args.size() > 2 && args[2] == "--json") {
             std::fprintf(stdout, "%s\n", r.body.c_str());
             return 0;
         }
         auto root = doc.root();
-        std::fprintf(stdout, "Accord sur le PC : %s\nRéseau local : %s\nSessions en cours : %d\nAppareils autorisés :\n",
-                     root.boolean("accord_sur_le_pc", true) ? "oui" : "non", root.boolean("reseau_local", false) ? "autorisé" : "fermé",
+        std::fprintf(stdout, tsc_t("Ask on this computer: %s\nLocal network: %s\nOpen sessions: %d\nAllowed devices:\n",
+                                   "Accord sur le PC : %s\nRéseau local : %s\nSessions en cours : %d\nAppareils autorisés :\n"),
+                     root.boolean("accord_sur_le_pc", true) ? tsc_t("yes", "oui") : tsc_t("no", "non"),
+                     root.boolean("reseau_local", false) ? tsc_t("open", "autorisé") : tsc_t("closed", "fermé"),
                      static_cast<int>(root.i64("sessions", 0)));
         root["appareils"].forEachArray([](JsonVal a) {
-            std::fprintf(stdout, "  - %s%s%s\n", a.str("nom").c_str(), a.boolean("controle", false) ? "" : " (regarder seulement)",
-                         a.boolean("sans_demander", false) ? " (toujours accepté)" : "");
+            std::fprintf(stdout, "  - %s%s%s\n", a.str("nom").c_str(), a.boolean("controle", false) ? "" : tsc_t(" (watch only)", " (regarder seulement)"),
+                         a.boolean("sans_demander", false) ? tsc_t(" (always accepted)", " (toujours accepté)") : "");
         });
-        std::fputs("Appareils vus :\n", stdout);
+        std::fputs(tsc_t("Devices seen:\n", "Appareils vus :\n"), stdout);
         root["vus"].forEachArray([](JsonVal a) {
-            std::fprintf(stdout, "  - %s (%s) : %s%s%s\n", a.str("nom").c_str(), a.str("ip").c_str(), a.str("etat").c_str(),
-                         a.boolean("autorise", false) ? "" : ", pas sur la liste", a.boolean("connecte", false) ? ", connecté" : "");
+            std::fprintf(stdout, tsc_t("  - %s (%s): %s%s%s\n", "  - %s (%s) : %s%s%s\n"), a.str("nom").c_str(), a.str("ip").c_str(),
+                         tsc_etat_montre(a.str("etat").c_str()),
+                         a.boolean("autorise", false) ? "" : tsc_t(", not on the list", ", pas sur la liste"), a.boolean("connecte", false) ? tsc_t(", connected", ", connecté") : "");
         });
         return 0;
     }
     if (cmd == "couper") {
         auto r = localApi(L"POST", L"/api/tailscaleconnect/couper", "{}");
-        if (r.status != 200) return fail("TailscaleConnect ne tourne pas.");
-        std::fputs("Tout est coupé, les accords en cours sont retirés.\n", stdout);
+        if (r.status != 200) return fail(tsc_t("TailscaleConnect is not running.", "TailscaleConnect ne tourne pas."));
+        std::fputs(tsc_t("Everyone is disconnected, current approvals are withdrawn.\n",
+                         "Tout est coupé, les accords en cours sont retirés.\n"), stdout);
         return 0;
     }
-    if (args.size() < 3) return fail("Usage : tailscaleconnect accepter|refuser <nom-de-l-appareil>");
+    if (args.size() < 3) return fail(tsc_t("Usage: tailscaleconnect accept|refuse <device-name>", "Usage : tailscaleconnect accepter|refuser <nom-de-l-appareil>"));
     int minutes = 0;
     bool regarder = false, toujours = false;
     for (size_t i = 3; i < args.size(); ++i) {      // une option mal écrite n'accorde pas plus que voulu
@@ -272,18 +293,20 @@ int runGarde(const std::vector<std::string>& args) {
         else if (cmd == "accepter" && args[i] == "--toujours") toujours = true;
         else if (cmd == "accepter" && args[i] == "--duree" && i + 1 < args.size()) {
             const auto m = parseIntStrict(args[++i]);
-            if (!m || *m < 1 || *m > 10080) return fail("--duree : un nombre de minutes, de 1 à 10080 (7 jours).");
+            if (!m || *m < 1 || *m > 10080) return fail(tsc_t("--minutes: a number of minutes, from 1 to 10080 (7 days).",
+                                                                        "--duree : un nombre de minutes, de 1 à 10080 (7 jours)."));
             minutes = *m;
-        } else return fail("Option inconnue : " + args[i]);
+        } else return fail(tsc_t("Unknown option: ", "Option inconnue : ") + args[i]);
     }
-    if (toujours && (minutes || regarder)) return fail("--toujours ne va pas avec --duree ni --regarder.");
+    if (toujours && (minutes || regarder)) return fail(tsc_t("--always cannot be combined with --minutes or --watch.",
+                                                               "--toujours ne va pas avec --duree ni --regarder."));
     auto corps = MutJsonDoc::object();
     corps.root().set("appareil", args[2]).set("decision", cmd).set("duree_min", static_cast<uint64_t>(minutes)).set("regarder", regarder);
     auto r = localApi(L"POST", L"/api/tailscaleconnect/decision", corps.dump());
-    if (r.status != 200) return fail("TailscaleConnect ne tourne pas.");
+    if (r.status != 200) return fail(tsc_t("TailscaleConnect is not running.", "TailscaleConnect ne tourne pas."));
     auto doc = JsonDoc::parse(r.body);
-    if (!doc.isObject() || doc.root().i64("appareils_modifies", 0) == 0) return fail("Aucune demande en cours pour cet appareil.");
-    std::fputs(cmd == "accepter" ? "Accès accordé.\n" : "Accès refusé.\n", stdout);
+    if (!doc.isObject() || doc.root().i64("appareils_modifies", 0) == 0) return fail(tsc_t("No pending request from this device.", "Aucune demande en cours pour cet appareil."));
+    std::fputs(cmd == "accepter" ? tsc_t("Access granted.\n", "Accès accordé.\n") : tsc_t("Access refused.\n", "Accès refusé.\n"), stdout);
     return toujours ? changerAppareil(args[2], "toujours") : 0;
 }
 
@@ -539,7 +562,7 @@ std::vector<std::string> commandLineArgs() {
 
 bool isCliCommand(const std::vector<std::string>& args) {
     if (args.size() < 2) return false;
-    const auto& cmd = args[1];
+    const std::string cmd = tsc_commande(args[1].c_str());
     return cmd == "start" || cmd == "stop" || cmd == "url" || cmd == "status" ||
            cmd == "garde" || cmd == "accepter" || cmd == "refuser" || cmd == "couper" ||   // TailscaleConnect
            cmd == "liste" || cmd == "historique" || cmd == "autoriser" || cmd == "retirer" || cmd == "toujours" || cmd == "demander" ||
@@ -554,7 +577,7 @@ int runCli(const std::vector<std::string>& args, bool attachConsole) {
         printHelp();
         return 0;
     }
-    const auto& cmd = args[1];
+    const std::string cmd = tsc_commande(args[1].c_str());
     if (cmd == "help" || cmd == "--help" || cmd == "-h") {
         printHelp();
         return 0;

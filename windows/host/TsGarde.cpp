@@ -1,6 +1,8 @@
 #include "TsGarde.h"
 #include "ProtectedFs.h"
 #include "SettingsStore.h"
+#include "Tailnet.h"
+#include "TsLangue.h"
 #include "WinFs.h"
 #include "tsc_garde.h"
 #include <algorithm>
@@ -49,6 +51,12 @@ std::string maintenantIso() {
     return buf;
 }
 } // namespace
+
+void choisirLangue() {
+    wchar_t force[16]{};
+    const DWORD n = GetEnvironmentVariableW(L"TSCONNECT_LANGUE", force, 16);
+    tsc_langue_choisir((n > 0 && n < 16 ? i18n::toUtf8(force) : resolvedLanguage()).c_str());
+}
 
 struct Garde::Impl {
     std::mutex mutex;
@@ -161,7 +169,7 @@ std::optional<GardeRefus> Garde::filtrer(const Appelant& qui, const std::string&
     auto impl = impl_;
     std::unique_lock lock(impl->mutex);
     impl->recharger();
-    if (!impl->demarree || impl->arret) return GardeRefus{503, "L'hôte démarre ou s'arrête."};
+    if (!impl->demarree || impl->arret) return GardeRefus{503, tsc_t("The host is starting or stopping.", "L'hôte démarre ou s'arrête.")};
     const tsc_appelant_t appelant{qui.ip.c_str(), qui.nom.c_str(), qui.id.c_str(), qui.reseauLocal};
     const tsc_decision_t d = tsc_garde_examiner(impl->g, Impl::maintenant(), &appelant, methode.c_str(), chemin.c_str());
     impl->sauverEmpreintes();
@@ -188,7 +196,7 @@ std::optional<GardeRefus> Garde::filtrer(const Appelant& qui, const std::string&
     }
     // Un appareil ne peut pas occuper tout l'hôte à attendre : « couper » et « accepter » doivent toujours passer.
     int& attentes = impl->attentes[qui.ip];
-    if (attentes >= 6) return GardeRefus{503, "Demande déjà en attente sur le PC."};
+    if (attentes >= 6) return GardeRefus{503, tsc_t("A request is already waiting on the computer.", "Demande déjà en attente sur le PC.")};
     ++attentes;
     struct Fin {
         std::map<std::string, int>& m; std::string ip;
@@ -199,15 +207,16 @@ std::optional<GardeRefus> Garde::filtrer(const Appelant& qui, const std::string&
     while (!impl->arret && (etat = tsc_garde_etat(impl->g, Impl::maintenant(), qui.ip.c_str())) == TSC_EN_ATTENTE) {
         impl->cv.wait_for(lock, std::chrono::milliseconds(500));
     }
-    if (impl->arret) return GardeRefus{503, "L'hôte s'arrête."};
+    if (impl->arret) return GardeRefus{503, tsc_t("The host is stopping.", "L'hôte s'arrête.")};
     if (etat == TSC_ACCORDE) {
         // L'accord a pu être donné pour regarder seulement : cette requête-ci est jugée avec lui.
         const tsc_decision_t apres = tsc_garde_examiner(impl->g, Impl::maintenant(), &appelant, methode.c_str(), chemin.c_str());
         if (apres.verdict == TSC_LAISSER) return std::nullopt;
         if (apres.verdict == TSC_REFUSER) return GardeRefus{apres.statut, apres.message ? apres.message : ""};
     }
-    return GardeRefus{403, etat == TSC_REFUSE ? "Accès refusé sur le PC."
-                                              : "Pas de réponse sur le PC. Rechargez la page pour redemander."};
+    return GardeRefus{403, etat == TSC_REFUSE ? tsc_t("Refused on the computer.", "Accès refusé sur le PC.")
+                                              : tsc_t("No answer on the computer. Reload the page to ask again.",
+                                                      "Pas de réponse sur le PC. Rechargez la page pour redemander.")};
 }
 
 bool Garde::reseauLocal() {
@@ -248,7 +257,7 @@ Garde::Changement Garde::changer(const std::string& nom, const std::string& acti
     bool ecrit = true;
     {
         std::lock_guard lock(impl_->mutex);
-        if (!impl_->demarree || impl_->arret) return {false, "L'hôte démarre ou s'arrête."};
+        if (!impl_->demarree || impl_->arret) return {false, tsc_t("The host is starting or stopping.", "L'hôte démarre ou s'arrête.")};
         impl_->recharger();      // crée le fichier s'il manque
         const std::wstring chemin = impl_->fichier(L"garde.json"), empreintes = impl_->fichier(L"empreintes.json");
         const std::string avant = lire(chemin), connues = lire(empreintes);
@@ -269,7 +278,7 @@ Garde::Changement Garde::changer(const std::string& nom, const std::string& acti
         }
     }
     impl_->cv.notify_all();
-    if (!ecrit) return {false, "Impossible d'écrire garde.json."};
+    if (!ecrit) return {false, tsc_t("Cannot write garde.json.", "Impossible d'écrire garde.json.")};
     char message[256];
     tsc_changement_message(res, nom.c_str(), action.c_str(), message, sizeof(message));
     return {res == TSC_CHG_FAIT, message};

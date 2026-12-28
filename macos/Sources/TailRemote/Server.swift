@@ -353,7 +353,7 @@ actor HostHTTPServer {
     func gardeRefuse(_ request: HTTPRequest, ip: String?, reseauLocal: Bool) async -> HostResponse? {
         guard let refus = await garde.filtrer(ip: ip, reseauLocal: reseauLocal, methode: request.method, chemin: request.path) else { return nil }
         if request.path.hasPrefix("/api/") { return .error(refus.message, status: refus.statut) }
-        let page = "<!DOCTYPE html><html lang=\"fr\"><head><meta charset=\"utf-8\">"
+        let page = "<!DOCTYPE html><html lang=\"\(TsLangue.code)\"><head><meta charset=\"utf-8\">"
             + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>TailscaleConnect</title></head>"
             + "<body style=\"background:#121113;color:#e8e6e3;font:16px system-ui,sans-serif;display:grid;place-items:center;"
             + "height:100vh;margin:0\"><main style=\"max-width:28rem;padding:2rem;text-align:center\">"

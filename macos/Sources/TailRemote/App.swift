@@ -7,6 +7,7 @@ import ServiceManagement
 @MainActor
 enum TailRemoteApp {
     static func main() {
+        TsLangue.choisir(AppLanguage.resolveSystem())
         if CommandLine.arguments.contains("--daemon") {
             PrivilegedInputDaemon.run()
         }

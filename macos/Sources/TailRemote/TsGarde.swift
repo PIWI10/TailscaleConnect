@@ -49,7 +49,7 @@ final class Garde: @unchecked Sendable {
         demander: Demander? = nil,
         tailnet: @escaping Tailnet = { nil }
     ) {
-        guard let g = tsc_garde_creer() else { fatalError("Garde indisponible") }   // jamais d'hôte sans garde
+        guard let g = tsc_garde_creer() else { fatalError(TsLangue.t("The guard could not start", "La garde n'a pas pu démarrer")) }   // jamais d'hôte sans garde
         self.g = g
         self.dossier = dossier
         self.identifier = identifier
@@ -113,7 +113,7 @@ final class Garde: @unchecked Sendable {
         guard let d = date(), d != dateReglages, let texte = try? String(contentsOf: url, encoding: .utf8) else { return }
         dateReglages = d
         if !tsc_garde_regler(g, texte, texte.utf8.count) {
-            NSLog("TailscaleConnect : garde.json illisible, réglages précédents conservés")
+            NSLog("%@", TsLangue.t("TailscaleConnect: garde.json cannot be read, previous settings kept", "TailscaleConnect : garde.json illisible, réglages précédents conservés"))
         }
     }
 
@@ -130,7 +130,7 @@ final class Garde: @unchecked Sendable {
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
             return true
         } catch {
-            NSLog("TailscaleConnect : %@ impossible à écrire", url.lastPathComponent)
+            NSLog("%@", TsLangue.t("TailscaleConnect: cannot write \(url.lastPathComponent)", "TailscaleConnect : \(url.lastPathComponent) impossible à écrire"))
             return false
         }
     }
@@ -158,7 +158,7 @@ final class Garde: @unchecked Sendable {
             sauverEmpreintes()
             return d
         }
-        guard let decision else { return Refus(statut: 503, message: "L'hôte s'arrête.") }
+        guard let decision else { return Refus(statut: 503, message: TsLangue.t("The host is stopping.", "L'hôte s'arrête.")) }
         if decision.verdict == TSC_LAISSER { return nil }
         if decision.verdict != TSC_ATTENDRE {
             return Refus(statut: Int(decision.statut), message: decision.message.map { String(cString: $0) } ?? "")
@@ -183,16 +183,16 @@ final class Garde: @unchecked Sendable {
         }
         while true {
             let (etat, fini) = verrou.withLock { (tsc_garde_etat(g, Self.maintenant(), adresse), arret) }
-            if fini || Task.isCancelled { return Refus(statut: 503, message: "L'hôte s'arrête.") }
+            if fini || Task.isCancelled { return Refus(statut: 503, message: TsLangue.t("The host is stopping.", "L'hôte s'arrête.")) }
             if etat == TSC_ACCORDE {
                 // L'accord a pu être donné pour regarder seulement : cette requête-ci est jugée avec lui.
                 let apres = verrou.withLock { examiner() }
                 if apres.verdict == TSC_LAISSER { return nil }
                 return Refus(statut: apres.verdict == TSC_REFUSER ? Int(apres.statut) : 403, message: apres.message.map { String(cString: $0) } ?? "")
             }
-            if etat == TSC_REFUSE { return Refus(statut: 403, message: "Accès refusé sur le Mac.") }
+            if etat == TSC_REFUSE { return Refus(statut: 403, message: TsLangue.t("Refused on the Mac.", "Accès refusé sur le Mac.")) }
             if etat != TSC_EN_ATTENTE {
-                return Refus(statut: 403, message: "Pas de réponse sur le Mac. Rechargez la page pour redemander.")
+                return Refus(statut: 403, message: TsLangue.t("No answer on the Mac. Reload the page to ask again.", "Pas de réponse sur le Mac. Rechargez la page pour redemander."))
             }
             try? await Task.sleep(for: .milliseconds(250))
         }
@@ -252,7 +252,7 @@ final class Garde: @unchecked Sendable {
     func changer(nom: String, action: String) async -> (fait: Bool, message: String) {
         let noeuds = await tailnet()
         return verrou.withLock {
-            guard let dossier, !arret else { return (false, "L'hôte démarre ou s'arrête.") }
+            guard let dossier, !arret else { return (false, TsLangue.t("The host is starting or stopping.", "L'hôte démarre ou s'arrête.")) }
             recharger()      // crée le fichier s'il manque
             let url = dossier.appendingPathComponent("garde.json"), connues = dossier.appendingPathComponent("empreintes.json")
             let avant = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
@@ -261,7 +261,7 @@ final class Garde: @unchecked Sendable {
             let apres = Self.avecPaires(noeuds) { p, n in tsc_liste_changer(avant, empreintes, p, n, nom, action, &res) }
             if let apres {
                 defer { tsc_liste_liberer(apres) }
-                guard ecrire(String(cString: apres), dans: url) else { return (false, "Impossible d'écrire garde.json.") }
+                guard ecrire(String(cString: apres), dans: url) else { return (false, TsLangue.t("Cannot write garde.json.", "Impossible d'écrire garde.json.")) }
                 var detail: UnsafePointer<CChar>?
                 if let evenement = tsc_changement_evenement(action, &detail) {
                     noter(String(cString: evenement), nom, nil, detail.map { String(cString: $0) })

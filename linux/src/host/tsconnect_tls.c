@@ -1,4 +1,5 @@
 #include "tsconnect_tls.h"
+#include "tsc_langue.h"
 
 #include <arpa/inet.h>
 #include <errno.h>
@@ -127,20 +128,20 @@ static SSL_CTX *charger_certificat(const tsconnect_tls_cfg_t *cfg, struct timesp
                                    char *err, size_t cap) {
     struct stat sc, sk;
     if (stat(cfg->certificat, &sc) != 0) {
-        snprintf(err, cap, "certificat introuvable : %s", cfg->certificat);
+        snprintf(err, cap, tsc_t("certificate not found: %s", "certificat introuvable : %s"), cfg->certificat);
         return NULL;
     }
     if (stat(cfg->cle, &sk) != 0) {
-        snprintf(err, cap, "clé du certificat introuvable : %s", cfg->cle);
+        snprintf(err, cap, tsc_t("certificate key not found: %s", "clé du certificat introuvable : %s"), cfg->cle);
         return NULL;
     }
     if (sk.st_mode & 077) {
-        snprintf(err, cap, "clé du certificat lisible par d'autres utilisateurs (chmod 600 %s)", cfg->cle);
+        snprintf(err, cap, tsc_t("certificate key readable by other users (chmod 600 %s)", "clé du certificat lisible par d'autres utilisateurs (chmod 600 %s)"), cfg->cle);
         return NULL;
     }
     SSL_CTX *ctx = SSL_CTX_new(TLS_server_method());
     if (!ctx) {
-        snprintf(err, cap, "OpenSSL indisponible");
+        snprintf(err, cap, "%s", tsc_t("OpenSSL unavailable", "OpenSSL indisponible"));
         return NULL;
     }
     SSL_CTX_set_min_proto_version(ctx, TLS1_2_VERSION);
@@ -148,18 +149,18 @@ static SSL_CTX *charger_certificat(const tsconnect_tls_cfg_t *cfg, struct timesp
     SSL_CTX_set_mode(ctx, SSL_MODE_ENABLE_PARTIAL_WRITE | SSL_MODE_ACCEPT_MOVING_WRITE_BUFFER);
     SSL_CTX_set_alpn_select_cb(ctx, choisir_alpn, NULL);
     const char *probleme = NULL;
-    if (SSL_CTX_use_certificate_chain_file(ctx, cfg->certificat) != 1) probleme = "certificat illisible";
+    if (SSL_CTX_use_certificate_chain_file(ctx, cfg->certificat) != 1) probleme = tsc_t("the certificate cannot be read", "certificat illisible");
     else if (SSL_CTX_use_PrivateKey_file(ctx, cfg->cle, SSL_FILETYPE_PEM) != 1 ||
-             SSL_CTX_check_private_key(ctx) != 1) probleme = "la clé ne correspond pas au certificat";
+             SSL_CTX_check_private_key(ctx) != 1) probleme = tsc_t("the key does not match the certificate", "la clé ne correspond pas au certificat");
     else {
         X509 *x = SSL_CTX_get0_certificate(ctx);
         if (!x || !certificat_couvre(x, cfg->nom)) {
-            snprintf(err, cap, "le certificat ne couvre pas %s", cfg->nom);
+            snprintf(err, cap, tsc_t("the certificate does not cover %s", "le certificat ne couvre pas %s"), cfg->nom);
             SSL_CTX_free(ctx);
             ERR_clear_error();
             return NULL;
         }
-        if (certificat_expire(x)) probleme = "certificat expiré";
+        if (certificat_expire(x)) probleme = tsc_t("the certificate has expired", "certificat expiré");
     }
     ERR_clear_error();
     if (probleme) {
@@ -187,7 +188,7 @@ static void reprendre_certificat(void) {
     R.mtime_cert = sc.st_mtim;      /* un fichier fautif n'est signalé qu'une fois */
     R.mtime_cle = sk.st_mtim;
     if (!neuf) {
-        fprintf(stderr, "[tailscaleconnect] nouveau certificat refusé, l'ancien reste : %s\n", err);
+        fprintf(stderr, tsc_t("[tailscaleconnect] new certificate refused, the old one stays: %s\n", "[tailscaleconnect] nouveau certificat refusé, l'ancien reste : %s\n"), err);
         return;
     }
     pthread_mutex_lock(&R.mu);
@@ -195,7 +196,7 @@ static void reprendre_certificat(void) {
     R.ctx = neuf;
     pthread_mutex_unlock(&R.mu);
     SSL_CTX_free(vieux);            /* les connexions en cours en gardent leur propre référence */
-    fprintf(stderr, "[tailscaleconnect] certificat renouvelé repris\n");
+    fprintf(stderr, "%s", tsc_t("[tailscaleconnect] renewed certificate loaded\n", "[tailscaleconnect] certificat renouvelé repris\n"));
 }
 
 /* ------------------------------------------------------------- adresses */
@@ -282,7 +283,7 @@ static int entretenir_ecoutes(char *err, size_t cap) {
         if (e->fd < 0 && index) {
             e->fd = ouvrir_ecoute(e->ip, R.port, nom);
             e->interface = index;
-            if (e->fd < 0 && err) snprintf(err, cap, "écoute impossible sur %s:%u : %s", e->ip, (unsigned)R.port, strerror(errno));
+            if (e->fd < 0 && err) snprintf(err, cap, tsc_t("cannot listen on %s:%u: %s", "écoute impossible sur %s:%u : %s"), e->ip, (unsigned)R.port, strerror(errno));
             if (e->fd >= 0 && R.port == 0) {
                 struct sockaddr_in s;
                 socklen_t l = sizeof(s);
@@ -601,7 +602,7 @@ int tsconnect_tls_demarrer(const tsconnect_tls_cfg_t *cfg, char *err, size_t cap
     R.ctx = charger_certificat(cfg, &R.mtime_cert, &R.mtime_cle, err, cap);
     if (!R.ctx) return -1;
     for (int i = 0; i < TSCONNECT_TLS_IPS; ++i) R.ecoutes[i] = (ecoute_t){ .fd = -1 };
-    if (!relire_adresses()) snprintf(err, cap, "pas d'adresse sur le tailnet");
+    if (!relire_adresses()) snprintf(err, cap, "%s", tsc_t("no address on the tailnet", "pas d'adresse sur le tailnet"));
     else if (entretenir_ecoutes(err, cap) > 0) {
         if (pthread_create(&R.fil, NULL, fil_ecoute, NULL) == 0) {
             pthread_mutex_lock(&R.mu);
@@ -610,9 +611,10 @@ int tsconnect_tls_demarrer(const tsconnect_tls_cfg_t *cfg, char *err, size_t cap
             err[0] = '\0';
             return 0;
         }
-        snprintf(err, cap, "fil d'écoute impossible");
+        snprintf(err, cap, "%s", tsc_t("cannot start the listening thread", "fil d'écoute impossible"));
     } else if (!err[0]) {
-        snprintf(err, cap, "aucune interface ne porte l'adresse du tailnet (tailscaled en mode userspace ?)");
+        snprintf(err, cap, "%s", tsc_t("no network interface has the tailnet address (tailscaled in userspace mode?)",
+                                       "aucune interface ne porte l'adresse du tailnet (tailscaled en mode userspace ?)"));
     }
     for (int i = 0; i < TSCONNECT_TLS_IPS; ++i) if (R.ecoutes[i].fd >= 0) close(R.ecoutes[i].fd);
     SSL_CTX_free(R.ctx);

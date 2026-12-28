@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # TailscaleConnect : une session réelle s'arrête-t-elle quand il faut, et la demande d'accès se comporte-t-elle bien ?
-#   banc_sessions.sh          après banc_garde.sh, qui compile linux/build-banc. Environ 75 s : trois parties en parallèle, dont un accord d'une minute.
+#   banc_sessions.sh          (BANC_LANGUE=fr : en français) après banc_garde.sh, qui compile linux/build-banc. Environ 75 s : trois parties en parallèle, dont un accord d'une minute.
 # Réglages, journal et bus D-Bus jetables ; l'écran est lu en mémoire seulement. Nécessite uv, chromium, python-dbus, python-gobject.
 set -euo pipefail
 ICI=$(cd "$(dirname "$0")" && pwd); RACINE=$(cd "$ICI/../../.." && pwd)
 B=$(mktemp -d); trap 'rm -r "$B"' EXIT
-export BANC=${BINAIRE:-$RACINE/linux/build-banc/tailscaleconnect-banc} ICI RACINE TSCONNECT_BANC_SANS_BORDURE=1
+export BANC=${BINAIRE:-$RACINE/linux/build-banc/tailscaleconnect-banc} ICI RACINE TSCONNECT_BANC_SANS_BORDURE=1 TSCONNECT_LANGUE="${BANC_LANGUE:-en}"
 export TSCONNECT_BANC_WHOIS="100.64.0.9=telephone-test/id-tel,100.64.0.10=tablette-test/id-tab" TSCONNECT_BANC_SELF="atelier|atelier.exemple.ts.net"
 # Bus sans aucun service à réveiller (portails, trousseau…).
 printf '%s\n' '<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN" "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">' \

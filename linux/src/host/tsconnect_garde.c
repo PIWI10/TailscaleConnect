@@ -17,6 +17,7 @@
 #include "tr_proc.h"
 #include "tr_settings.h"
 #include "tsc_garde.h"
+#include "tsc_langue.h"
 
 #include <arpa/inet.h>
 #include <errno.h>
@@ -100,12 +101,13 @@ static void journal(void *donnees, const char *evenement, const char *appareil, 
     (void)donnees;
     if (strcmp(evenement, "session_ouverte") == 0) {
         char corps[192];
-        snprintf(corps, sizeof(corps), "%s est connecté à ce PC. Pour tout couper : tailscaleconnect couper", appareil);
+        snprintf(corps, sizeof(corps), tsc_t("%s is connected to this computer. To disconnect everyone: tailscaleconnect disconnect",
+                                             "%s est connecté à ce PC. Pour tout couper : tailscaleconnect couper"), tsc_journal_traduit(appareil));
         /* Sous Cinnamon et GNOME, une notification urgente reste jusqu'au clic et retient les suivantes : elle cacherait la
          * prochaine demande d'accès. Le cadre rouge ou l'indicateur du bureau suffisent à dire que la session dure. */
-        notifier("TailscaleConnect : session ouverte", corps, getenv("HYPRLAND_INSTANCE_SIGNATURE") != NULL);
+        notifier(tsc_t("TailscaleConnect: session open", "TailscaleConnect : session ouverte"), corps, getenv("HYPRLAND_INSTANCE_SIGNATURE") != NULL);
     } else if (strcmp(evenement, "session_fermee") == 0) {
-        notifier("TailscaleConnect : session terminée", appareil, false);
+        notifier(tsc_t("TailscaleConnect: session ended", "TailscaleConnect : session terminée"), tsc_journal_traduit(appareil), false);
     }
     if (!G.chemin_journal[0]) return;
     tsconnect_creer_parents(G.chemin_journal);
@@ -154,7 +156,8 @@ static void recharger_si_besoin(void) {
     buf[n] = '\0';
     G.mtime_config = st.st_mtim;
     if (!tsc_garde_regler(G.g, buf, n)) {
-        fprintf(stderr, "[tailscaleconnect] %s illisible : réglages précédents conservés\n", G.chemin_config);
+        fprintf(stderr, tsc_t("[tailscaleconnect] %s cannot be read: previous settings kept\n",
+                              "[tailscaleconnect] %s illisible : réglages précédents conservés\n"), G.chemin_config);
         return;
     }
     tr_jv_t *racine = tr_json_parse(buf, n);
@@ -180,7 +183,8 @@ static void charger_empreintes(void) {
     if (!f) {
         if (errno == ENOENT) return;
         tsc_garde_lire_empreintes(G.g, "", 0);      /* là, mais illisible : on n'épingle personne à neuf */
-        fprintf(stderr, "[tailscaleconnect] %s illisible : appareils refusés tant qu'il n'est pas réparé ou supprimé\n", G.chemin_empreintes);
+        fprintf(stderr, tsc_t("[tailscaleconnect] %s cannot be read: devices are refused until it is repaired or deleted\n",
+                              "[tailscaleconnect] %s illisible : appareils refusés tant qu'il n'est pas réparé ou supprimé\n"), G.chemin_empreintes);
         return;
     }
     char buf[8192];
@@ -387,14 +391,15 @@ static bool demander_par_notification(const demande_t *d, const char *const *arg
 static void *fil_notification(void *arg) {
     demande_t *d = (demande_t *)arg;
     char corps[256], choix[32];
-    snprintf(corps, sizeof(corps), "%s (%s) veut %s ce PC.", d->nom, d->ip,
-             d->controle ? "voir et contrôler" : "voir");
+    snprintf(corps, sizeof(corps), d->controle ? tsc_t("%s (%s) wants to see and control this computer.", "%s (%s) veut voir et contrôler ce PC.")
+                                               : tsc_t("%s (%s) wants to see this computer.", "%s (%s) veut voir ce PC."), d->nom, d->ip);
+    const char *titre = tsc_t("TailscaleConnect: access request", "TailscaleConnect : demande d'accès");
     /* GNOME n'affiche que les trois premiers boutons. */
     const char *argv[] = {
         "notify-send", "-p", "-a", "TailscaleConnect", "-u", "critical", "-t", "50000",
-        "-A", "accepter=Accepter", "-A", "refuser=Refuser", "-A", "quart=15 min",
-        d->controle ? "-A" : "--", d->controle ? "regarder=Regarder" : "TailscaleConnect : demande d'accès",
-        d->controle ? "--" : corps, d->controle ? "TailscaleConnect : demande d'accès" : NULL, corps, NULL
+        "-A", tsc_t("accepter=Accept", "accepter=Accepter"), "-A", tsc_t("refuser=Refuse", "refuser=Refuser"), "-A", "quart=15 min",
+        d->controle ? "-A" : "--", d->controle ? tsc_t("regarder=Watch", "regarder=Regarder") : titre,
+        d->controle ? "--" : corps, d->controle ? titre : NULL, corps, NULL
     };
     const char *argv_banc[] = { "sh", "-c", "echo 0; exec sleep 50", NULL };
     uint64_t affichee = tr_host_now_ms();
@@ -447,14 +452,14 @@ static void refuser(tailhttp_conn_t *conn, const tailhttp_req_t *req, int statut
     if (veut_html(req)) {
         char page[1024];
         int n = snprintf(page, sizeof(page),
-            "<!DOCTYPE html><html lang=\"fr\"><head><meta charset=\"utf-8\">"
+            "<!DOCTYPE html><html lang=\"%s\"><head><meta charset=\"utf-8\">"
             "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
             "<title>TailscaleConnect</title></head>"
             "<body style=\"background:#121113;color:#e8e6e3;font:16px system-ui,sans-serif;"
             "display:grid;place-items:center;height:100vh;margin:0\">"
             "<main style=\"max-width:28rem;padding:2rem;text-align:center\">"
             "<h1 style=\"font-weight:600;font-size:1.25rem\">TailscaleConnect</h1><p>%s</p></main></body></html>",
-            message);
+            tsc_langue_code(), message);
         tailhttp_send_bytes(conn, statut, "text/html; charset=utf-8", page,
                             n > 0 && (size_t)n < sizeof(page) ? (size_t)n : 0,
                             "Cache-Control: no-store\r\n");
@@ -604,7 +609,7 @@ static void route_locale(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_
         char *json = tsc_garde_etat_json(G.g, tr_host_now_ms());
         pthread_mutex_unlock(&G.mu);
         if (json) tailhttp_send_json(conn, 200, json, strlen(json), NULL);
-        else tailhttp_send_error(conn, 500, "État indisponible.", "tailscaleconnect", false);
+        else tailhttp_send_error(conn, 500, tsc_t("State unavailable.", "État indisponible."), "tailscaleconnect", false);
         tsc_liberer(json);
         return;
     }
@@ -636,7 +641,7 @@ static void route_locale(tr_host_t *host, tailhttp_conn_t *conn, const tailhttp_
         tailhttp_send_json(conn, 200, json, (size_t)l, NULL);
         return;
     }
-    tailhttp_send_error(conn, 404, "Route TailscaleConnect inconnue.", "tailscaleconnect", false);
+    tailhttp_send_error(conn, 404, tsc_t("Unknown TailscaleConnect route.", "Route TailscaleConnect inconnue."), "tailscaleconnect", false);
 }
 
 /* -------------------------------------------------------------- filtre */
@@ -686,8 +691,9 @@ bool tsconnect_garde_requete(tr_host_t *host, tailhttp_conn_t *conn, const tailh
         if (etat != TSC_ACCORDE || d.verdict == TSC_ATTENDRE) {
             d.verdict = TSC_REFUSER;
             d.statut = 403;
-            d.message = etat == TSC_REFUSE ? "Accès refusé sur le PC."
-                                           : "Pas de réponse sur le PC. Rechargez la page pour redemander.";
+            d.message = etat == TSC_REFUSE ? tsc_t("Refused on the computer.", "Accès refusé sur le PC.")
+                                           : tsc_t("No answer on the computer. Reload the page to ask again.",
+                                                   "Pas de réponse sur le PC. Rechargez la page pour redemander.");
         }
     }
     pthread_mutex_unlock(&G.mu);
@@ -702,7 +708,7 @@ bool tsconnect_garde_refuse_direct(tailhttp_conn_t *conn, const tailhttp_req_t *
     bool ouvert = tsc_garde_reseau_local(G.g);
     pthread_mutex_unlock(&G.mu);
     if (ouvert) return false;
-    refuser(conn, req, 403, "L'accès par le réseau local est désactivé sur ce PC.");
+    refuser(conn, req, 403, tsc_t("Local network access is turned off on this computer.", "L'accès par le réseau local est désactivé sur ce PC."));
     return true;
 }
 
@@ -736,7 +742,8 @@ void tsconnect_garde_demarrer(tr_host_t *host) {
     int n = tsc_garde_nb_appareils(G.g);
     pthread_mutex_unlock(&G.mu);
     if (pthread_create(&G.veilleur, NULL, fil_veilleur, NULL) == 0) G.veilleur_lance = true;
-    fprintf(stderr, "[tailscaleconnect] garde active : %s (%d appareil(s) autorisé(s))\n", G.chemin_config, n);
+    fprintf(stderr, tsc_t("[tailscaleconnect] guard active: %s (%d allowed device(s))\n",
+                          "[tailscaleconnect] garde active : %s (%d appareil(s) autorisé(s))\n"), G.chemin_config, n);
 }
 
 void tsconnect_garde_arreter(void) {
@@ -761,7 +768,7 @@ static int appel_local(uint16_t port, const char *methode, const char *chemin, c
                        char *reponse, size_t cap) {
     char cle[TR_LOCAL_KEY_HEX_LEN + 1] = {0};
     if (!tr_settings_read_local_key(cle, sizeof(cle))) {
-        fprintf(stderr, "TailscaleConnect ne tourne pas (pas de clé locale).\n");
+        fprintf(stderr, "%s", tsc_t("TailscaleConnect is not running (no local key).\n", "TailscaleConnect ne tourne pas (pas de clé locale).\n"));
         return -1;
     }
     int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
@@ -770,7 +777,7 @@ static int appel_local(uint16_t port, const char *methode, const char *chemin, c
     adr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     if (connect(fd, (struct sockaddr *)&adr, sizeof(adr)) != 0) {
         close(fd);
-        fprintf(stderr, "TailscaleConnect ne tourne pas sur le port %u.\n", (unsigned)port);
+        fprintf(stderr, tsc_t("TailscaleConnect is not running on port %u.\n", "TailscaleConnect ne tourne pas sur le port %u.\n"), (unsigned)port);
         return -1;
     }
     char requete[1024];
@@ -804,27 +811,30 @@ static void afficher_etat(const char *json) {
         tr_json_free(r);
         return;
     }
-    printf("Accord sur le PC : %s (valable %d min)\n",
-           tr_jv_bool(tr_jv_get(r, "accord_sur_le_pc"), true) ? "oui" : "non",
+    printf(tsc_t("Ask on this computer: %s (accepted for %d min)\n", "Accord sur le PC : %s (valable %d min)\n"),
+           tr_jv_bool(tr_jv_get(r, "accord_sur_le_pc"), true) ? tsc_t("yes", "oui") : tsc_t("no", "non"),
            (int)tr_jv_i64(tr_jv_get(r, "duree_accord_min"), 0));
-    printf("Réseau local : %s\n", tr_jv_bool(tr_jv_get(r, "reseau_local"), false) ? "autorisé" : "fermé");
-    printf("Sessions en cours : %d\n", (int)tr_jv_i64(tr_jv_get(r, "sessions"), 0));
+    printf(tsc_t("Local network: %s\n", "Réseau local : %s\n"),
+           tr_jv_bool(tr_jv_get(r, "reseau_local"), false) ? tsc_t("open", "autorisé") : tsc_t("closed", "fermé"));
+    printf(tsc_t("Open sessions: %d\n", "Sessions en cours : %d\n"), (int)tr_jv_i64(tr_jv_get(r, "sessions"), 0));
     const tr_jv_t *app = tr_jv_get(r, "appareils");
-    printf("Appareils autorisés (%zu) :\n", tr_jv_len(app));
+    printf(tsc_t("Allowed devices (%zu):\n", "Appareils autorisés (%zu) :\n"), tr_jv_len(app));
     for (size_t i = 0; i < tr_jv_len(app); ++i) {
         const tr_jv_t *a = tr_jv_at(app, i);
         printf("  - %s%s\n", tr_jv_str(tr_jv_get(a, "nom"), "?"),
-               tr_jv_bool(tr_jv_get(a, "controle"), true) ? "" : " (regarder seulement)");
-        if (tr_jv_bool(tr_jv_get(a, "sans_demander"), false)) printf("      toujours accepté, sans demander\n");
+               tr_jv_bool(tr_jv_get(a, "controle"), true) ? "" : tsc_t(" (watch only)", " (regarder seulement)"));
+        if (tr_jv_bool(tr_jv_get(a, "sans_demander"), false))
+            printf("%s", tsc_t("      always accepted, without asking\n", "      toujours accepté, sans demander\n"));
     }
     const tr_jv_t *vus = tr_jv_get(r, "vus");
-    if (tr_jv_len(vus) > 0) printf("Appareils vus :\n");
+    if (tr_jv_len(vus) > 0) printf("%s", tsc_t("Devices seen:\n", "Appareils vus :\n"));
     for (size_t i = 0; i < tr_jv_len(vus); ++i) {
         const tr_jv_t *v = tr_jv_at(vus, i);
-        printf("  - %s (%s) : %s%s%s\n", tr_jv_str(tr_jv_get(v, "nom"), "?"), tr_jv_str(tr_jv_get(v, "ip"), "?"),
-               tr_jv_str(tr_jv_get(v, "etat"), "?"),
-               tr_jv_bool(tr_jv_get(v, "autorise"), false) ? "" : ", pas sur la liste",
-               tr_jv_bool(tr_jv_get(v, "connecte"), false) ? ", connecté" : "");
+        printf(tsc_t("  - %s (%s): %s%s%s\n", "  - %s (%s) : %s%s%s\n"),
+               tsc_journal_traduit(tr_jv_str(tr_jv_get(v, "nom"), "?")), tr_jv_str(tr_jv_get(v, "ip"), "?"),
+               tsc_etat_montre(tr_jv_str(tr_jv_get(v, "etat"), "?")),
+               tr_jv_bool(tr_jv_get(v, "autorise"), false) ? "" : tsc_t(", not on the list", ", pas sur la liste"),
+               tr_jv_bool(tr_jv_get(v, "connecte"), false) ? tsc_t(", connected", ", connecté") : "");
     }
     tr_json_free(r);
 }
@@ -851,18 +861,19 @@ int tsconnect_cli(int argc, char **argv) {
             char *fin = NULL;
             duree = i + 1 < argc ? strtol(argv[++i], &fin, 10) : 0;
             if (!fin || *fin || duree < 1 || duree > 10080) {
-                fprintf(stderr, "--duree : un nombre de minutes, de 1 à 10080 (7 jours).\n");
+                fprintf(stderr, "%s", tsc_t("--minutes: a number of minutes, from 1 to 10080 (7 days).\n",
+                                            "--duree : un nombre de minutes, de 1 à 10080 (7 jours).\n"));
                 return 2;
             }
         } else if (argv[i][0] == '-' && strcmp(argv[i], "--json") != 0) {
-            fprintf(stderr, "Option inconnue : %s\n", argv[i]);      /* ne pas accorder plus que demandé */
+            fprintf(stderr, tsc_t("Unknown option: %s\n", "Option inconnue : %s\n"), argv[i]);      /* ne pas accorder plus que demandé */
             return 2;
         } else if (!nom && strcmp(argv[i], "--json") != 0) {
             nom = argv[i];
         }
     }
     if (toujours && (duree || regarder)) {
-        fprintf(stderr, "--toujours ne va pas avec --duree ni --regarder.\n");
+        fprintf(stderr, "%s", tsc_t("--always cannot be combined with --minutes or --watch.\n", "--toujours ne va pas avec --duree ni --regarder.\n"));
         return 2;
     }
     char reponse[65536];
@@ -871,7 +882,8 @@ int tsconnect_cli(int argc, char **argv) {
         statut = appel_local(port, "POST", "/api/tailscaleconnect/couper", "{}", reponse, sizeof(reponse));
         if (statut != 200) return 1;
         tr_jv_t *r = tr_json_parse(reponse, strlen(reponse));
-        printf("Tout est coupé : %d session(s) fermée(s). Les accords en cours sont retirés.\n",
+        printf(tsc_t("Everyone is disconnected: %d session(s) closed. Current approvals are withdrawn.\n",
+                     "Tout est coupé : %d session(s) fermée(s). Les accords en cours sont retirés.\n"),
                (int)tr_jv_i64(tr_jv_get(r, "sessions_fermees"), 0));
         tr_json_free(r);
         return 0;
@@ -906,7 +918,8 @@ int tsconnect_cli(int argc, char **argv) {
         return 0;
     }
     if (!nom || !nom[0] || strlen(nom) > 63 || strchr(nom, '"') || strchr(nom, '\\')) {
-        fprintf(stderr, "Usage : %s %s <nom-de-l-appareil>%s\n", argv[0], cmd, accepter ? " [--duree minutes] [--regarder] | --toujours" : "");
+        fprintf(stderr, tsc_t("Usage: %s %s <device-name>%s\n", "Usage : %s %s <nom-de-l-appareil>%s\n"), argv[0], tsc_commande_montree(cmd),
+                accepter ? tsc_t(" [--minutes N] [--watch] | --always", " [--duree minutes] [--regarder] | --toujours") : "");
         return 2;
     }
     char corps[224];
@@ -917,12 +930,12 @@ int tsconnect_cli(int argc, char **argv) {
     int n = (int)tr_jv_i64(tr_jv_get(r, "appareils_modifies"), 0);
     tr_json_free(r);
     if (n == 0) {
-        printf("Aucune demande en cours pour « %s ».\n", nom);
+        printf(tsc_t("No pending request from “%s”.\n", "Aucune demande en cours pour « %s ».\n"), nom);
         return 1;
     }
-    printf("%s : %s", nom, accepter ? "accès accordé" : "accès refusé");
-    if (duree) printf(" pour %ld min", duree);
-    puts(regarder ? ", pour regarder seulement." : ".");
+    printf(accepter ? tsc_t("%s: access granted", "%s : accès accordé") : tsc_t("%s: access refused", "%s : accès refusé"), nom);
+    if (duree) printf(tsc_t(" for %ld min", " pour %ld min"), duree);
+    puts(regarder ? tsc_t(", to watch only.", ", pour regarder seulement.") : ".");
     /* L'accord d'abord : « toujours » ne s'écrit que pour un appareil qui demande vraiment, là, maintenant. */
     return toujours ? tsconnect_changer_liste(argv[0], nom, "toujours") : 0;
 }

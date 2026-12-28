@@ -5,6 +5,7 @@
 #include "I18n.h"
 #include "ProtectedFs.h"
 #include "WinFs.h"
+#include "tsc_langue.h"
 #include <windows.h>
 #include <bcrypt.h>
 #include <wincrypt.h>
@@ -436,7 +437,7 @@ ApplyResult downloadAndApplyUpdate(const UpdateInfo& info,
                                    const std::function<void(double)>& onProgress) {
     ApplyResult res;
     if constexpr (!kMisesAJourDeTailRemote) {
-        res.error = "Les mises à jour de TailRemote sont désactivées dans TailscaleConnect.";
+        res.error = tsc_t("TailRemote updates are turned off in TailscaleConnect.", "Les mises à jour de TailRemote sont désactivées dans TailscaleConnect.");
         return res;
     }
     if (info.urls.empty() || !detail::isValidSha256Hex(info.sha256)) {

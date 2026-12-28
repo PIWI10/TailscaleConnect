@@ -71,7 +71,7 @@ typedef enum {
 typedef struct {
     tsc_verdict_t verdict;
     int statut;            /* 403 ou 503, si refus */
-    const char *message;   /* phrase pour l'appelant, si refus */
+    const char *message;   /* phrase pour l'appelant, si refus, dans la langue choisie (tsc_langue.h) */
     bool demander;         /* première requête de cet appareil : afficher la demande */
     bool controle;         /* l'appareil aura le contrôle (sinon : regarder seulement) */
     char nom[64];          /* nom court, à afficher */
