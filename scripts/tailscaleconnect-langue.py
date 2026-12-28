@@ -157,6 +157,10 @@ def lire(nom, s):
 def controler(lus):
     """Les défauts trouvés, et les paires par système."""
     fautes, paires, francais, anglais = [], {}, set(), set()
+    for _, nom, s in lus:      # ces fonctions rendent le pointeur reçu : Swift a déjà libéré le texte quand il lit la réponse
+        if nom.endswith('.swift'):
+            for m in re.finditer(r'String\(cString: tsc_(?:commande|option|commande_montree|journal_traduit|etat_montre|date_montree)\(', s):
+                fautes.append((nom, s.count('\n', 0, m.start()) + 1, 'réponse lue trop tard (passer par TsLangue)', m[0]))
     chaines = {nom: lire(nom, s) for _, nom, s in lus if not nom.endswith('.json')}
     systemes = {nom: systeme for systeme, nom, _ in lus}
     for nom, liste in chaines.items():
@@ -217,6 +221,7 @@ def essai(lus):
         ('windows/host/TsGardeMenu.cpp', '\nvoid x() { y(L"Tout couper"); }\n', 'français sans traduction'),
         ('macos/Sources/TailRemote/TsGardeMenu.swift', '\nfunc x() { y("Appareils autorisés") }\n', 'français sans traduction'),
         ('macos/Sources/TailRemote/TsGardeMenu.swift', '\nfunc x() { y(TsLangue.t("Remove \\(z ? "le" : "la") device", "Retirer l\'appareil")) }\n', 'texte anglais qui semble français'),
+        ('macos/Sources/TailRemote/CLI.swift', '\nfunc x(_ m: String) { y(String(cString: tsc_option(m))) }\n', 'réponse lue trop tard (passer par TsLangue)'),
         ('linux/packaging/tailscaleconnect/appli.py', '\ndef x(): return "Copier le lien"\n', 'français sans traduction'),
         ('linux/packaging/tailscaleconnect/menu.sh', '\necho "Bureau à distance"\n', 'français sans traduction'),
         (WIDGET + 'GlassPopup.qml', '\n// \nText { text: "Lancer au démarrage" }\n', 'français sans traduction'),

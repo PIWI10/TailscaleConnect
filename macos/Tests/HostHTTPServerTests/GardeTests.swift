@@ -257,6 +257,25 @@ final class GardeTests: XCTestCase {
         }
     }
 
+    /// Un mot sans traduction revient intact. Longs : Swift les range ailleurs que les mots courts, et les libère aussitôt.
+    func testMotsSansTraduction() {
+        defer { TsLangue.choisir("en") }
+        let long = "un-nom-d-appareil-bien-plus-long-que-quinze-octets"
+        for langue in ["en", "fr"] {
+            TsLangue.choisir(langue)
+            for i in 0..<200 {
+                for mot in ["start", "status", "--json", "15", "", long + "\(i)"] { XCTAssertEqual(TsLangue.arguments(["tsc", mot]), ["tsc", mot]) }
+                let args = ["tsc", "start", "x", "status", "--json", "15", "", long + "\(i)"]
+                XCTAssertEqual(TsLangue.arguments(args), args)
+                XCTAssertEqual(TsLangue.etat(long + "\(i)"), long + "\(i)")
+                XCTAssertEqual(TsLangue.commande("start"), "start")
+            }
+            XCTAssertEqual(TsLangue.arguments(["tsc", "accept", "pixel", "--minutes", "15"]), ["tsc", "accepter", "pixel", "--duree", "15"])
+            XCTAssertEqual(TsLangue.date("2026-12-24T21:04:00+0100"), langue == "fr" ? "24/12 21:04" : "Dec 24 21:04")
+            XCTAssertNil(TsLangue.date("pas une date"))
+        }
+    }
+
     func testReseauLocalFerme() async throws {
         try await serveur.configureDirect(DirectNetworkConfig(enabled: true, port: 28471, token: "jeton-d-essai"))
         for chemin in ["/", "/T/jeton-d-essai", "/?token=jeton-d-essai", "/app.js", "/api/status"] {

@@ -198,7 +198,7 @@ enum TailRemoteCLI {
         case "autoriser", "retirer", "toujours", "demander":
             let regarder = commande == "autoriser" && args.count == 4 && args[3] == "--regarder"
             guard args.count == 3 || regarder else {
-                return fail(TsLangue.t("Usage: tailscaleconnect ", "Usage : tailscaleconnect ") + String(cString: tsc_commande_montree(commande))
+                return fail(TsLangue.t("Usage: tailscaleconnect ", "Usage : tailscaleconnect ") + TsLangue.commande(commande)
                     + TsLangue.t(" <device-name>", " <nom-de-l-appareil>") + (commande == "autoriser" ? TsLangue.t(" [--watch]", " [--regarder]") : ""))
             }
             return changer(args[2], regarder ? "regarder" : commande)
@@ -234,7 +234,7 @@ enum TailRemoteCLI {
             }
             out(TsLangue.t("Devices seen:", "Appareils vus :"))
             for a in etat["vus"] as? [NSDictionary] ?? [] {
-                out("  - " + (rawStr(a, "nom") ?? "") + " (" + (rawStr(a, "ip") ?? "") + TsLangue.t("): ", ") : ") + String(cString: tsc_etat_montre(rawStr(a, "etat") ?? ""))
+                out("  - " + (rawStr(a, "nom") ?? "") + " (" + (rawStr(a, "ip") ?? "") + TsLangue.t("): ", ") : ") + TsLangue.etat(rawStr(a, "etat") ?? "")
                     + ((a["autorise"] as? Bool ?? false) ? "" : TsLangue.t(", not on the list", ", pas sur la liste")))
             }
             return 0
