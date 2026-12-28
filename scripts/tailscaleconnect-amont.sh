@@ -33,6 +33,7 @@ fi
 grep -q "tsconnect_garde_requete" linux/src/host/tr_host_http.c || { echo "Point d'accroche perdu : tr_host_http.c" >&2; exit 3; }
 grep -q "tsconnect_garde_lecture_seule" linux/src/host/tr_host_media.c || { echo "Point d'accroche perdu : tr_host_media.c" >&2; exit 3; }
 grep -q "tsconnect_garde_demarrer" linux/src/host/tr_host.c || { echo "Point d'accroche perdu : tr_host.c" >&2; exit 3; }
+grep -q "tsc_langue_choisir" linux/src/main.c || { echo "Point d'accroche perdu : main.c (langue)" >&2; exit 3; }
 grep -q "tsconnect_cli" linux/src/main.c || { echo "Point d'accroche perdu : main.c" >&2; exit 3; }
 grep -q "tsconnect_appareils_cli" linux/src/main.c || { echo "Point d'accroche perdu : main.c (appareils)" >&2; exit 3; }
 grep -q "tsconnect_lien_cli" linux/src/main.c || { echo "Point d'accroche perdu : main.c (lien)" >&2; exit 3; }
@@ -53,6 +54,7 @@ if grep -rnE "https?://[a-z0-9.-]*tailremote\.com" web/*.js | grep -v "SKILL.md"
     exit 3
 fi
 
+python3 -I scripts/tailscaleconnect-langue.py >&2      # un texte français sans son anglais ?
 python3 -I scripts/tailscaleconnect-nom.py      # TailRemote -> TailscaleConnect dans les nouveautés Windows et macOS
 # Windows et macOS : mêmes portes, vérifiées ici par leur présence et dans la CI par leurs tests (test_garde.py, GardeTests).
 accroche() {  # fichier, nombre minimal, motif
@@ -68,6 +70,8 @@ accroche linux/src/host/tr_host_http.c 1 '^    tsconnect_tls_requete\('
 accroche linux/src/host/tr_host_offer.c 1 'client_id\[0\] && !tsconnect_garde_lecture_seule'
 accroche linux/src/host/tr_host_transfer.c 1 'tsconnect_garde_appelant_coupe\(\)'
 accroche linux/src/host/tr_host_sessions.c 1 'tsconnect_garde_lecture_seule\(owner\)'
+accroche windows/host/Main.cpp 1 'choisirLangue\(\)'
+accroche macos/Sources/TailRemote/App.swift 1 'TsLangue\.choisir\('
 accroche windows/host/HostAuth.cpp 2 'set_post_body_handler'
 accroche windows/host/HostAuth.cpp 2 'set_stream_guard'
 accroche windows/host/HostSessionRoutes.cpp 1 'clientId.empty\(\) && !state.garde.regarderSeulement'

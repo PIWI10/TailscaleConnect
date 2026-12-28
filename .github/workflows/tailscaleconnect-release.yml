@@ -64,11 +64,12 @@ jobs:
           test -f /usr/share/tailscaleconnect/omarchy/piwi.tailscaleconnect/manifest.json
           test -x /usr/bin/tailscaleconnect-widget
 
-      - name: Guard bench (46 checks)
+      - name: Guard bench, in English and in French
         if: matrix.arch == 'x86_64'
         run: |
           install -m 0755 linux/tests/tailscaleconnect/faux_tailscale.sh /usr/bin/tailscale
           linux/tests/tailscaleconnect/banc_garde.sh
+          BANC_LANGUE=fr linux/tests/tailscaleconnect/banc_garde.sh
 
       - name: Tarball
         run: |

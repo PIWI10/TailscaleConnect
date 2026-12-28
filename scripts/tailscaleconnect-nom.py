@@ -28,7 +28,7 @@ LIENS = {'https://tailremote.com/SKILL.md': DEPOT + 'SKILL.md', 'https://tailrem
 # Jamais changés, où qu'ils soient.
 GARDES = re.compile(r'''X-TailRemote-Local|x-tailremote-local|TAILREMOTE_\w+|_tailremote\._tcp|LewisOrton/[\w-]+
     |https?://(?:[\w-]+\.)*tailremote\.com|(?:dl|updates)\.tailremote\.com|HTTPS://DL\.TAILREMOTE\.COM
-    |mises\ à\ jour\ de\ TailRemote|TailRemote\ Contributors|import\ TailRemote|TailRemoteResEmbed|Sources/TailRemote|--product\ TailRemote|\$products/TailRemote
+    |mises\ à\ jour\ de\ TailRemote|TailRemote\ updates\ are|TailRemote\ Contributors|import\ TailRemote|TailRemoteResEmbed|Sources/TailRemote|--product\ TailRemote|\$products/TailRemote
     |(?<=")service":\s*"tailremote"|(?<=\["service"\]\ as\?\ String\ ==\ )"tailremote"|(?<=str\("service"\)\ ==\ )"tailremote"
     |(?<=set\("service",\ )"tailremote"|(?<=\['service'\],)'tailremote\'''', re.X)
 CHAINE = re.compile(r'"(?:\\.|[^"\\])*"')

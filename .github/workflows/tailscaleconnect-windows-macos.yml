@@ -39,7 +39,8 @@ jobs:
           ./macos/build.sh --release
           app=macos/.build/TailscaleConnect.app
           codesign --verify --deep --strict "$app"
-          "$app/Contents/MacOS/TailscaleConnect" --help | grep -q toujours
+          "$app/Contents/MacOS/TailscaleConnect" --help | grep -q "accept|refuse"
+          TSCONNECT_LANGUE=fr "$app/Contents/MacOS/TailscaleConnect" --help | grep -q "accepter|refuser"
           v=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")
           mkdir dist dmg
           ditto -c -k --keepParent "$app" "dist/TailscaleConnect-$v-macos-arm64-unsigned.zip"
@@ -52,13 +53,14 @@ jobs:
           "$tsc" start --headless || true      # no Tailscale here: the host still starts
           for _ in $(seq 20); do "$tsc" garde >/dev/null 2>&1 && break; sleep 1; done
           "$tsc" garde | tee garde.txt
-          grep -q 'Appareils autorisés' garde.txt
+          grep -q 'Allowed devices' garde.txt
+          TSCONNECT_LANGUE=fr "$tsc" guard | grep -q 'Appareils autorisés'
           "$tsc" liste --json | grep -q '"appareils"'
           if "$tsc" autoriser nas; then exit 1; fi      # Tailscale is not there to vouch for it
           test -f "$HOME/Library/Application Support/TailscaleConnect/garde.json"
           test ! -e "$HOME/Library/Application Support/TailRemote"
           "$tsc" couper
-          "$tsc" historique | grep -q 'tout coupé'
+          "$tsc" history | grep -q 'everyone disconnected'
           "$tsc" stop
       - name: Upload
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

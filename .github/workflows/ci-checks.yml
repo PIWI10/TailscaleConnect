@@ -124,6 +124,16 @@ jobs:
             echo "macos=$macos"
           } >> "$GITHUB_OUTPUT"
 
+  languages:
+    name: English and French texts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: No French text left without its English
+        run: python3 scripts/tailscaleconnect-langue.py --essai
+
   web-checks:
     name: Web Minifier & JS Tests
     needs: changes
@@ -274,14 +284,17 @@ jobs:
       - name: Build minimal Mbed TLS 3.6.x
         run: ./tailrtc/scripts/build_mbedtls_min.sh
 
-      - name: Garde TailscaleConnect, décisions (C)
+      - name: TailscaleConnect guard, decisions (C)
         run: |
           cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -Ishared/tsconnect -Ilinux/src \
-            shared/tsconnect/test_tsc_garde.c shared/tsconnect/tsc_garde.c linux/src/tr_json.c -o "$RUNNER_TEMP/test_tsc_garde"
+            shared/tsconnect/test_tsc_garde.c shared/tsconnect/tsc_garde.c shared/tsconnect/tsc_langue.c linux/src/tr_json.c -o "$RUNNER_TEMP/test_tsc_garde"
           "$RUNNER_TEMP/test_tsc_garde"
           cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -Ishared/tsconnect -Ilinux/src \
-            shared/tsconnect/test_tsc_liste.c shared/tsconnect/tsc_liste.c shared/tsconnect/tsc_garde.c linux/src/tr_json.c -o "$RUNNER_TEMP/test_tsc_liste"
+            shared/tsconnect/test_tsc_liste.c shared/tsconnect/tsc_liste.c shared/tsconnect/tsc_garde.c shared/tsconnect/tsc_langue.c linux/src/tr_json.c -o "$RUNNER_TEMP/test_tsc_liste"
           "$RUNNER_TEMP/test_tsc_liste"
+          cc -std=c11 -Wall -Wextra -Werror -fsanitize=address,undefined -Ishared/tsconnect -Ilinux/src \
+            shared/tsconnect/test_tsc_langue.c shared/tsconnect/tsc_langue.c shared/tsconnect/tsc_liste.c shared/tsconnect/tsc_garde.c linux/src/tr_json.c -o "$RUNNER_TEMP/test_tsc_langue"
+          "$RUNNER_TEMP/test_tsc_langue"
 
       - name: Run macOS HostHTTPServerTests
         env:
