@@ -233,7 +233,9 @@ systemctl --user enable tailscaleconnect  # lancer à l'ouverture de session (co
 ```
 
 L'appli est en français si ton système l'est, en anglais sinon ; `TSCONNECT_LANGUE=fr` ou `en` pour choisir. Les commandes ont aussi un
-nom anglais (`guard`, `accept`, `disconnect`…), et les deux marchent toujours.
+nom anglais (`guard`, `accept`, `disconnect`…), et les deux marchent toujours. Dans la sortie `--json`, les clés, `genre` et les états
+(`etat`) sont les mêmes dans les deux langues ; les textes à lire suivent la langue : `texte`, `raison`, et `appareil` dans `historique`
+quand il s'agit de ce PC ou d'un appareil inconnu.
 
 Depuis le téléphone (ou une autre machine du tailnet) : ouvrir `https://<pc>.<tailnet>.ts.net:7443`. La page attend la
 réponse du PC : une notification « demande d'accès » propose **Accepter**, **Refuser**, **15 min** ou **Regarder** (50 s pour répondre ; GNOME montre les trois premiers), et le

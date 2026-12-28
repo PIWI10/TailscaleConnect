@@ -257,8 +257,9 @@ systemctl --user enable tailscaleconnect  # start at login (same as the widget s
 ```
 
 The commands also have French names (`garde`, `accepter`, `couper`…), and both work whatever the language. To pick one yourself:
-`TSCONNECT_LANGUE=en` or `TSCONNECT_LANGUE=fr`. What the app writes stays in French: the keys of `garde.json`, the `--json` output and
-the journal file.
+`TSCONNECT_LANGUE=en` or `TSCONNECT_LANGUE=fr`. The keys of `garde.json` and the journal file stay in French. In the `--json` output, the
+keys, `genre` and the states (`etat`) are the same in both languages; the text meant to be read follows the language: `texte`, `raison`,
+and `appareil` in `history` when it is this computer ("this PC") or an unknown device.
 
 From the phone (or another machine on the tailnet), open `https://<pc>.<tailnet>.ts.net:7443`. The page waits for
 the PC's answer: an "access request" notification offers **Accept**, **Refuse**, **15 min** or **Watch** (50 s to answer; GNOME shows the first three), and the widget

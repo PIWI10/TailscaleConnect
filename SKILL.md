@@ -25,7 +25,8 @@ opens the desktop's sharing window: the user must turn on **Allow Remote Interac
 - Start / stop: `tailscaleconnect up`, `systemctl --user start|stop tailscaleconnect`, or the widget switch.
 - `tailscaleconnect devices`, `allow`, `remove`, `always`, `ask`, `history` (allow-list and journal; add `--json` to `devices` and `history`).
 - `tailscaleconnect guard` (state), `accept <device>`, `refuse <device>`, `disconnect` (close everything).
-- Messages are in the system's language, French or English; `--json` output does not change with it. Versions before 0.7.0 only know the French
+- Messages are in the system's language, French or English. In `--json` output, rely on the keys, `genre` and `etat`, which never change;
+  `texte`, `raison`, and `appareil` in `history` (this computer, or an unknown device) follow the language. Versions before 0.7.0 only know the French
   names (`liste`, `autoriser`, `garde`, `accepter`, `couper`…), which still work.
 - `tailscaleconnect link` prints the connection link (`--qr`: also a QR code in the terminal, `--json`: link and QR matrix). It only works for allowed devices on the same tailnet.
 - `tailscaleconnect computers [--json]` lists the other online computers of the tailnet and whether TailscaleConnect runs there (TCP probe of port 7443 only, never an HTTP request to the other guard).
