@@ -110,7 +110,9 @@ Une demande ouvre une fenêtre sur l'ordinateur : **Non** est le choix par défa
 Sur Mac, une case, décochée au départ, permet de toujours accepter l'appareil.
 Pendant une session, un bandeau rouge nomme l'appareil ; un clic dessus coupe tout. Dans un terminal :
 `tailscaleconnect garde`, `tailscaleconnect accepter <nom>` (`--duree 15` pour 15 minutes, `--regarder` pour regarder seulement), `tailscaleconnect refuser <nom>`, `tailscaleconnect couper`,
-`tailscaleconnect liste`, `autoriser`, `retirer`, `toujours`, `demander`, `historique`.
+`tailscaleconnect liste`, `autoriser`, `retirer`, `toujours`, `demander`, `historique`. Les noms anglais (`guard`, `accept`…) marchent aussi.
+
+Les fenêtres, le menu, le bandeau et les commandes sont en français si Windows ou macOS l'est, en anglais sinon.
 
 ## Différences avec Linux
 

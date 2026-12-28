@@ -13,6 +13,9 @@
 >
 > **Since then** (2026-12-26, on the way to v0.7.0): the tray menu and its commands were used in the Windows virtual machine, with real clicks,
 > and tested by code on the real Mac.
+>
+> **English version** (2026-12-29): compiled piece by piece on Linux only, the Mac menu and requests run there against a stand-in. Not built
+> nor run yet on Windows or on a Mac.
 
 The Linux, Windows and macOS hosts take their decisions in the same C file, `shared/tsconnect/tsc_garde.c`. Allow-list,
 approval on the computer, pinned Tailscale identity, view-only devices, LAN mode closed and journal work the same way.
@@ -85,8 +88,8 @@ Accessibility have to be allowed again.
 | macOS | `~/Library/Application Support/TailscaleConnect/garde.json` |
 
 The list is empty at first, so nobody gets in. Right-click the icon near the clock (Windows) or click the one in the menu bar (Mac), then
-**Appareils** (devices): allow a device of your tailnet, choose what it may do, always accept it, or remove it. The same menu shows the history
-and **Tout couper** (cut everything). It is all in this file too, read again at once:
+**Devices**: allow a device of your tailnet, choose what it may do, always accept it, or remove it. The same menu shows the history
+and **Disconnect everyone**. It is all in this file too, read again at once:
 
 ```json
 {
@@ -98,17 +101,18 @@ and **Tout couper** (cut everything). It is all in this file too, read again at 
 ```
 
 `controle: false` means view-only. `"sans_demander": true` next to the device's Tailscale `"id"` lets it in without asking
-(« Toujours accepter »). The journal, `journal.jsonl`, is in the same folder.
+(**Always accept**). The journal, `journal.jsonl`, is in the same folder.
 
 A request opens a window on the computer: **No** is the default, and no answer within 50 s refuses it. On a Mac, a box, off
 by default, always accepts the device. During a session a
 red banner names the device; clicking it closes everything. In a terminal:
-`tailscaleconnect garde`, `tailscaleconnect accepter <name>` (`--duree 15` for 15 minutes, `--regarder` to watch only), `tailscaleconnect refuser <name>`, `tailscaleconnect couper`,
-`tailscaleconnect liste`, `autoriser`, `retirer`, `toujours`, `demander`, `historique`.
+`tailscaleconnect guard`, `tailscaleconnect accept <name>` (`--minutes 15` for 15 minutes, `--watch` to watch only), `tailscaleconnect refuse <name>`, `tailscaleconnect disconnect`,
+`tailscaleconnect devices`, `allow`, `remove`, `always`, `ask`, `history`. The French names (`garde`, `accepter`…) work too.
+
+Windows, menu, banner and commands are in English, or in French when Windows or macOS is.
 
 ## Differences from Linux
 
-- The window, the menu and the banner are in French only.
 - A menu instead of a widget, no QR code or list of your other computers, and no built-in HTTPS for Headscale: Tailscale is needed.
 - Updating an unsigned Mac app can make macOS ask again for Screen Recording and Accessibility. Do it in front of the Mac,
   not remotely: without them there is no picture to click on.

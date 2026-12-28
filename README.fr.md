@@ -232,6 +232,9 @@ systemctl --user stop tailscaleconnect    # arrêter
 systemctl --user enable tailscaleconnect  # lancer à l'ouverture de session (comme l'interrupteur ; disable pour annuler)
 ```
 
+L'appli est en français si ton système l'est, en anglais sinon ; `TSCONNECT_LANGUE=fr` ou `en` pour choisir. Les commandes ont aussi un
+nom anglais (`guard`, `accept`, `disconnect`…), et les deux marchent toujours.
+
 Depuis le téléphone (ou une autre machine du tailnet) : ouvrir `https://<pc>.<tailnet>.ts.net:7443`. La page attend la
 réponse du PC : une notification « demande d'accès » propose **Accepter**, **Refuser**, **15 min** ou **Regarder** (50 s pour répondre ; GNOME montre les trois premiers), et le
 widget montre la même demande.
@@ -335,7 +338,7 @@ TailRemote, surtout sur des hôtes macOS et Windows, et pas refaits sur cette co
 cmake -S linux -B linux/build -G Ninja -DCMAKE_BUILD_TYPE=Release && cmake --build linux/build
 ctest --test-dir linux/build                     # 27 tests (ceux de TailRemote + garde commune + bordure + texte + disposition + lien + appareils + regarder + relais HTTPS)
 node --test tests/*.test.mjs                     # la page, clavier tactile compris
-linux/tests/tailscaleconnect/banc_garde.sh       # 46 vérifications de la garde, sans navigateur ni écran
+linux/tests/tailscaleconnect/banc_garde.sh       # 51 vérifications de la garde, sans navigateur ni écran
 linux/tests/tailscaleconnect/banc_sessions.sh    # de vraies sessions : elles s'arrêtent quand il faut, réponses de la notification
 linux/tests/tailscaleconnect/banc_chromium.sh    # texte et emoji du téléphone dans Chromium, dans un sway invisible
 linux/tests/tailscaleconnect/compare_encodeurs.sh nvenc 15   # banc de performance

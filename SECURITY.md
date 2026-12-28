@@ -12,7 +12,7 @@ TailscaleConnect is a remote desktop: whoever gets in controls the computer. Its
 - **LAN mode** (plain HTTP + token, inherited from TailRemote) is refused until `reseau_local` is set to `true`.
 - **During a session**: red window border (Hyprland), red frame (X11) or the desktop's own sharing indicator (GNOME, KDE),
   notifications, journal (`~/.local/state/tailscaleconnect/journal.jsonl`),
-  and `tailscaleconnect couper` closes everything and revokes approvals. A session also ends when its device is refused or removed
+  and `tailscaleconnect disconnect` closes everything and revokes approvals. A session also ends when its device is refused or removed
   from the list, or when the time chosen on approval is up. On Windows and macOS too.
 - **Same guard on every host**: the decisions live in one C file (`shared/tsconnect/tsc_garde.c`), used by the Linux, Windows
   and macOS hosts. The macOS host was also checked on a real Mac; the Windows host in a Windows 11 virtual machine: see
@@ -30,7 +30,7 @@ TailscaleConnect is a remote desktop: whoever gets in controls the computer. Its
 ## Review of December 2026
 
 Two fresh readers went through the guard and the hosts before v0.6.0. Fixed: a request accepted earlier and held back could finish after a
-cut or a refusal; a request waiting for an answer went through with full rights when the answer was « Regarder »; refusing or cutting had no
+cut or a refusal; a request waiting for an answer went through with full rights when the answer was **Watch**; refusing or cutting had no
 effect when the PC does not ask; a view-only device could take the place of the one in control; with your own
 certificate (Headscale mode), a device could pass for another one; on macOS, an unidentified local program could
 speak for a device; on Windows, typing the letter O answered the approval box. **Releases up to v0.5.0 are
