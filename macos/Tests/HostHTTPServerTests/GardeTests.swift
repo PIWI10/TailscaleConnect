@@ -209,6 +209,7 @@ final class GardeTests: XCTestCase {
     }
 
     func testNomVoleMemeApresRelance() async throws {
+        TsLangue.choisir("en")
         try await accepter("100.64.0.9", "telephone")
         var faux = try await distant("100.64.0.12")
         XCTAssertEqual(faux.0, 403)
@@ -216,7 +217,7 @@ final class GardeTests: XCTestCase {
         try await lancer()
         faux = try await distant("100.64.0.12")
         XCTAssertEqual(faux.0, 403)
-        XCTAssertTrue(faux.1.contains("ce n'est pas lui"))
+        XCTAssertTrue(faux.1.contains("the name of an allowed device, but it is not that device"), faux.1)
     }
 
     func testRegarderSeulement() async throws {
@@ -474,17 +475,28 @@ final class GardeFenetresTests: XCTestCase {
     }
 
     func testBandeau() throws {
+        TsLangue.choisir("en")
+        try bandeauRouge(texte: "click here to disconnect everyone", image: "banner.png")
+    }
+
+    func testBandeauEnFrancais() throws {
+        TsLangue.choisir("fr")
+        defer { TsLangue.choisir("en") }
+        try bandeauRouge(texte: "cliquer ici pour tout couper", image: "bandeau.png")
+    }
+
+    private func bandeauRouge(texte: String, image: String) throws {
         _ = NSApplication.shared
         func bandeau() -> NSPanel? {
             NSApp.windows.lazy.compactMap { $0 as? NSPanel }.first {
-                $0.isVisible && ($0.contentView as? NSButton)?.attributedTitle.string.contains("tout couper") == true
+                $0.isVisible && ($0.contentView as? NSButton)?.attributedTitle.string.contains(texte) == true
             }
         }
         var coupures = 0
         GardeFenetres.montrer(["telephone", "tablette"]) { coupures += 1 }
         let panneau = try XCTUnwrap(bandeau())
         XCTAssertGreaterThanOrEqual(panneau.level.rawValue, NSWindow.Level.statusBar.rawValue)
-        try garderImage(panneau, "bandeau.png")
+        try garderImage(panneau, image)
         try XCTUnwrap(panneau.contentView as? NSButton).performClick(nil)
         XCTAssertEqual(coupures, 1)
         GardeFenetres.montrer([]) {}

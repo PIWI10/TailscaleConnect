@@ -157,7 +157,7 @@ class Garde(unittest.TestCase):
         self.accepter(TEL, 'telephone')
         s, r = self.distant(FAUX)
         self.assertEqual(s, 403)
-        self.assertIn('ce n’est pas lui'.replace('’', "'"), r)
+        self.assertIn('the name of an allowed device, but it is not that device', r)
         self.fermer()
         self.lancer(None)                                                    # l'épinglage survit à une relance, pas l'accord
         self.assertEqual(self.distant(FAUX)[0], 403)
