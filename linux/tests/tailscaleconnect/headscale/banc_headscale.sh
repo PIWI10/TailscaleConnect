@@ -107,8 +107,8 @@ pc -d -e WLR_BACKENDS=headless -e WLR_RENDERER=pixman -e WLR_LIBINPUT_NO_DEVICES
     sh -c 'exec sway -c /dev/null > /tmp/sway.log 2>&1'
 sleep 2
 pc -d $P-atelier sh -c 'exec /opt/tsc/tailscaleconnect up > /tmp/hote.log 2>&1'
-for _ in $(seq 40); do dans atelier grep -q "HTTPS intégré" /tmp/hote.log 2>/dev/null && break; sleep 0.25; done
-dans atelier grep -q "HTTPS intégré : $URL" /tmp/hote.log; ok "l'hôte publie $URL sans tailscale serve" $?
+for _ in $(seq 40); do dans atelier grep -q "built-in HTTPS" /tmp/hote.log 2>/dev/null && break; sleep 0.25; done
+dans atelier grep -q "built-in HTTPS: $URL" /tmp/hote.log; ok "l'hôte publie $URL sans tailscale serve" $?
 egal "le lien affiché est celui-là" "$(pc $P-atelier /opt/tsc/tailscaleconnect lien)" "$URL"
 ecoute=$(dans atelier ss -Hltn 'sport = :7443' | awk '{print $4}' | sort | tr '\n' ' ')
 case "$ecoute" in *0.0.0.0*|*"*:"*|"") false ;; *"$IP_PC"*) true ;; *) false ;; esac; ok "écoute seulement sur le tailnet ($ecoute)" $?
@@ -133,8 +133,8 @@ egal "un programme du PC qui imite le relais : refusé" \
 # ---------------------------------------------------------------- accord
 ( DELAI=40 code pixel $URL/ > "$TMP/pixel" ) &
 attente=$!
-for _ in $(seq 40); do pc $P-atelier /opt/tsc/tailscaleconnect garde 2>/dev/null | grep -q "pixel.*attente" && break; sleep 0.25; done
-pc $P-atelier /opt/tsc/tailscaleconnect garde | grep -q "pixel.*attente"; ok "appareil autorisé : la page attend l'accord du PC" $?
+for _ in $(seq 40); do pc $P-atelier /opt/tsc/tailscaleconnect garde 2>/dev/null | grep -q "pixel.*waiting" && break; sleep 0.25; done
+pc $P-atelier /opt/tsc/tailscaleconnect garde | grep -q "pixel.*waiting"; ok "appareil autorisé : la page attend l'accord du PC" $?
 pc $P-atelier /opt/tsc/tailscaleconnect accepter pixel >/dev/null; ok "accepter pixel" $?
 wait $attente
 egal "la page s'ouvre après l'accord, certificat vérifié" "$(cat "$TMP/pixel")" 200
